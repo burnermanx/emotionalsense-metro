@@ -75,8 +75,10 @@ void metro_hfps_apply(int mode, int rate) {
 #endif
         }
     }
-#ifndef __ANDROID__
-    psp_render_high_fps_60 = 1;    /* note motion is smoother on a 60 Hz screen too; not measured on Android */
+#if !defined(__ANDROID__) && !defined(_WIN32)
+    /* Note motion is smoother on a 60 Hz screen too. Not on Windows: with its 2-image swapchain the game ran at half
+     * speed (29.7 fps). Not measured on Android. */
+    psp_render_high_fps_60 = 1;
 #endif
 #if METRO_HAS_HFPS_MOTION
     psp_render_set_hfps_motion(motion_cb);
