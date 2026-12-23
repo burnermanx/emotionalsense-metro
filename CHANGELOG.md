@@ -27,7 +27,7 @@ numbers): they become the release notes on GitHub. The technical list under
   with the new official app icon across Windows, Linux and Android.
 - **The rules you expect from a modern DJMAX.** Respect Auto Velocity, Auto Fever and the million-point score
   are optional; the original PSP rules are one click away. Unlock all songs and items, choose the button
-  symbols, adjust the audio buffer and run at high frame rates on fast screens.
+  symbols, adjust the audio buffer and run at high frame rates on fast screens (not on Windows yet).
 - **Built-in audio and video calibration.** Measure sound and display timing inside the game itself, verify
   everything on a built-in playable test pattern, and tune it whenever you switch screens or headphones
   (with a one-time prompt after preparing the game).
@@ -70,6 +70,9 @@ numbers): they become the release notes on GitHub. The technical list under
   screen to go from Clazziquai to Black Square and back (when both discs and both saves exist); Link Disc,
   "Restart the game" and "Open the launcher" work the same way. The game is prepared once per disc as before; the
   first start after updating rebuilds a game made by an earlier version, without asking for the disc again.
+- **On Windows the game stays at 60 frames for now.** "Auto" keeps the original rate there; "Unlimited" and the
+  numbered limits can slow the game to half speed on some screens, so leave the option on "Auto". This is a known
+  issue.
 - **On a Steam Deck, lower the screen's refresh rate to sixty hertz.** At the higher rate the falling notes
   shake; this is a known issue.
 - **On Windows the game now closes when you quit it.** The crash-report logger could wait forever for itself on the

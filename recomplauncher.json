@@ -203,7 +203,7 @@
     },
     {
       "id": "high_fps", "label": "Frame rate limit", "group": "Video",
-      "help": "Automatic follows the screen (Vulkan) and smooths the notes when possible. Fixed keeps the original 60 fps. Timing and score do not change.",
+      "help": "Automatic follows the screen (Vulkan) and smooths the notes when possible. Fixed keeps the original 60 fps. Timing and score do not change. On Windows, Automatic keeps 60 fps for now, and higher limits can slow the game down.",
       "choices": [
         { "label": "Automatic", "set": { "high_fps": "\"auto\"" } },
         { "label": "Fixed", "set": { "high_fps": "\"off\"" } },
