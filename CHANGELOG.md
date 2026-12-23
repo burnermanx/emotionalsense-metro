@@ -56,6 +56,7 @@ numbers): they become the release notes on GitHub. The technical list under
   disc's own timing. Club Tour always uses the original.
 - **Button symbols on the Clazziquai Edition's Club Tour** (PC): its map and popups now show your controller's buttons
   instead of the PlayStation ones.
+- **Black Square's mode select shows your controller's buttons** (PC) for EXIT and OK, like the rest of the game.
 - **Notes scroll more smoothly on 60 Hz screens** (PC). "Auto" frame rate now does this by itself; choose "Fixed" for the
   original 60 fps. "Unlimited" goes up to the
   screen's refresh rate.
