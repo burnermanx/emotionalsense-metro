@@ -227,6 +227,25 @@ def rebuild(data_dir: Path, edition: str, jobs: int, log, progress, cancelled=la
     metro_pipeline.Pipeline(opts, log=log, progress=progress, cancelled=cancelled).run(only=list(REBUILD_STEPS))
 
 
+def rebuild_kept(data_dir: Path, jobs: int, log, progress) -> list:
+    """`--prepare` without a disc image, for a frontend: every game whose disc is already extracted is brought up to this version, with
+    no window. Returns the editions that are ready; [] when nothing was kept (the caller then asks for the disc)."""
+    stale, kept = stale_editions(data_dir), []
+    for k in (k for k, e in metro_edition.EDITIONS.items() if e.supported):
+        edata = metro_edition.edition_dir(Path(data_dir), k)
+        done = metro_pipeline.Pipeline(metro_pipeline.PipelineOptions(iso=Path("."), data_dir=data_dir, edition=k)).is_prepared()
+        # .extracted.json is written last: without it the extraction was cut short
+        whole = (edata / ".extracted.json").is_file() and (edata / "disc/PSP_GAME/SYSDIR/EBOOT.BIN").is_file()
+        if done or k in stale or whole:
+            kept.append((k, done))
+    todo = [k for k, done in kept if not done]
+    for i, k in enumerate(todo):
+        rebuild(data_dir, k, jobs, log, lambda f, s, i=i: progress((i + f) / len(todo), s))
+    for k, _done in kept:
+        metro_config.mark_prepared(data_dir, k)
+    return [k for k, _done in kept]
+
+
 def update_and_restart(data_dir: Path, open_launcher=None) -> int:
     try:
         shown = [-1]
@@ -368,12 +387,22 @@ def _settle_data(data_dir: Path, quiet: bool) -> bool:
     return True
 
 
+def _disc(text: str) -> tuple:
+    """`--disc ce_kr=<image>`: one argument, so a frontend can leave out the games the player did not choose a disc for."""
+    key, sep, image = text.partition("=")
+    if key not in metro_edition.EDITIONS or not sep or not image:
+        raise argparse.ArgumentTypeError(f"expected EDITION=IMAGE, with EDITION one of {', '.join(sorted(metro_edition.EDITIONS))}")
+    return key, Path(image)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="emotionalsense-metro-launcher",
         description="EmotionalSense-Metro launcher and ISO -> native binary pipeline (CE-KR / ULKS-46190).",
     )
     p.add_argument("--iso", type=Path, help="Path to player's disc image (ISO/CHD/CSO/ZSO, read-only)")
+    p.add_argument("--disc", type=_disc, action="append", default=None, metavar="EDITION=IMAGE",
+                   help="with --prepare: the disc image of that edition (as --iso with --edition), once per game; another game's disc is refused")
     p.add_argument("--data", type=Path, default=None, help="Data directory (default: beside the program; the frontend's recompdata when there is one)")
     p.add_argument("--kit", type=Path, default=None, help="Build kit directory (default: next to the launcher or <repo>/kit)")
     p.add_argument("--progress-lines", action="store_true",
@@ -497,6 +526,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         print("selftest OK")
         return 0
 
+    if args.disc is not None:
+        args.edition, args.iso = args.disc[0]
+
     data_dir = args.data if args.data is not None else metro_config.default_data_dir()
     if not (args.check_iso or args.shots or args.smoke) and _own_data(args.data, data_dir):
         if not _settle_data(data_dir, quiet=args.progress_lines):
@@ -545,13 +577,27 @@ def main(argv: Optional[list[str]] = None) -> int:
         metro_i18n.set_language(args.language or metro_config.load_config(data_dir)["language"])
         lines = ProgressLines(hi=0.5 if args.build_texpack else 1.0) if args.progress_lines else None
 
-        def textures() -> None:     # optional: a failure is reported and never fails the preparation
+        def textures(lo: float = 0.5, hi: float = 1.0) -> None:     # optional: a failure is reported and never fails the preparation
             if args.build_texpack:
-                _texpack(data_dir, args, ProgressLines(lo=0.5).progress if lines else None)
+                _texpack(data_dir, args, ProgressLines(lo=lo, hi=hi).progress if lines else None)
 
         log = (lambda s: print(s, file=sys.stderr)) if lines else print
         prog = lines.progress if lines else (lambda f, s: None)
-        if args.iso is None:
+        ready = []
+        if args.iso is None and lines and args.edition is None:
+            try:
+                ready = rebuild_kept(data_dir, args.jobs, log, prog)
+            except Exception as e:
+                print(f"error: {e}", file=sys.stderr)
+                return 1
+        if ready:
+            lines.emit(1.0, "done")
+            for i, args.edition in enumerate(ready):
+                textures(0.5 + 0.5 * i / len(ready), 0.5 + 0.5 * (i + 1) / len(ready))
+            args.edition = metro_config.load_ready(data_dir)["edition"]
+            if not args.run:
+                return 0
+        elif args.iso is None:
             if args.edition is None:
                 args.edition = metro_config.settle_edition(
                     data_dir, metro_config.load_config(data_dir))["edition"]
@@ -574,39 +620,54 @@ def main(argv: Optional[list[str]] = None) -> int:
                 print("error: --prepare requires --iso <disc_image>", file=sys.stderr)
                 return 2
         else:
-            try:
-                _sfo, ed = metro_pipeline.inspect_image(args.iso)
-            except Exception as e:
-                print(f"error: {e}", file=sys.stderr)
-                return 1
-            if args.edition is None:
-                if ed is None or not ed.supported:
-                    print(f"error: {args.iso} is not a supported disc (see --check-iso)", file=sys.stderr)
+            todo = []
+            for edition, iso in args.disc or [(args.edition, args.iso)]:    # every disc is checked before any is prepared
+                try:
+                    _sfo, ed = metro_pipeline.inspect_image(iso)
+                except Exception as e:
+                    if args.disc and lines:
+                        print(f"wrong-input {edition} {e}", flush=True)
+                    print(f"error: {e}", file=sys.stderr)
                     return 1
-                args.edition = ed.key
-            opts = metro_pipeline.PipelineOptions(
-                iso=args.iso,
-                data_dir=data_dir,
-                edition=args.edition,
-                jobs=args.jobs,
-                force=args.force,
-                pspdecrypt=args.pspdecrypt,
-                allegrexrecomp=args.allegrexrecomp,
-                kit_dir=args.kit,
-            )
-            try:
-                pipe = metro_pipeline.Pipeline(opts, log=log, progress=prog) if lines else metro_pipeline.Pipeline(opts)
-                exe = pipe.run()
-            except Exception as e:
-                print(f"error: {e}", file=sys.stderr)
-                return 1
-            saved = metro_config.load_config(data_dir)
-            cfg = _apply_cli_overrides(saved, args)
-            # the only game ready is the default; with two, the saved choice stays
-            cfg["edition"] = args.edition if len(metro_config.ready_editions(data_dir)) == 1 else saved["edition"]
-            metro_config.save_config(data_dir, cfg)
-            print(f"Prepared: {exe}", file=sys.stderr if lines else sys.stdout)
-            textures()
+                if args.disc and (ed is None or ed.key != edition):
+                    want = metro_edition.EDITIONS[edition]
+                    why = f"This is {ed.title if ed else _sfo.get('TITLE', 'another disc')}. Choose {want.title}, {want.disc_id} version {want.disc_version}."
+                    if lines:           # RecompLauncher asks for that file again (the input's id is the edition's key)
+                        print(f"wrong-input {edition} {why}", flush=True)
+                    print(f"error: {why}", file=sys.stderr)
+                    return 1
+                if edition is None:
+                    if ed is None or not ed.supported:
+                        print(f"error: {iso} is not a supported disc (see --check-iso)", file=sys.stderr)
+                        return 1
+                    edition = ed.key
+                todo.append((edition, iso))
+            for i, (args.edition, iso) in enumerate(todo):
+                opts = metro_pipeline.PipelineOptions(
+                    iso=iso,
+                    data_dir=data_dir,
+                    edition=args.edition,
+                    jobs=args.jobs,
+                    force=args.force,
+                    pspdecrypt=args.pspdecrypt,
+                    allegrexrecomp=args.allegrexrecomp,
+                    kit_dir=args.kit,
+                )
+                try:
+                    share = lambda f, s, i=i: prog((i + f) / len(todo), s)
+                    pipe = metro_pipeline.Pipeline(opts, log=log, progress=share) if lines else metro_pipeline.Pipeline(opts)
+                    exe = pipe.run()
+                except Exception as e:
+                    print(f"error: {e}", file=sys.stderr)
+                    return 1
+                saved = metro_config.load_config(data_dir)
+                cfg = _apply_cli_overrides(saved, args)
+                # the only game ready is the default; with two, the saved choice stays
+                cfg["edition"] = args.edition if len(metro_config.ready_editions(data_dir)) == 1 else saved["edition"]
+                metro_config.save_config(data_dir, cfg)
+                print(f"Prepared: {exe}", file=sys.stderr if lines else sys.stdout)
+            for i, (args.edition, _iso) in enumerate(todo):
+                textures(0.5 + 0.5 * i / len(todo), 0.5 + 0.5 * (i + 1) / len(todo))
             if not args.run:
                 return 0
 
