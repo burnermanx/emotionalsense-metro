@@ -8,7 +8,8 @@ O jogo continua rodando a **59,94 Hz** (lógica, áudio, entrada, janelas de jul
 | Alto FPS | `auto`, `off`, `on`, ou taxa > 60 Hz (`75`, `90`, `120`, `144`, `240`...) | `auto` | `--high-fps` | `EMOTIONALSENSE_METRO_HIGH_FPS` | `high_fps` |
 
 - `auto` (padrão): liga em telas de taxa fixa e desliga em **VRR** (que já segue os quadros do jogo).
-- Tela de até `62 Hz` no PC (desde 2026-12-23, `psp_render_high_fps_60`): o presenter ritma como `75 Hz`, e cada quadro mostra as notas onde estarão na hora da tela. Testado pelo usuário numa TV de 60 Hz; no Android não liga.
+- Tela de até `62 Hz` no Linux (desde 2026-12-23, `psp_render_high_fps_60`): o presenter ritma como `75 Hz`, e cada quadro mostra as notas onde estarão na hora da tela. Testado pelo usuário numa TV de 60 Hz; no Android não liga. No Windows também não: com a swapchain de 2 imagens o jogo caía para 29,7 fps (2026-12-23).
+- **Windows (0.1.0): `auto` = `off`** (`metro_hfps_apply`). Medido com GPU real em 2026-12-23: tela fixa de 75 Hz com alto FPS rodava a 37/60 fps, com 2 e com 3 imagens na swapchain (`pub_wait` ~900 ms/s, `present` FIFO); desligado, 56 a 58 fps de média com o boot (59,9 na música). `on` e taxa numérica seguem aceitos e podem cair à metade: corrigir na 0.1.1.
 - `EMOTIONALSENSE_METRO_HIGH_FPS_RATE=<Hz>` (ou passar taxa numérica em `--high-fps 120`) força o ritmo de referência do presenter.
 - **VRR** (`--vrr auto|on|off`, `EMOTIONALSENSE_METRO_VRR`, `launcher.json:vrr`, opção no launcher e no menu do jogo, só PC): o `auto` só detecta onde o sistema informa (GNOME/gamescope). No Windows responde "cannot tell" e trata a tela como fixa; com G-Sync/FreeSync, usar `on` (o alto FPS `auto` então fica desligado).
 - Requer renderer **Vulkan** com apresentação direta; em `software` ou `present=copy` fica desligado.

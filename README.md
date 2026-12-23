@@ -142,7 +142,7 @@ a restart are applied by **Restart the game**.
 | Theme | the launcher's look: follow the system, the light Clazziquai Edition look or the dark Black Square look |
 | Internal resolution | **Automatic** (follows the screen's resolution, up to 4x) or 1x to 8x; 1x is the PSP's 480x272 |
 | Window scale / mode | window size and whether the game starts in a window or full screen |
-| Frame rate limit | **Auto** follows the screen and smooths the notes when possible (on 60 Hz PC screens too); **Fixed** keeps the original 60 fps; **Unlimited** goes up to the screen's rate; timing and score do not change |
+| Frame rate limit | **Auto** follows the screen and smooths the notes when possible (on Linux and Steam Deck, 60 Hz screens too); **Fixed** keeps the original 60 fps; **Unlimited** goes up to the screen's rate; timing and score do not change. On Windows, **Auto** stays at 60 fps for now, and **Unlimited** or a number can slow the game to half speed |
 | Speed system | **Original**: the PSP speeds. **Respect**: Auto Velocity, steps of 0.1 from 1.0 to 7.0, the same look at any BPM |
 | Fever mode | **Original**: the × button. **Respect**: the Fever starts by itself and the lane keeps your speed (on Black Square, pick a Fever effector with △ on song select: with OFF there is no Fever) |
 | Scoring system | **Original**: the PSP score. **Respect**: your judgment percentage out of 1,000,000 |
@@ -228,7 +228,7 @@ The launcher package and the kit are assembled by `scripts/make_kit.py` and
 - [`psprecomp`](https://github.com/burnermanx/psprecomp) (MIT), the recompiler toolkit and runtime.
 - [`stb_truetype.h`](https://github.com/nothings/stb) (Sean Barrett, MIT or public domain), in `third_party/stb/`.
 - [Lato](https://www.latofonts.com/) Light and Bold (Lukasz Dziedzic, SIL Open Font License 1.1), in `third_party/lato/` with its
-  `OFL.txt`; used for the Supersonic tribute text (see [docs/tribute.md](docs/tribute.md)).
+  `OFL.txt`.
 - [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic) Regular and Bold (The Noto Project Authors) and
   [Noto Sans CJK KR](https://github.com/notofonts/noto-cjk) Regular (Adobe), SIL Open Font License 1.1, as subsets (glyphs
   dropped, nothing redrawn) in `third_party/noto/` with both licences and the source URLs and sha256; they draw the text the game
