@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="launcher/assets/icon.png" alt="EmotionalSense-Metro" width="160">
+  <img src="docs/logo.png" alt="EmotionalSense-Metro" width="240">
 </p>
 
 # EmotionalSense-Metro
