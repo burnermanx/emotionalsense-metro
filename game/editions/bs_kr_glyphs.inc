@@ -18,3 +18,5 @@
 { 0x7d375dc78d256903ULL, 128,  16, 109,  1, 10,  7, 'r', 0 }, /* Music select speed bar: R shoulder pill */
 { 0xed7ef856d02e2adfULL, 256,  64,  32, 36, 10,  7, 'l', 0 }, /* Pause menu speed slider: L shoulder pill */
 { 0xed7ef856d02e2adfULL, 256,  64, 131, 36, 10,  7, 'r', 0 }, /* Pause menu speed slider: R shoulder pill */
+{ 0x85636f6377358278ULL, 512, 512,  67, 451, 18, 18, 'x', 0 }, /* Arcade mode select: Cross (EXIT) */
+{ 0x85636f6377358278ULL, 512, 512,  67, 471, 18, 18, 'o', 0 }, /* Arcade mode select: Circle (OK) */
