@@ -206,6 +206,17 @@
 #define METRO_FN_MEMSET                0010660C     /* guest memset(dst, val, n): CE 000FA700 */
 #define METRO_FN_LZO_DECOMPRESS        000F4178     /* guest lzo1x decompress(in, in_len, out, out_len*): CE 000E8048 */
 #define METRO_PANEL_OFF_CUR_TICK       0x00001A48u  /* u32 visual tick read by Panel::Render (6728) */
+/* Lane study (lane_probe.c): the note loop's draw, the two rectangle routines and the display list allocator */
+/* the note loop's draw (0x69F74) shares its caller's file, out of --wrap's reach: the rectangle calls name the note through the saved registers */
+#define METRO_LANE_RA_TAP(ra)          ((ra) == 0x00069E64u || (ra) == 0x00069F48u)
+#define METRO_LANE_RA_HOLD(ra)         ((ra) == 0x0006992Cu || (ra) == 0x00069A60u ? 1 : (ra) == 0x00069B24u ? 2 : (ra) == 0x00069BE0u ? 3 : 0)
+#define METRO_FN_RECT_4COL             0000D43C
+#define METRO_FN_RECT_1COL             0000D3F0
+#define METRO_FN_GU_GETMEM             00115BC4
+#define METRO_PANEL_OFF_TPB            6736u      /* ticks per beat */
+#define METRO_PANEL_OFF_LINE_Y         3960u      /* f32 */
+#define METRO_RA_BAR_SPRITE            0x00068F50u   /* the sprite routine calling RECT_1COL */
+#define METRO_RA_BAR_LOOP              0x0006F6D4u   /* the bar line loop calling that routine */
 #define METRO_FN_PANEL_RENDER          000704A8     /* Panel::Render(panel): cross-TU from metro_funcs_047.c */
 
 /* ---- Supersonic tribute (Round 33; docs/tribute.md). Supersonic is in the 4B list of the BS (CE: 5B only), song byte 27 (the CE has 28).

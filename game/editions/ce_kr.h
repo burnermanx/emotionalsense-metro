@@ -234,6 +234,15 @@
 #define METRO_FN_MEMSET                000FA700     /* guest memset(dst, val, n), hot in the load copies */
 #define METRO_FN_LZO_DECOMPRESS        000E8048     /* guest lzo1x decompress: same stream as lk_lzo1x_decompress */
 #define METRO_FN_PANEL_RENDER          000527C0     /* Panel::Render(panel): cross-TU from metro_funcs_036.c */
+/* Lane study (lane_probe.c): the note loop's draw, the two rectangle routines and the display list allocator */
+#define METRO_FN_LANE_NOTE             00053C98
+#define METRO_FN_RECT_4COL             0000C51C
+#define METRO_FN_RECT_1COL             0000C4D0
+#define METRO_FN_GU_GETMEM             00109CB8
+#define METRO_PANEL_OFF_TPB            6700u      /* ticks per beat */
+#define METRO_PANEL_OFF_LINE_Y         3924u      /* f32 */
+#define METRO_RA_BAR_SPRITE            0x00052B08u   /* the sprite routine calling RECT_1COL */
+#define METRO_RA_BAR_LOOP              0x00053974u   /* the bar line loop calling that routine */
 #define METRO_FN_EVENT_FETCH           0005A9BC     /* Chart::EventFetch (BS 00075580, cross-TU) */
 #define METRO_FN_EVENT_NEXT            0005ABD8     /* Chart::EventNext  (BS 00075764, cross-TU) */
 
