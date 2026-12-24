@@ -14,6 +14,7 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **Smaller Windows download.** The program unpacks to about 250 MB less, with the same games and the same behavior.
 - **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Auto" turns the smoother
   notes on by itself when your graphics driver allows it.
 - **Exact note position.** With a high frame rate, each note is drawn exactly where the song has it, so long
@@ -55,6 +56,9 @@ numbers): they become the release notes on GitHub. The technical list under
   `auto` is on again, also on 60 Hz screens, when the driver has `present_wait`.
 - Android: high fps also runs on a fixed 60 Hz screen (`psp_render_high_fps_60`), and `auto` turns it on there.
 - `--build-texpack` and `--process-texqueue` without `--edition` run for every prepared game; with it, only for that one.
+- Windows kit: only the llvm-mingw files that compiling and linking use, and an FFmpeg built by
+  `scripts/build_ffmpeg_win.sh` with just the atrac3, atrac3p and h264 decoders (kit: 559 to 320 MiB). The release attaches
+  its source.
 
 ### Fixed
 

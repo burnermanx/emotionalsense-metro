@@ -131,14 +131,20 @@ def add_multiarch_sdl_headers(sdl: Path, dst: Path, extra=()):
 
 
 def check_lgpl(ffmpeg: Path):
-    for exe in list(ffmpeg.rglob("ffmpeg")) + list(ffmpeg.rglob("ffmpeg.exe")):
-        if exe.suffix == ".exe":
-            return          # cannot run a Windows exe here; the BtbN lgpl asset name is the check
-        out = subprocess.run([str(exe), "-version"], capture_output=True, text=True,
-                             env={"LD_LIBRARY_PATH": str(ffmpeg / "lib")}).stdout
-        if "--enable-gpl" in out or "--enable-nonfree" in out:
-            sys.exit("make_kit: this FFmpeg is GPL/nonfree; the kit needs an LGPL build")
+    """Refuse a GPL or nonfree FFmpeg."""
+    # Windows: the program may not run here (cross build) or not exist, so read what configure left in the DLL
+    for dll in (ffmpeg / "bin").glob("avcodec-*.dll"):
+        data = dll.read_bytes()
+        if b"--enable-gpl" in data or b"--enable-nonfree" in data or b"LGPL version" not in data:
+            sys.exit(f"make_kit: {dll.name} is GPL/nonfree or not FFmpeg; the kit needs an LGPL build")
         return
+    for exe in ffmpeg.rglob("ffmpeg"):
+        if exe.is_file():
+            out = subprocess.run([str(exe), "-version"], capture_output=True, text=True,
+                                 env={"LD_LIBRARY_PATH": str(ffmpeg / "lib")}).stdout
+            if "--enable-gpl" in out or "--enable-nonfree" in out:
+                sys.exit("make_kit: this FFmpeg is GPL/nonfree; the kit needs an LGPL build")
+            return
 
 
 def write_embedded(src: bytes) -> str:

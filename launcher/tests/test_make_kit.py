@@ -29,6 +29,21 @@ class CompilerFilter(unittest.TestCase):
             got = {p.relative_to(dst).as_posix() for p in dst.rglob("*") if p.is_file()}
         self.assertEqual(got, set(keep))
 
+class LgplCheck(unittest.TestCase):
+    def test_windows_dll(self):
+        for data, ok in ((b"--disable-gpl\0LGPL version 2.1 or later", True),
+                         (b"--enable-gpl\0GPL version 2 or later", False),
+                         (b"--enable-nonfree\0LGPL version 2.1 or later", False),
+                         (b"GPL version 3 or later", False)):
+            with tempfile.TemporaryDirectory() as td:
+                Path(td, "bin").mkdir()
+                Path(td, "bin", "avcodec-62.dll").write_bytes(data)
+                if ok:
+                    make_kit.check_lgpl(Path(td))
+                else:
+                    with self.assertRaises(SystemExit):
+                        make_kit.check_lgpl(Path(td))
+
 
 if __name__ == "__main__":
     unittest.main()
