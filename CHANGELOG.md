@@ -18,6 +18,7 @@ numbers): they become the release notes on GitHub. The technical list under
   notes on by itself when your graphics driver allows it.
 - **Exact note position, a new option.** With a high frame rate, each note is drawn exactly where the song has it, so long
   notes and speed changes no longer shake. It is off by default: turn it on in the launcher or in the game's options.
+- **Smoother notes on 60 Hz phones.** What PCs already had on a 60 Hz screen now works on Android too.
 - **The AI texture pack command covers all your games.** With both games prepared, building the pack by command makes
   one for each; before, only the default game got it.
 - **Choose your controller buttons, and set keys and buttons in RecompLauncher.** The game's options and the launcher have
@@ -36,6 +37,7 @@ numbers): they become the release notes on GitHub. The technical list under
 
 - Windows: high fps presents a frame only when the screen has shown the one before (`EMOTIONALSENSE_PRESENT_AHEAD`), and
   `auto` is on again, also on 60 Hz screens, when the driver has `present_wait`.
+- Android: high fps also runs on a fixed 60 Hz screen (`psp_render_high_fps_60`), and `auto` turns it on there.
 - `--build-texpack` and `--process-texqueue` without `--edition` run for every prepared game; with it, only for that one.
 
 ### Fixed
