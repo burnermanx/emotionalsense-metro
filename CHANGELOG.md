@@ -14,6 +14,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Auto" turns the smoother
+  notes on by itself when your graphics driver allows it.
 - **The AI texture pack command covers all your games.** With both games prepared, building the pack by command makes
   one for each; before, only the default game got it.
 - **Choose your controller buttons, and set keys and buttons in RecompLauncher.** The game's options and the launcher have
@@ -27,6 +29,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ### Changed
 
+- Windows: high fps presents a frame only when the screen has shown the one before (`EMOTIONALSENSE_PRESENT_AHEAD`), and
+  `auto` is on again, also on 60 Hz screens, when the driver has `present_wait`.
 - `--build-texpack` and `--process-texqueue` without `--edition` run for every prepared game; with it, only for that one.
 
 ## [0.1.0] - 2026-12-24
