@@ -98,6 +98,10 @@ static psp_glyph_look resolve_face_look(int style, int swap, int sym) {
     memset(&r, 0, sizeof r);
 
     int phys = (swap && sym < 2) ? (1 - sym) : sym;
+    if (style != METRO_BTN_KEYBOARD) {      /* the player's controller map; an action on a button that is not a face one keeps its symbol */
+        const int f = psp_window_pad_face(phys);
+        if (f >= 0) phys = f;
+    }
 
     if (style == METRO_BTN_XBOX || style == METRO_BTN_STEAMDECK) {
         static const char XB[4] = { 'A', 'B', 'x', 'Y' };
@@ -170,6 +174,9 @@ void metro_buttons_tick(void) {
     int swap = metro_buttons_swap_now();
     /* Keep id=0 for untouched PlayStation original so default path has zero overhead. */
     int id = (style == METRO_BTN_PLAYSTATION && !swap) ? 0 : (style * 2 + swap + 1);
+    int faces = 0, moved = 0;
+    for (int i = 0; i < 4; i++) { const int f = psp_window_pad_face(i); faces |= (f + 1) << (8 + 3 * i); moved |= f != i; }
+    if (moved) id |= faces;
     if (id == g_cur_map_id) return;
 
     psp_glyph_map m;

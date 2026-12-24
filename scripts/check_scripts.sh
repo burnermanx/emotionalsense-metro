@@ -160,11 +160,30 @@ run_route() {
     return 0
 }
 
+# Keyboard and controller maps: a key captured in the game's own list is saved and still there in the next run, and so is a change
+# made as RecompLauncher makes it (only the changed entry), with the swap it needs.
+check_inputmap() {   # route name, scratch
+    export EMOTIONALSENSE_TEST_CAPTURE_KEY=k
+    run_route "$1" 860 "$2" "" inputmap
+    unset EMOTIONALSENSE_TEST_CAPTURE_KEY
+    grep -q "^options: keymap = 'up=k' (saved)" "$log" && grep -q '^options: controller list opened' "$log" && grep -q '"key_up": *"K"' "$2/launcher.json" || {
+        echo "FAIL [$1]: the captured key was not saved, or the controller list did not open" >&2; grep '^options:' "$log" >&2; exit 1; }
+    python3 - "$2/launcher.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8")); d.update(key_cross="X", pad_cross="B")
+json.dump(d, open(sys.argv[1], "w", encoding="utf-8"))
+PY
+    run_route "$1" 290 "$2" "" inputmap
+    grep -q "^maps: keyboard 'up=k,cross=x,circle=z', controller 'D-Pad Up,D-Pad Down,D-Pad Left,D-Pad Right,B,A,X,Y,LB,RB,Start,Back'" "$log" || {
+        echo "FAIL [$1]: the maps of launcher.json are not the ones in use" >&2; grep '^maps:' "$log" >&2; exit 1; }
+    echo "PASS [$1]: a key set in the game and a key and a button set by RecompLauncher hold in the next run"
+}
+
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_option_cancel bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
+    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog inputmap options_restart"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_option_cancel bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -527,6 +546,12 @@ for r in $routes; do
             }
             echo "PASS [options_dialog]: four options changed in three tabs, launcher.json updated, exit code 0"
             ;;
+        inputmap)
+            sc="$tmp/sc_inputmap"
+            mk_scratch "$sc"
+            if [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then cp -a "$abs_data/ms/." "$sc/ms/"; fi
+            check_inputmap inputmap "$sc"
+            ;;
         options_restart)
             sc="$tmp/sc_options_restart"
             mk_scratch "$sc"
@@ -619,7 +644,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc|bs_option_cancel)
+        bs_exit_dialog|bs_options_dialog|bs_inputmap|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc|bs_option_cancel)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -668,6 +693,7 @@ for r in $routes; do
                 grep -q '^options: speed = respect (live, saved)' "$tmp/bs_options_dialog.log" && grep -q '^exit: yes, closing the game$' "$tmp/bs_options_dialog.log" || { echo "FAIL [bs_options_dialog]: the live change was not applied, or the game did not close" >&2; exit 1; }
                 echo "PASS [bs_options_dialog]: options changed in the Black Square, launcher.json updated, exit code 0"
                 ;;
+            bs_inputmap) check_inputmap bs_inputmap "$sc" ;;
             bs_audio_offset)
                 # ScorePlayer tick (MainGame + 0x2E7B8 + 0x256C) at vblank 720 of the same song, offset 0 and 200 ms: 200 ms is 0.48 ticks/ms * 200 = 96 ticks at 150 BPM
                 export EMOTIONALSENSE_METRO_PEEK='*1403D8+2E7B8+256C'
@@ -1018,7 +1044,7 @@ PY
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog inputmap options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
             exit 2
             ;;
     esac

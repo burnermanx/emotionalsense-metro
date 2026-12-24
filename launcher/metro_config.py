@@ -109,6 +109,7 @@ CONFIG_DEFAULTS: dict = {
     "link_charts": "on",         # on | off: Link Disc charts on the Clazziquai Edition (needs the Black Square disc prepared)
     "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard
     "keymap": "",             # keyboard keys that differ from the default: "cross=z,circle=x" (metro_keymap)
+    "padmap": "",             # the same for the controller: "cross=B,circle=A"
     "confirm": "auto",        # auto (cross; circle on a Nintendo pad) | cross | circle. An old "original" reads as auto
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
     "vrr": "auto",            # variable refresh (G-Sync, FreeSync): auto (detected where the system says) | on | off
@@ -232,8 +233,7 @@ def validate_config(raw: Mapping) -> dict:
         cfg["buttons"] = str(raw["buttons"])
     if "confirm" in raw and str(raw["confirm"]) in CONFIRM_VALUES:
         cfg["confirm"] = str(raw["confirm"])
-    if "keymap" in raw:
-        cfg["keymap"] = metro_keymap.normalize(str(raw["keymap"]))
+    cfg["keymap"], cfg["padmap"] = metro_keymap.from_file(raw)
     if "high_fps" in raw and is_valid_high_fps(raw["high_fps"]):
         cfg["high_fps"] = str(raw["high_fps"]).strip().lower()
     if str(raw.get("vrr")) in VRR_VALUES:
@@ -284,6 +284,10 @@ def load_config(data_dir: Path) -> dict:
                 old.update(tex_pack="auto", tex_pack_migrated=True)
             if raw.get("internal_scale") == 1 and "internal_scale_migrated" not in raw:
                 old.update(internal_scale=0, internal_scale_migrated=True)
+            if any(k in raw for k in metro_keymap.to_file("", "")):
+                # RecompLauncher writes only the action the player changed: write the swap back, so it shows it too
+                maps = metro_keymap.to_file(*metro_keymap.from_file(raw))
+                old.update({k: v for k, v in maps.items() if raw.get(k) != v})
             if old:
                 raw = {**raw, **old}
                 try:        # written back once: the in-game menu reads this file
@@ -331,6 +335,7 @@ def prepared_editions(data_dir: Path) -> list:
 def save_config(data_dir: Path, cfg: Mapping) -> Path:
     norm = validate_config(cfg)
     path = Path(data_dir) / "launcher.json"
+    norm.update(metro_keymap.to_file(norm["keymap"], norm["padmap"]))
     write_atomic(path, json.dumps(norm, indent=2, sort_keys=True) + "\n")
     return path
 

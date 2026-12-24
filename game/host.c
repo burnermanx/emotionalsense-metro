@@ -1082,10 +1082,16 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
 
     psp_out("render: %s, internal scale %d\n", psp_render_current()->name, psp_render_scale);
     {   /* after the window: a key's name is read with the player's layout. Always set, so a reused library starts clean */
-        char keys[1100];
-        es_json_get(cfgdir, "keymap", keys, (int)sizeof keys);
-        const int bad = psp_window_set_keymap(keys);
-        if (keys[0]) psp_log("keymap: '%s' (%d refused)\n", keys, bad);
+        char keys[1100], pad[400] = "";
+        metro_inputmap_load(cfgdir);
+        psp_window_get_keymap(keys, sizeof keys);
+        for (int i = 0; i < PSP_PAD_ACTIONS; i++) {
+            char nm[32];
+            psp_window_pad_button_name(psp_window_action_name(i), nm, sizeof nm);
+            const size_t o = strlen(pad);
+            snprintf(pad + o, sizeof pad - o, "%s%s", o ? "," : "", nm);
+        }
+        psp_log("maps: keyboard '%s', controller '%s'\n", keys, pad);
     }
     psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s audio_buf=%s audio_offset=%d video_offset=%d analog_intro=%s key_match=%s green_notes=%s\n",
             metro_speed_respect ? "respect" : "original",

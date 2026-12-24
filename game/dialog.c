@@ -49,6 +49,7 @@ int metro_switch_request(void) { return g_switch_req; }
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include "host_compat.h"
 
 #define PAD_SELECT 0x0001u
@@ -83,6 +84,7 @@ static const opt_def k_opt[] = {
     { "confirm", "Confirm button", 1, LIVE_NO, 3, { "auto", "cross", "circle" }, { "Auto", "\xC3\x97", "\xE2\x97\x8B" } },   /* x and o */
 #ifndef __ANDROID__
     { "keymap", "Keyboard", 1, LIVE_YES, 1, { "open" }, { "Set keys >" } },
+    { "padmap", "Controller", 1, LIVE_YES, 1, { "open" }, { "Set buttons >" } },
 #endif
 #ifdef __ANDROID__
     { "touch_haptics", "Touch haptics", 1, LIVE_YES, 4,
@@ -102,15 +104,17 @@ static const opt_def k_opt[] = {
 #define NOPT ((int)(sizeof k_opt / sizeof k_opt[0]))
 #define OPT_ROWS 6
 
-/* The keyboard list (the "Keyboard" row): the 16 actions of the window's map and "Restore default keys". OK on an action waits for
- * a key (the window hands it over, nothing reaches the game); Esc or the pad's cancel gives up. Saved as launcher.json "keymap". */
+/* The "Keyboard" and "Controller" rows: a list of the actions of the window's map (16 keys, 12 buttons) and "Restore default". OK on
+ * an action waits for a key or a button (the window hands it over, nothing reaches the game); Esc or, for a key, the pad's cancel gives
+ * up. launcher.json keeps the whole map ("keymap", "padmap") and one entry per action ("key_cross", "pad_cross"), as RecompLauncher. */
 static const char *const k_kb_act[] = { "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Cross", "Circle", "Square", "Triangle",
                                         "L", "R", "START", "SELECT", "Stick left", "Stick right", "Trigger L (LT)", "Trigger R (RT)" };
 #define KB_ACTIONS ((int)(sizeof k_kb_act / sizeof k_kb_act[0]))
-#define KB_ROWS (KB_ACTIONS + 1)
-static atomic_int g_kb;             /* the list is open */
+#define LIST_ACTIONS (atomic_load(&g_kb) == 2 ? PSP_PAD_ACTIONS : KB_ACTIONS)
+#define KB_ROWS (LIST_ACTIONS + 1)
+static atomic_int g_kb;             /* the list open: 1 keyboard, 2 controller */
 static int g_kb_row, g_kb_top;
-static int g_kb_cap;                /* waiting for a key */
+static int g_kb_cap;                /* waiting for a key or a button: reads left (they only run out for a button) */
 static int g_kb_msg;                /* reads left of "That key cannot be used" */
 static int g_kb_wait;               /* ignore the pad until every button is up (the key may still be held) */
 
@@ -291,33 +295,89 @@ static void restart_undo(void) {
 static void opt_change(int row, int dir) {
     if (row >= g_nvis) return;
     const int o = g_vis[row], n = k_opt[o].n;
-    if (!strcmp(k_opt[o].key, "calibrate_av") || !strcmp(k_opt[o].key, "check_update") || !strcmp(k_opt[o].key, "keymap")) return;
+    if (!strcmp(k_opt[o].key, "calibrate_av") || !strcmp(k_opt[o].key, "check_update") || !strcmp(k_opt[o].key, "keymap") || !strcmp(k_opt[o].key, "padmap")) return;
     opt_set(o, (g_val[o] + dir + n) % n);
 }
 
-static void kb_save(void) {   /* the map is applied already */
-    char spec[1100];
-    if (psp_window_get_keymap(spec, sizeof spec) == 0 && g_root[0]) {
-        const int w = es_json_set(g_root, "keymap", spec);
-        psp_log("options: keymap = '%s' (%s)\n", spec, w == 0 ? "saved" : "not saved");
-    }
+static int map_write(const char *prefix, const char *action, const char *value) {
+    char k[40], v[64];
+    snprintf(k, sizeof k, "%s_%s", prefix, action);
+    snprintf(v, sizeof v, "%s", strcmp(value, "none") ? value : "");
+    if (v[0] >= 'a' && v[0] <= 'z' && !v[1]) v[0] = (char)(v[0] - 32);      /* a letter as RecompLauncher writes it */
+    return es_json_set(g_root, k, v);
 }
 
-/* the row's action gets this key; NULL: the last row, back to the default map */
+static void kb_save(void) {   /* the map is applied already */
+    char spec[1100], nm[64];
+    if (psp_window_get_keymap(spec, sizeof spec) != 0 || !g_root[0]) return;
+    int w = es_json_set(g_root, "keymap", spec);
+    for (int i = 0; i < KB_ACTIONS; i++)
+        if (psp_window_key_name(psp_window_action_name(i), nm, sizeof nm) == 0) w |= map_write("key", psp_window_action_name(i), nm);
+    psp_log("options: keymap = '%s' (%s)\n", spec, w == 0 ? "saved" : "not saved");
+}
+
+static void pad_save(void) {
+    static const char *const def[PSP_PAD_ACTIONS] = { "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right", "A", "B", "X", "Y", "LB", "RB", "Start", "Back" };
+    char nm[64], spec[400] = "";
+    if (!g_root[0]) return;
+    int w = 0;
+    for (int i = 0; i < PSP_PAD_ACTIONS; i++) {
+        const char *a = psp_window_action_name(i);
+        if (psp_window_pad_button_name(a, nm, sizeof nm) != 0) continue;
+        w |= map_write("pad", a, nm);
+        const size_t o = strlen(spec);
+        if (strcmp(nm, def[i])) snprintf(spec + o, sizeof spec - o, "%s%s=%s", o ? "," : "", a, nm);
+    }
+    w |= es_json_set(g_root, "padmap", spec);
+    psp_log("options: padmap = '%s' (%s)\n", spec, w == 0 ? "saved" : "not saved");
+}
+
+/* the row's action gets this key or button; NULL: the last row, back to the default map */
 static void kb_apply(const char *name) {
+    if (atomic_load(&g_kb) == 2) {
+        if (!name) psp_window_padmap_reset();
+        else if (psp_window_set_pad_button(psp_window_action_name(g_kb_row), name) != 0) return;
+        pad_save();
+        return;
+    }
     if (!name) psp_window_keymap_reset();
     else if (psp_window_set_key(psp_window_action_name(g_kb_row), name) != 0) { g_kb_msg = 150; return; }
     kb_save();
 }
 
-/* Again on the title and on the list: a layout's own key ("\xC3\xA7") may only get a name once the window has the keyboard.
+static void cap_start(void) { g_kb_cap = 600; g_kb_msg = 0; if (atomic_load(&g_kb) == 2) psp_window_pad_capture(1); else psp_window_capture(1); }
+static void cap_end(void) { psp_window_capture(0); psp_window_pad_capture(0); g_kb_cap = 0; g_kb_wait = 1; }
+
+/* "keymap" / "padmap" hold the last resolved maps; a "key_*" / "pad_*" entry counts only when it differs from them, because
+ * RecompLauncher writes just the action the player changed (launcher/metro_keymap.from_file is the same rule).
+ * Again on the title and on the list: a layout's own key ("\xC3\xA7") may only get a name once the window has the keyboard.
  * shortcut: a key the current layout lacks is dropped by the next change made in this list */
-static void kb_load(void) {
-    char keys[1100];
-    if (!g_root[0]) return;
-    es_json_get(g_root, "keymap", keys, (int)sizeof keys);
-    const int bad = psp_window_set_keymap(keys);
-    if (bad) psp_log("keymap: '%s' (%d refused)\n", keys, bad);
+void metro_inputmap_load(const char *root) {
+    char spec[1100], base[KB_ACTIONS][64], k[40], v[64];
+    if (!root || !root[0]) return;
+    es_json_get(root, "keymap", spec, (int)sizeof spec);
+    const int bad = psp_window_set_keymap(spec);
+    if (bad) psp_log("keymap: '%s' (%d refused)\n", spec, bad);
+    for (int i = 0; i < KB_ACTIONS; i++) psp_window_key_name(psp_window_action_name(i), base[i], sizeof base[i]);
+    for (int i = 0; i < KB_ACTIONS; i++) {
+        snprintf(k, sizeof k, "key_%s", psp_window_action_name(i));
+        if (es_json_get(root, k, v, (int)sizeof v) && strcasecmp(*v ? v : "none", base[i]) && psp_window_set_key(psp_window_action_name(i), v) != 0)
+            psp_log("keymap: %s = '%s' refused\n", k, v);
+    }
+    psp_window_padmap_reset();
+    es_json_get(root, "padmap", spec, (int)sizeof spec);         /* "cross=B,up=Y" */
+    for (char *p = spec, *next; p && *p; p = next) {
+        next = strchr(p, ',');
+        if (next) *next++ = 0;
+        char *eq = strchr(p, '=');
+        if (eq) { *eq = 0; psp_window_set_pad_button(p, eq + 1); }
+    }
+    for (int i = 0; i < PSP_PAD_ACTIONS; i++) psp_window_pad_button_name(psp_window_action_name(i), base[i], sizeof base[i]);
+    for (int i = 0; i < PSP_PAD_ACTIONS; i++) {
+        snprintf(k, sizeof k, "pad_%s", psp_window_action_name(i));
+        if (es_json_get(root, k, v, (int)sizeof v) && strcasecmp(v, base[i]) && psp_window_set_pad_button(psp_window_action_name(i), v) != 0)
+            psp_log("padmap: %s = '%s' refused\n", k, v);
+    }
 }
 
 static int on_title(void) {
@@ -430,18 +490,19 @@ static uint32_t dialog_filter(uint32_t btns) {
         if (g_kb_wait) {
             if (!btns) g_kb_wait = 0;
         } else if (g_kb_cap) {
+            const int pad = atomic_load(&g_kb) == 2;
             char nm[64];
-            if (psp_window_capture_key(nm, sizeof nm)) {
-                psp_window_capture(0); g_kb_cap = 0; g_kb_wait = 1;
+            if (pad ? psp_window_pad_capture_name(nm, sizeof nm) : psp_window_capture_key(nm, sizeof nm)) {
+                cap_end();
                 if (strcmp(nm, "Escape")) kb_apply(nm);
-            } else if (cancel && !prev_cancel) { psp_window_capture(0); g_kb_cap = 0; g_kb_wait = 1; }
+            } else if (pad ? esc || --g_kb_cap == 0 : cancel && !prev_cancel) cap_end();   /* no controller: Esc, or 10 s */
         } else {
             if (nd & PAD_UP) g_kb_row = (g_kb_row + KB_ROWS - 1) % KB_ROWS;
             if (nd & PAD_DOWN) g_kb_row = (g_kb_row + 1) % KB_ROWS;
             if (g_kb_row < g_kb_top) g_kb_top = g_kb_row;
             if (g_kb_row >= g_kb_top + OPT_ROWS) g_kb_top = g_kb_row - OPT_ROWS + 1;
-            if (cf && g_kb_row >= KB_ACTIONS) kb_apply(NULL);
-            else if (cf) { g_kb_cap = 1; g_kb_msg = 0; psp_window_capture(1); }
+            if (cf && g_kb_row >= LIST_ACTIONS) kb_apply(NULL);
+            else if (cf) cap_start();
             else if ((sel && !prev_select) || (cancel && !prev_cancel) || esc) atomic_store(&g_kb, 0);
         }
         prev_lr = (int)(btns & (PAD_LT | PAD_RT));
@@ -468,11 +529,12 @@ static uint32_t dialog_filter(uint32_t btns) {
             prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
             return 0;
         }
-        if (cf && g_row < g_nvis && !strcmp(k_opt[g_vis[g_row]].key, "keymap")) {
+        if (cf && g_row < g_nvis && (!strcmp(k_opt[g_vis[g_row]].key, "keymap") || !strcmp(k_opt[g_vis[g_row]].key, "padmap"))) {
+            const int pad = k_opt[g_vis[g_row]].key[0] == 'p';
             g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = 0; g_kb_wait = 1;
-            atomic_store(&g_kb, 1);
-            kb_load();
-            psp_log("options: keyboard list opened\n");
+            atomic_store(&g_kb, pad ? 2 : 1);
+            metro_inputmap_load(g_root);
+            psp_log("options: %s list opened\n", pad ? "controller" : "keyboard");
         } else if (cf && g_row < g_nvis && !strcmp(k_opt[g_vis[g_row]].key, "check_update")) {
             atomic_store(&g_opt_open, 0);
             update_ask();
@@ -519,7 +581,7 @@ static uint32_t dialog_filter(uint32_t btns) {
             if (hold_mask) btns &= ~(uint32_t)hold_mask;
         }
         const int title = on_title() && g_enabled;
-        if (title && !atomic_load(&g_on_title)) kb_load();
+        if (title && !atomic_load(&g_on_title)) metro_inputmap_load(g_root);
         if (title != atomic_load(&g_on_title)) psp_log("title: %s at vblank %llu\n", title ? "shown" : "left", (unsigned long long)psp_display_vblanks());
         atomic_store(&g_on_title, title);
         title_reads = title ? title_reads + 1 : 0;
@@ -763,26 +825,33 @@ static void draw_update(uint32_t *px, int w, int h) {
     }
 }
 
+/* the key or the button of action i, as the open list shows it */
+static void list_name(int i, char *nm, size_t n) {
+    if (atomic_load(&g_kb) == 2) psp_window_pad_button_name(psp_window_action_name(i), nm, n);
+    else psp_window_key_name(psp_window_action_name(i), nm, n);
+}
+
 static void draw_keyboard(uint32_t *px, int w, int h) {
+    const int pad = atomic_load(&g_kb) == 2;
     const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, pw = 452.0f * S, ph = 160.0f * S;
     const float top = cy - ph * 0.5f, left = cx - pw * 0.5f, row0 = top + 36.0f * S, rh = 16.5f * S, colv = left + 330.0f * S;
     draw_panel(px, w, h, cx, cy, pw * 0.5f, ph * 0.5f, S);
-    text_c(px, w, h, "Keyboard", 1, 10.0f, S, cx, top + 17.0f * S, DLG_INK, 1.0f);
+    text_c(px, w, h, pad ? "Controller" : "Keyboard", 1, 10.0f, S, cx, top + 17.0f * S, DLG_INK, 1.0f);
     for (int r = 0; r < OPT_ROWS && g_kb_top + r < KB_ROWS; r++) {
         const int vi = g_kb_top + r, on = vi == g_kb_row;
         const float ry = row0 + ((float)r + 0.5f) * rh;
         if (on) draw_bar(px, w, h, cx, ry, pw - 20.0f * S, rh - 2.0f * S, S, 6.0f);
         const unsigned col = on ? DLG_ON : DLG_INK;
-        const char *lab = vi < KB_ACTIONS ? k_kb_act[vi] : "Restore default keys";
+        const char *lab = vi < LIST_ACTIONS ? k_kb_act[vi] : pad ? "Restore default buttons" : "Restore default keys";
         text_at(px, w, h, lab, 0, 11.0f, S, left + 18.0f * S, ry + 0.357f * 11.0f * S, col, 1.0f);
-        if (vi >= KB_ACTIONS) continue;
+        if (vi >= LIST_ACTIONS) continue;
         char nm[64];
-        psp_window_key_name(psp_window_action_name(vi), nm, sizeof nm);
+        list_name(vi, nm, sizeof nm);
         text_c(px, w, h, on && g_kb_cap ? "..." : nm, 0, 11.0f, S, colv + 55.0f * S, ry, col, 1.0f);
     }
     if (g_kb_top > 0) draw_tri(px, w, h, left + pw - 14.0f * S, row0 - 5.0f * S, 4.0f * S, 1, 0x909090);
     if (g_kb_top + OPT_ROWS < KB_ROWS) draw_tri(px, w, h, left + pw - 14.0f * S, row0 + (float)OPT_ROWS * rh + 5.0f * S, 4.0f * S, -1, 0x909090);
-    const char *note = g_kb_msg > 0 ? "That key cannot be used." : g_kb_cap ? "Press a key (Esc cancels)." : NULL;
+    const char *note = g_kb_msg > 0 ? "That key cannot be used." : g_kb_cap ? (pad ? "Press a button (Esc cancels)." : "Press a key (Esc cancels).") : NULL;
     if (note) text_c(px, w, h, note, 0, 9.0f, S, cx, top + ph - 15.0f * S, DLG_ACCENT, 1.0f);
 }
 
@@ -1023,10 +1092,10 @@ static uint64_t dialog_gen_base(void) {
         h = mix(h, (uint64_t)(unsigned)g_row | (uint64_t)(unsigned)g_top << 16 | (uint64_t)(unsigned)g_tab << 32 | (uint64_t)g_launcher_row << 40);
         for (int o = 0; o < NOPT; o++) h = mix(h, (uint64_t)(unsigned)g_val[o]);
         if (atomic_load(&g_kb)) {
-            h = mix(h, 1u | (uint64_t)(unsigned)g_kb_row << 1 | (uint64_t)(unsigned)g_kb_top << 9 | (uint64_t)g_kb_cap << 17 | (uint64_t)(g_kb_msg > 0) << 18);
-            for (int i = 0; i < KB_ACTIONS; i++) {
+            h = mix(h, 1u | (uint64_t)(unsigned)g_kb_row << 1 | (uint64_t)(unsigned)g_kb_top << 9 | (uint64_t)(g_kb_cap > 0) << 17 | (uint64_t)(g_kb_msg > 0) << 18 | (uint64_t)atomic_load(&g_kb) << 19);
+            for (int i = 0; i < LIST_ACTIONS; i++) {
                 char nm[64];
-                psp_window_key_name(psp_window_action_name(i), nm, sizeof nm);
+                list_name(i, nm, sizeof nm);
                 for (const char *c = nm; *c; c++) h = mix(h, (unsigned char)*c);
             }
         }
@@ -1041,7 +1110,7 @@ void metro_dialog_init(const char *root) {
     g_fade_out_vb = g_fade_in_vb = 0; g_fade_target = 0;
     atomic_store(&g_open, 0); atomic_store(&g_sel, 1); atomic_store(&g_opt_open, 0); atomic_store(&g_opt_req, 0); atomic_store(&g_on_title, 0); atomic_store(&g_on_link, 0); atomic_store(&g_note, 0);
     atomic_store(&g_kb, 0); g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = g_kb_wait = 0;
-    psp_window_capture(0);
+    psp_window_capture(0); psp_window_pad_capture(0);
     g_restart = 0; g_enabled = 1; g_tab = g_row = g_top = 0; g_nvis = 0; memset(g_vis, 0, sizeof g_vis);
     g_launcher_row = 0;
     memset(g_val, 0, sizeof g_val); memset(g_run, 0, sizeof g_run); memset(g_seed, 0, sizeof g_seed);

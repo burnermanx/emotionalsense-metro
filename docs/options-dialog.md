@@ -90,6 +90,7 @@ no pre-generated masks.
   | Game (Black Square only) | Green notes (`green_notes`) | Original, Normal | live |
   | Controls | Button symbols (`buttons`) | PlayStation, Xbox, Nintendo, Keyboard | restart |
   | Controls | Confirm button (`confirm`) | Circle (original), Cross | restart |
+  | Controls (not on Android) | Keyboard (`keymap`, `key_*`), Controller (`padmap`, `pad_*`) | a list each: OK on an action, then the key or button; "Restore default" | yes |
   | Video and audio | High frame rate (`high_fps`) | Auto, Off, On, 75, 90, 120, 144, 240 Hz | restart |
   | Video and audio | AI texture pack (`tex_pack`) | Off, On | restart |
   | Video and audio | Texture filter (`tex_filter`) | Off, Lanczos 4x | restart |
@@ -98,8 +99,8 @@ no pre-generated masks.
   On the Black Square the Fever row is hidden (`METRO_HAS_FEVER=0`, Round 66): Score becomes the second Game row and the
   `bs_options_dialog` route exercises that layout, while the CE keeps `options_dialog`.
 
-  Not in the dialog: `audio_offset` (a number, the launcher keeps it as one and the host reads it from the command line), the
-  keyboard map (the Metro launcher has none), a custom texture pack path, the renderer and window options (launcher only).
+  Not in the dialog: `audio_offset` (a number, the launcher keeps it as one and the host reads it from the command line), a
+  custom texture pack path, the renderer and window options (launcher only).
 - **Closing with changes that need a restart (2026-12-14):** if a restart-only option differs from what the game started with and
   something can restart it (the shell, or a launcher that waits), SELECT/back/Esc asks "Restart to apply the changes?" with
   RESTART and CANCEL (the default). RESTART restarts as the row below does; CANCEL writes the old values back to launcher.json and

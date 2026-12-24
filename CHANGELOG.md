@@ -16,6 +16,14 @@ numbers): they become the release notes on GitHub. The technical list under
 
 - **The AI texture pack command covers all your games.** With both games prepared, building the pack by command makes
   one for each; before, only the default game got it.
+- **Choose your controller buttons, and set keys and buttons in RecompLauncher.** The game's options and the launcher have
+  a Controller list next to the Keyboard one, and RecompLauncher shows both. A change made in one place shows in the others
+  and holds in both games.
+
+### Added
+
+- Controller map (`padmap`, `pad_*` in `launcher.json`): the options dialog, the launcher and `recomplauncher.json`, which
+  also gets the keyboard list (`key_*`). The menus' button symbols follow it.
 
 ### Changed
 
