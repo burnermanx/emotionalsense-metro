@@ -61,7 +61,7 @@ AUDIO_OFFSET_STEP = 5
 
 # The option tabs: name, rows. Each row is a launcher.json key, or an action (texpack_build, texpack_queue, open_data).
 OPTION_TABS = (
-    ("video", ("renderer", "scale", "internal_scale", "fullscreen", "high_fps", "vrr")),
+    ("video", ("renderer", "scale", "internal_scale", "fullscreen", "high_fps", "exact_notes", "vrr")),
     ("textures", ("tex_pack", "tex_filter", "tex_model", "texpack_auto", "texpack_build", "texpack_queue")),
     ("controls", ("buttons", "confirm", "keymap", "padmap")),
     ("rules", ("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts")),
@@ -71,7 +71,7 @@ OPTION_TABS = (
 ACTIONS = ("keymap", "padmap", "texpack_build", "texpack_queue", "open_data", "calibrate_av")
 CHOICES = {   # launcher.json key -> the values the left/right keys go through
     "renderer": metro_config.RENDERER_VALUES, "scale": tuple(range(0, 9)), "internal_scale": tuple(range(0, 9)),
-    "fullscreen": metro_config.FULLSCREEN_VALUES, "high_fps": metro_config.HIGH_FPS_VALUES, "vrr": metro_config.VRR_VALUES,
+    "fullscreen": metro_config.FULLSCREEN_VALUES, "high_fps": metro_config.HIGH_FPS_VALUES, "exact_notes": metro_config.EXACT_NOTES_VALUES, "vrr": metro_config.VRR_VALUES,
     "tex_pack": metro_config.TEX_PACK_VALUES, "tex_filter": metro_config.TEX_FILTER_VALUES,
     "tex_model": metro_config.TEX_MODEL_VALUES, "texpack_auto": metro_config.UNLOCK_VALUES, "buttons": metro_config.BUTTONS_VALUES,
     "confirm": metro_config.CONFIRM_VALUES, "speed": metro_config.RESPECT_VALUES, "fever": metro_config.RESPECT_VALUES,

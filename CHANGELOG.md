@@ -16,6 +16,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 - **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Auto" turns the smoother
   notes on by itself when your graphics driver allows it.
+- **Exact note position, a new option.** With a high frame rate, each note is drawn exactly where the song has it, so long
+  notes and speed changes no longer shake. It is off by default: turn it on in the launcher or in the game's options.
 - **The AI texture pack command covers all your games.** With both games prepared, building the pack by command makes
   one for each; before, only the default game got it.
 - **Choose your controller buttons, and set keys and buttons in RecompLauncher.** The game's options and the launcher have
@@ -26,6 +28,9 @@ numbers): they become the release notes on GitHub. The technical list under
 
 - Controller map (`padmap`, `pad_*` in `launcher.json`): the options dialog, the launcher and `recomplauncher.json`, which
   also gets the keyboard list (`key_*`). The menus' button symbols follow it.
+
+- `exact_notes` setting (`--exact-notes off|on`, `EMOTIONALSENSE_METRO_EXACT_NOTES`), also live in the options dialog and in
+  RecompLauncher: high fps places notes, long notes and bar lines from the chart and the song's timer, not by matching frames.
 
 ### Changed
 

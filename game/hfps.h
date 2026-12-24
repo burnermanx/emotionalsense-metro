@@ -14,3 +14,4 @@ int metro_hfps_calc_motion(uint32_t scene, uint32_t sp_state, float bpm, float c
 
 /* Apply high-FPS mode/rate before window/renderer init and register the motion callback. */
 void metro_hfps_apply(int mode, int rate);
+void metro_hfps_exact_notes(int on);    /* the notes from their exact place (lane.h), not guessed; may change while the game runs */

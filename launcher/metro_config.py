@@ -37,6 +37,7 @@ BUTTONS_VALUES = ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keybo
 CONFIRM_VALUES = ("auto", "cross", "circle")
 HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
 VRR_VALUES = ("auto", "on", "off")
+EXACT_NOTES_VALUES = ("off", "on")
 TEX_PACK_VALUES = ("auto", "on", "off")
 TEX_FILTER_VALUES = ("off", "lanczos")
 TEX_MODEL_VALUES = ("avideo4", "dat2")
@@ -112,6 +113,7 @@ CONFIG_DEFAULTS: dict = {
     "padmap": "",             # the same for the controller: "cross=B,circle=A"
     "confirm": "auto",        # auto (cross; circle on a Nintendo pad) | cross | circle. An old "original" reads as auto
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
+    "exact_notes": "off",     # off | on: the high fps notes from their exact place in the chart, not guessed from the picture
     "vrr": "auto",            # variable refresh (G-Sync, FreeSync): auto (detected where the system says) | on | off
     "tex_pack": "auto",       # auto (on when there is a pack) | on | off | <custom path>
     "internal_scale_migrated": True,   # absent in a launcher.json from before `auto`: its 1 was only the old default
@@ -236,6 +238,8 @@ def validate_config(raw: Mapping) -> dict:
     cfg["keymap"], cfg["padmap"] = metro_keymap.from_file(raw)
     if "high_fps" in raw and is_valid_high_fps(raw["high_fps"]):
         cfg["high_fps"] = str(raw["high_fps"]).strip().lower()
+    if str(raw.get("exact_notes")) in EXACT_NOTES_VALUES:
+        cfg["exact_notes"] = str(raw["exact_notes"])
     if str(raw.get("vrr")) in VRR_VALUES:
         cfg["vrr"] = str(raw["vrr"])
     if "tex_pack" in raw:
@@ -486,6 +490,8 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
         cmd += ["--confirm", norm["confirm"]]
     if norm["high_fps"] != "auto":
         cmd += ["--high-fps", norm["high_fps"]]
+    if norm["exact_notes"] != "off":
+        cmd += ["--exact-notes", norm["exact_notes"]]
     if norm["vrr"] != "auto":
         cmd += ["--vrr", norm["vrr"]]
     pack = _pack_arg(edata, norm, norm["edition"]) if edata is not None else "off"
@@ -527,6 +533,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
         env["EMOTIONALSENSE_METRO_CONFIRM"] = norm["confirm"]
     if norm["high_fps"] != "auto":
         env["EMOTIONALSENSE_METRO_HIGH_FPS"] = norm["high_fps"]
+    if norm["exact_notes"] != "off":
+        env["EMOTIONALSENSE_METRO_EXACT_NOTES"] = norm["exact_notes"]
     if norm["vrr"] != "auto":
         env["EMOTIONALSENSE_METRO_VRR"] = norm["vrr"]
     if norm["tex_pack"] != "off":

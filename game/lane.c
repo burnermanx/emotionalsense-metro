@@ -54,7 +54,7 @@ static uint32_t rd(uint32_t a, int n) {      /* the note record is unaligned */
 
 /* The song's timer: a 1 ms thread of the game takes the passed ms off `left` and adds a tick whenever it runs out, every `period` ms. */
 static void exact_now(int32_t shift) {
-    static double tick, ms_off;
+    static double tick, ms_off, last_was;
     static uint64_t t_us;
     static uint32_t of_song;
     const int was = g_now.ok;
@@ -64,12 +64,15 @@ static void exact_now(int32_t shift) {
     const uint64_t us = psp_clock_us();
     const double left = rf(t + METRO_TIMER_OFF_LEFT), period = rf(t + 12u), last = (double)(int32_t)psp_read32(t + METRO_TIMER_OFF_LAST_MS);
     if (!(period > 0.05 && period < 100.0)) return;
+    const int stopped = last == last_was;       /* a whole frame without the 1 ms thread: a pause, the end of the song */
+    last_was = last;
+    if (stopped) return;
     /* the game's ms count starts at another moment than psp_clock_us: the smallest difference seen is the one with no wait in it */
     const double d = (double)us / 1000.0 - last;
     if (sp != of_song || d < ms_off || d > ms_off + 100.0) ms_off = d;
     of_song = sp;
     double late = d - ms_off;
-    if (late > 50.0) return;                    /* the timer stopped */
+    if (late > 50.0) return;
     const double seen = (double)(int32_t)psp_read32(sp + METRO_SP_OFF_TICK) + 1.0 - (left - late) / period;
     const double want = tick + (double)(us - t_us) / 1000.0 / period, err = seen - want;
     tick = was && fabs(err) < 2.0 ? want + err / 8.0 : seen;      /* steady; a jump (a new tempo, a restart) is taken at once */
@@ -125,27 +128,6 @@ static void quad(char kind, uint32_t rect, uint32_t tick, uint32_t len, uint32_t
     if (!g_f) return;
     static unsigned long long last = ~0ull;
     const unsigned long long vb = (unsigned long long)psp_display_vblanks();
-    static uint32_t song;
-    const uint32_t chart = psp_read32(psp_read32(METRO_APP_PTR) + METRO_MG_OFF_SP), nev = psp_read32(chart + 140u);
-    if (chart + nev != song && nev < 20000u) {      /* the chart's tempo events: "E tick kind bytes" for all kinds but notes */
-        song = chart + nev;
-        unsigned tempo[4][2] = { { 0 } };       /* EMOTIONALSENSE_METRO_LANE_TEMPO="tick:bpm,tick:bpm" */
-        int tn = 0;
-        const char *te = getenv("EMOTIONALSENSE_METRO_LANE_TEMPO");
-        if (te) sscanf(te, "%u:%u,%u:%u,%u:%u,%u:%u", &tempo[0][0], &tempo[0][1], &tempo[1][0], &tempo[1][1], &tempo[2][0], &tempo[2][1], &tempo[3][0], &tempo[3][1]);
-        for (uint32_t i = 0; i < nev; i++) {
-            const uint32_t e = chart + 77740u + 36u * i, k = psp_read8(e + 4);
-            if (k == 1 && tn < 4 && tempo[tn][0] && rd(e, 4) >= tempo[tn][0] && psp_read8(e + 5) > 12) {      /* study: a background track event becomes a tempo event */
-                float b = (float)tempo[tn][1];
-                uint32_t bits;
-                memcpy(&bits, &b, sizeof bits);
-                psp_write8(e + 4, 5); psp_write32(e + 8, bits);
-                fprintf(g_f, "I %u %.1f\n", rd(e, 4), (double)b);
-                tn++;
-            }
-            if (k != 1) fprintf(g_f, "E %u %u %.4f %.4f %.4f\n", rd(e, 4), k, (double)rf(e + 8), (double)rf(e + 12), (double)rf(e + 16));
-        }
-    }
     if (vb != last) {
         last = vb;
         const uint32_t mg = psp_read32(METRO_APP_PTR), sp = mg + METRO_MG_OFF_SP, t = sp + METRO_SP_OFF_TIMER;

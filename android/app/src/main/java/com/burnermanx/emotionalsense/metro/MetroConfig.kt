@@ -40,6 +40,7 @@ object MetroConfig {
         "padmap" to "",
         "confirm" to "auto",
         "high_fps" to "auto",
+        "exact_notes" to "off",
         "vrr" to "auto",
         "tex_pack" to "auto",
         "internal_scale_migrated" to true,
@@ -70,6 +71,7 @@ object MetroConfig {
     val CONFIRM_VALUES = listOf("auto", "cross", "circle")
     val HIGH_FPS_VALUES = listOf("auto", "off", "on", "75", "90", "120", "144", "240")
     val TEX_PACK_VALUES = listOf("auto", "on", "off")
+    val EXACT_NOTES_VALUES = listOf("off", "on")
     val TEX_FILTER_VALUES = listOf("off", "lanczos")
     val TEX_MODEL_VALUES = listOf("avideo4", "dat2")
     val THEME_VALUES = listOf("system", "light", "dark")
@@ -88,6 +90,7 @@ object MetroConfig {
         "fullscreen" to FULLSCREEN_VALUES,
         "fps" to FPS_CHOICES,
         "high_fps" to HIGH_FPS_VALUES,
+        "exact_notes" to EXACT_NOTES_VALUES,
         "tex_pack" to TEX_PACK_VALUES,
         "tex_filter" to TEX_FILTER_VALUES,
         "tex_model" to TEX_MODEL_VALUES,
@@ -114,7 +117,7 @@ object MetroConfig {
     // What the Android launcher shows: the PC tabs and keys minus the ones that make no sense on a phone
     // (scale/fullscreen), the AI texture pack (not built on Android yet) and the open-data action.
     val UI_TABS: List<Pair<String, List<String>>> = listOf(
-        "video" to listOf("renderer", "internal_scale", "high_fps"),
+        "video" to listOf("renderer", "internal_scale", "high_fps", "exact_notes"),
         "textures" to listOf("tex_filter"),
         "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_haptics"),
         "rules" to listOf("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts"),
@@ -220,6 +223,7 @@ object MetroConfig {
         if (raw.has("high_fps") && isValidHighFps(raw.opt("high_fps"))) {
             cfg["high_fps"] = raw.opt("high_fps").toString().trim().lowercase()
         }
+        textOf(raw.opt("exact_notes"))?.let { if (it in EXACT_NOTES_VALUES) cfg["exact_notes"] = it }
         textOf(raw.opt("tex_pack"))?.let {
             val v = it.trim()
             if (v.isNotEmpty()) cfg["tex_pack"] = v

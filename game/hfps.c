@@ -63,6 +63,14 @@ static int motion_cb(psp_hfps_motion *out) {
 
 #endif
 
+void metro_hfps_exact_notes(int on) {
+#if METRO_HAS_HFPS_MOTION && defined(METRO_FN_RECT_4COL)
+    metro_lane_exact = hfps_exact = on;
+#else
+    (void)on;
+#endif
+}
+
 void metro_hfps_apply(int mode, int rate) {
     psp_render_high_fps = mode;
     if (rate > 60) {
@@ -82,10 +90,5 @@ void metro_hfps_apply(int mode, int rate) {
 #endif
 #if METRO_HAS_HFPS_MOTION
     psp_render_set_hfps_motion(motion_cb);
-#ifdef METRO_FN_RECT_4COL
-    const char *ex = getenv("EMOTIONALSENSE_METRO_EXACT_NOTES");
-    if (ex && *ex) metro_lane_exact = *ex != '0';
-    hfps_exact = metro_lane_exact;
-#endif
 #endif
 }
