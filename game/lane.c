@@ -1,6 +1,7 @@
 /* lane.c -- exact notes for high fps: each quad of the lane (notes, long notes, bar lines) is marked, as the game writes it, with the place it has at the
  * exact time (psprecomp/hfps.h), so the presenter does not guess which draws are notes. The game's own arithmetic, with the tick's fraction that its
- * whole ticks drop: y = line - (tick - now) * speed * 48 / ticks per beat + 3. Judging, score and the draws themselves are not touched.
+ * whole ticks drop: y = line - (tick - now) * speed * 48 / ticks per beat + 3. Judging and score are not touched, nor the draws, but for notes
+ * about to come in at the top, which are drawn a little earlier (metro_lane_note).
  *
  * EMOTIONALSENSE_METRO_LANE_LOG=<file> writes what is behind each quad (scripts/study/lane_check.py): "K vb clock_us panel_tick sp_tick left period
  * last_ms bpm exact_tick" once per frame with notes, then "N vb vaddr kind tick len lane type arg_y h8 h12 speed tpb line_y x0 y0 x1 y1 part clip_y b6 b7"
@@ -25,6 +26,7 @@ static FILE *g_f;
 static uint32_t g_note, g_panel, g_lane, g_type, g_spr, g_vtx;
 static float g_arg_y;
 static int g_part;
+static float g_lead;                /* how far down a note still above the screen was moved, to be drawn all the same */
 static char g_kind;                 /* the lane rectangle being drawn, 0 = none */
 static uint32_t g_rect, g_bar;
 static struct { int ok; double tick, period; uint64_t t_us; } g_now;      /* the lane's exact tick, once per frame */
@@ -141,6 +143,27 @@ static void quad(char kind, uint32_t rect, uint32_t tick, uint32_t len, uint32_t
             (double)rf(g_panel + 16u), g_note ? psp_read8(g_note + 6) : 0u, g_note ? psp_read8(g_note + 7) : 0u);
 }
 
+/* The game draws a note once it is on the screen, and the presenter shows it up to 3 vblanks further down: it would come up below the top. One that
+ * arrives within LEAD vblanks is moved down past the game's test here, and its rectangle back up in RECT_4COL. */
+#define LEAD 4.0
+void metro_lane_note(void) {
+    g_lead = 0.f;
+    if (!metro_lane_exact || !g_now.ok) return;
+    const uint32_t panel = psp_cpu.r[4], spr = psp_cpu.r[8];
+    const double px = (double)rf(panel + METRO_PANEL_OFF_CUR_SPEED + 4u * psp_cpu.r[7]) * 48.0 / (double)psp_read32(panel + METRO_PANEL_OFF_TPB);
+    const double away = (double)(int32_t)(rd(psp_cpu.r[5], 4) - psp_read32(panel + METRO_PANEL_OFF_CUR_TICK)) * px;
+    const double bottom = (double)psp_cpu.f[12] + 3.0 - away - (double)rf(spr + 12) + (double)rf(spr + 8), lead = LEAD * px * (1001.0 / 60.0) / g_now.period;
+    if (bottom >= 0 || bottom < -lead) return;
+    g_lead = (float)lead;
+    psp_cpu.f[12] += g_lead;
+}
+
+static void wf(uint32_t a, float f) {
+    uint32_t b;
+    memcpy(&b, &f, sizeof b);
+    psp_write32(a, b);
+}
+
 void METRO_REAL(METRO_FN_GU_GETMEM)(void);
 void METRO_WRAP(METRO_FN_GU_GETMEM)(void) {
     METRO_REAL(METRO_FN_GU_GETMEM)();
@@ -187,7 +210,11 @@ void METRO_WRAP(METRO_FN_RECT_4COL)(void) {
     }
 #endif
     if (g_note) { g_kind = rd(g_note + 17, 2) < 7 ? 'T' : 'H'; g_rect = rect; }
+    const int up = g_kind == 'T' && g_lead != 0.f;
+    const float y0 = up ? rf(rect + 4) : 0.f, y1 = up ? rf(rect + 12) : 0.f;
+    if (up) { wf(rect + 4, y0 - g_lead); wf(rect + 12, y1 - g_lead); }
     METRO_REAL(METRO_FN_RECT_4COL)();
+    if (up) { wf(rect + 4, y0); wf(rect + 12, y1); }
     g_kind = 0;
     g_part++;
 }

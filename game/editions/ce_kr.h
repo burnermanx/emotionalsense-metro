@@ -235,6 +235,7 @@
 #define METRO_FN_LZO_DECOMPRESS        000E8048     /* guest lzo1x decompress: same stream as lk_lzo1x_decompress */
 #define METRO_FN_PANEL_RENDER          000527C0     /* Panel::Render(panel): cross-TU from metro_funcs_036.c */
 /* Exact notes (lane.c): the note loop's draw, the two rectangle routines and the display list allocator */
+#define METRO_RA_LANE_SHORT            0x00053D68u   /* the note loop's call to its short note routine */
 #define METRO_FN_LANE_NOTE             00053C98
 #define METRO_FN_RECT_4COL             0000C51C
 #define METRO_FN_RECT_1COL             0000C4D0
