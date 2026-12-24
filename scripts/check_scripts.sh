@@ -137,19 +137,19 @@ run_route() {
     fi
 
     echo "=== route: $name (frames=$frames, renderer=$renderer) ==="
+    rc=0
     if [ -n "$extra_trace" ]; then
         env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
             EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_METRO_TRACE_SCENE=1 \
             EMOTIONALSENSE_METRO_SCRIPT="@$script_file" \
             PSPRECOMP_TRACE_IO=1 \
-            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" $opt_args >"$log" 2>&1
+            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" $opt_args >"$log" 2>&1 || rc=$?
     else
         env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
             EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_METRO_TRACE_SCENE=1 \
             EMOTIONALSENSE_METRO_SCRIPT="@$script_file" \
-            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" $opt_args >"$log" 2>&1
+            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" $opt_args >"$log" 2>&1 || rc=$?
     fi
-    rc=$?
     if [ "$rc" -ne "${want_rc:-0}" ]; then
         echo "FAIL [$name]: exit code $rc, expected ${want_rc:-0}" >&2
         tail -n 25 "$log" >&2
@@ -527,6 +527,11 @@ for r in $routes; do
         title_launcher)
             sc="$tmp/sc_title_launcher"
             mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
             want_rc=75; export EMOTIONALSENSE_LAUNCHER_BACK=1
             run_route title_launcher 800 "$sc" ""
             want_rc=0; unset EMOTIONALSENSE_LAUNCHER_BACK
