@@ -2,7 +2,9 @@
 #define _POSIX_C_SOURCE 200112L
 #include "edition.h"
 #include "hfps.h"
+#include "lane.h"
 
+#include <psprecomp/hfps.h>
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/render.h>
@@ -80,5 +82,10 @@ void metro_hfps_apply(int mode, int rate) {
 #endif
 #if METRO_HAS_HFPS_MOTION
     psp_render_set_hfps_motion(motion_cb);
+#ifdef METRO_FN_RECT_4COL
+    const char *ex = getenv("EMOTIONALSENSE_METRO_EXACT_NOTES");
+    if (ex && *ex) metro_lane_exact = *ex != '0';
+    hfps_exact = metro_lane_exact;
+#endif
 #endif
 }

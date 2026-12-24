@@ -3,6 +3,7 @@
 #include "av_offset.h"
 #include "bsplay.h"
 #include "calibrate.h"
+#include "lane.h"
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/log.h>
@@ -55,6 +56,7 @@ void METRO_WRAP(METRO_FN_PANEL_RENDER)(void) {
     if (off == 0 || psp_read32(METRO_SCENE_WORD) != METRO_SCENE_MAINGAME ||
         panel < 0x08000000u || panel >= 0x0A000000u ||
         !psp_mem_ptr(panel + METRO_PANEL_OFF_CUR_TICK, 4)) {
+        metro_lane_frame(0);
         METRO_REAL(METRO_FN_PANEL_RENDER)();
         return;
     }
@@ -67,6 +69,7 @@ void METRO_WRAP(METRO_FN_PANEL_RENDER)(void) {
     const uint32_t saved = psp_read32(panel + METRO_PANEL_OFF_CUR_TICK);
     const uint32_t shifted = metro_video_offset_shift_tick(saved, off, bpm);
     if (shifted != saved) psp_write32(panel + METRO_PANEL_OFF_CUR_TICK, shifted);
+    metro_lane_frame((int32_t)(shifted - saved));
     METRO_REAL(METRO_FN_PANEL_RENDER)();
     if (shifted != saved) psp_write32(panel + METRO_PANEL_OFF_CUR_TICK, saved);
 }

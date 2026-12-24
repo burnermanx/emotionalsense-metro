@@ -234,7 +234,7 @@
 #define METRO_FN_MEMSET                000FA700     /* guest memset(dst, val, n), hot in the load copies */
 #define METRO_FN_LZO_DECOMPRESS        000E8048     /* guest lzo1x decompress: same stream as lk_lzo1x_decompress */
 #define METRO_FN_PANEL_RENDER          000527C0     /* Panel::Render(panel): cross-TU from metro_funcs_036.c */
-/* Lane study (lane_probe.c): the note loop's draw, the two rectangle routines and the display list allocator */
+/* Exact notes (lane.c): the note loop's draw, the two rectangle routines and the display list allocator */
 #define METRO_FN_LANE_NOTE             00053C98
 #define METRO_FN_RECT_4COL             0000C51C
 #define METRO_FN_RECT_1COL             0000C4D0
