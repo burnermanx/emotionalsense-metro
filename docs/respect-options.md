@@ -17,6 +17,10 @@ nenhum: o medidor interno até sobe, mas `Fever+0x195` = 1 e nem o botão dispar
 
 Rota de regressão: `bs_fever`.
 
+**Clazziquai.** O Fever do CE também é um effector da seleção (global `0x19FFA0`, lida ao montar a partida em `0x4429C`): 0 = OFF
+(`Fever+0x165` = 1, sem Fever, também com `--fever respect`), 1 para em x3 (nível 2, medidor 130) e 2 chega a x5 (nível 4, medidor
+270); medido com `--fever respect`. A rota `respect_fever` escolhe o 2, para não depender do effector equipado no save.
+
 | Opção | Valores | CLI do host | Variável de ambiente | Chave em `launcher.json` |
 |---|---|---|---|---|
 | Velocidade | `original`, `respect` | `--speed` | `EMOTIONALSENSE_METRO_SPEED` | `speed` |

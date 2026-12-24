@@ -339,12 +339,11 @@ for r in $routes; do
             echo "PASS [$r]: Arcade 2B gameplay with speed/fever/score=$mode"
             ;;
         respect_fever)
-            # Auto Fever without the CE discount: the debug autoplay plays the first 4B song and the host POKEs the Fever gain table
+            # Auto Fever without the CE discount: the debug autoplay plays the first song and the host POKEs the Fever gain table
             # (a measuring aid: x1 per hit is too slow for a short route) so the gauge fills at once; --fever respect must climb to x5
             # (level 4, gauge max 270) where the game's own Auto Fever (Fever+0x166) stops at x3. Addresses: CE-KR app 0x08003358 + 0x34824.
             sc="$tmp/sc_$r"
             mk_scratch "$sc"
-            # the save of the prepared data, not boot_title's: with that one the route's menu keys land on a Fever-disabled mode (dis=1)
             if [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
                 cp -a "$abs_data/ms/." "$sc/ms/"
             elif [ -d "$saved_ms/PSP/SAVEDATA" ]; then
@@ -353,6 +352,9 @@ for r in $routes; do
             fv=$((0x08003358 + 0x34824))
             poke=$(printf '%X:1E0000:760;%X:32001E:760;%X:3C001E:760;%X:41011E:760;%X:46021E:760;%X:46041E:760' \
                 $((fv + 0x28)) $((fv + 72)) $((fv + 0x5E)) $((fv + 0x74)) $((fv + 0x8A)) $((fv + 0xA0)))
+            # On CE too the Fever is a song-select EFFECTOR (0x19FFA0: 0 OFF = Fever disabled, 1 stops at x3, 2 reaches x5): choose x5
+            # here, so the route does not depend on what the save has equipped.
+            poke="$poke;19FFA0:2:560:*"
             opt_args="--fever respect --speed original"
             EMOTIONALSENSE_METRO_AUTOPLAY=1 EMOTIONALSENSE_METRO_TRACE_RESPECT=1 EMOTIONALSENSE_METRO_POKE="$poke" \
                 run_route "$r" 2300 "$sc" "" "$root/scripts/dump/play_4b.script"
