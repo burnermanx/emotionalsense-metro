@@ -69,7 +69,10 @@ no pre-generated masks.
 
 - **Quit the game?** Cancel (the game's own, so cross, or circle with `--confirm cross`) or **Esc** on the **title proper** opens it, **No**
   selected. Left/Right/Up/Down pick, confirm acts, cancel or Esc close. **Yes** ends the game cleanly: the host leaves its main
-  loop and exits with code 0, so a launcher waiting for it comes back.
+  loop and exits with code 0, and the launcher that started it (PC window, Android) closes too: no window comes back. It does come
+  back after a crash or an error (any other code), a new crash or renderer report, or a run started only to calibrate.
+- **L on the title proper** opens the launcher (code **75**, as the row "Open the launcher" below), only when a launcher started the
+  game. The press must start on the title; not on the game's own OPTION screen. The game never sees L there.
 - **The title proper** is told by the scene machine: scene `METRO_SCENE_TITLE` whose object has vtable `0x00137124` and
   byte `+0xB7` = 1 (`game/editions/ce_kr.h`). After START the same scene draws the mode list (byte 0): cancel there goes back to the
   title by itself and is left alone. (Measured by dumping the object every 10 vblanks across title, carousel and mode list; the only
@@ -117,7 +120,8 @@ no pre-generated masks.
   editions read and write the launcher's root `launcher.json` (`--config <root>`, the host's `cfgdir`), not the edition folder's.
   Outside the shell (`--nowindow`, tools and routes; an old plain executable) nothing changes: code 76 for the launcher.
 - **On the title**, bottom left: "Press [SELECT] for options" (the symbol follows `--buttons`: the pill with the word, the View
-  button for Xbox, the minus for Nintendo), bottom right: the version. Both are drawn dark with a white halo: the game's title
+  button for Xbox, the minus for Nintendo); below it, when a launcher started the game, "Press [L] to go to launcher" (L1, LB or L);
+  above them the version (top left in the Black Square). All are drawn dark with a white halo: the game's title
   is a light picture.
 - **Language:** English only. The P3's strings exist in five languages, but the Metro's options and rows are different ones and
   the launcher has no translations; adding them is a table, not code.
@@ -137,6 +141,7 @@ caixa inteira para A/B ou rollback.
 
 ## Tests
 - `scripts/routes/exit_dialog.script`: title, cancel opens, cancel closes, opens again, Left, confirm: exit code 0.
+- `scripts/routes/title_launcher.script` (with `EMOTIONALSENSE_LAUNCHER_BACK=1`, CE and BS): L on the title exits with 75.
 - `scripts/routes/options_dialog.script`: SELECT, four changes in three tabs, close, quit; `check_scripts.sh` then reads
   `launcher.json` in the scratch copy and requires the four values.
 - `scripts/routes/options_restart.script` (with `EMOTIONALSENSE_LAUNCHER_BACK=1`): "Restart the game" exits with 76.

@@ -1,5 +1,6 @@
 package com.burnermanx.emotionalsense.metro
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -455,6 +456,12 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    /** Called from the game (JNI): the player quit it. The launcher behind it closes too. */
+    @Suppress("unused")
+    fun quitFromGame() {
+        runOnUiThread { getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() } }
+    }
+
     /** Called from the game (JNI): the options dialog's "Restart the game". */
     @Suppress("unused")
     fun restartFromGame() {
@@ -486,6 +493,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         safeSetTouchState(0, 128, 128, 0)
         val i = Intent(this, LauncherActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(LauncherActivity.EXTRA_OPEN_LAUNCHER, true)
         }
         startActivity(i)
         finishAndRemoveTask()

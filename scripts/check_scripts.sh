@@ -150,8 +150,8 @@ run_route() {
             "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" $opt_args >"$log" 2>&1
     fi
     rc=$?
-    if [ "$rc" -ne 0 ]; then
-        echo "FAIL [$name]: non-zero exit code $rc" >&2
+    if [ "$rc" -ne "${want_rc:-0}" ]; then
+        echo "FAIL [$name]: exit code $rc, expected ${want_rc:-0}" >&2
         tail -n 25 "$log" >&2
         return 1
     fi
@@ -182,8 +182,8 @@ PY
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog inputmap options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_option_cancel bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
+    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_option_cancel bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -524,6 +524,15 @@ for r in $routes; do
             }
             echo "PASS [exit_dialog]: Quit the game? opened, cancelled, opened, confirmed: exit code 0"
             ;;
+        title_launcher)
+            sc="$tmp/sc_title_launcher"
+            mk_scratch "$sc"
+            want_rc=75; export EMOTIONALSENSE_LAUNCHER_BACK=1
+            run_route title_launcher 800 "$sc" ""
+            want_rc=0; unset EMOTIONALSENSE_LAUNCHER_BACK
+            [ "$(grep -c '^title: L, open the launcher' "$tmp/title_launcher.log")" -eq 1 ] || { echo "FAIL [title_launcher]: L did not ask for the launcher" >&2; exit 1; }
+            echo "PASS [title_launcher]: L on the title -> exit code 75"
+            ;;
         options_dialog)
             sc="$tmp/sc_options_dialog"
             mk_scratch "$sc"
@@ -646,7 +655,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_inputmap|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc|bs_option_cancel)
+        bs_exit_dialog|bs_title_launcher|bs_options_dialog|bs_inputmap|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc|bs_option_cancel)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -680,6 +689,12 @@ for r in $routes; do
                 run_route bs_exit_dialog 800 "$sc" "" exit_dialog
                 grep -q '^exit: yes, closing the game$' "$tmp/bs_exit_dialog.log" || { echo "FAIL [bs_exit_dialog]: the game did not close by itself" >&2; exit 1; }
                 echo "PASS [bs_exit_dialog]: Black Square title -> quit box -> exit code 0"
+                ;;
+            bs_title_launcher)
+                want_rc=75; export EMOTIONALSENSE_LAUNCHER_BACK=1
+                run_route bs_title_launcher 800 "$sc" "" title_launcher
+                want_rc=0; unset EMOTIONALSENSE_LAUNCHER_BACK
+                echo "PASS [bs_title_launcher]: L on the title -> exit code 75"
                 ;;
             bs_option_cancel)
                 # the game's own OPTION screen runs inside the title scene: its back must not open our quit box (one box only, from the carousel)
@@ -1046,7 +1061,7 @@ PY
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog inputmap options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
             exit 2
             ;;
     esac

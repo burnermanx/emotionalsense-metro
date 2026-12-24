@@ -78,14 +78,14 @@ launcher's options. Under RecompLauncher or Quiver it never runs: they update th
    decrypts `EBOOT.BIN`, recompiles the game to C and compiles it with the compiler
    it carries. This happens once (about a minute on a modern machine) and again when
    the launcher or the disc changes.
-2. Press **Play**. The language of the launcher follows the system (Portuguese of
+2. Press **Play**. From then on, opening the program opens the game; for the launcher, press L on the title screen. The language of the launcher follows the system (Portuguese of
    Brazil, English, Spanish, Japanese, Korean); the Spanish, Japanese and Korean
    texts are machine-written and need review by a native speaker.
 3. The first start of a new data folder asks for a player name, like the PSP game.
 4. Android: the same flow in the native Jetpack Compose launcher; the first preparation takes longer on a phone,
    and after preparation the launcher offers a one-time audio/video calibration prompt. With both discs
    prepared, switch editions in one tap in the launcher (or use the top-center title-screen buttons to swap
-   discs or open in-game options); PC changes editions from the title screen's L/R switch inside the same
+   discs or open in-game options); PC changes editions from the title screen's R switch inside the same
    window (when both saves exist). Android offers adaptive curved-fan touch controls (with a floating analog
    stick and configurable haptic feedback) or a classic pad, and automatically hides the overlay when a
    physical or built-in gamepad is connected; the AI texture pack is PC-only.
@@ -117,13 +117,14 @@ under `editions/bs_kr/`. Nothing is written to the registry, and nothing is sent
 | Alt+Enter | | borderless full screen <-> window |
 | F11 | | full screen at the rate chosen in the launcher <-> window |
 | Esc | | on the title screen: quit the game (asks first) |
+| Q | LB, LT | on the title screen: open the launcher |
 
 On the computer each key can be changed: the launcher's **Options > Controls > Keyboard**, or **Keyboard** in the
 game's own options (SELECT on the title screen).
 
 In the menus **× (A on an Xbox pad) confirms and ○ (B) cancels**; on a Nintendo controller A confirms and B cancels.
 The launcher's **Confirm button** option can fix it to × or ○. It only applies to menus, never to the lanes (the
-Korean discs themselves confirm with ○). Quitting from the title screen returns to the launcher.
+Korean discs themselves confirm with ○). Quitting from the title screen closes everything; L there opens the launcher.
 
 Android supports **adaptive touch controls** (curved-fan gameplay layouts matching 2B/4B/5B/6B/FX with
 lane-color highlights, a floating drag-anywhere analog stick, and screen-aware menu buttons), a refreshed

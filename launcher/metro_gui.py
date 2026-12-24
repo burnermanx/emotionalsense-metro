@@ -1190,8 +1190,17 @@ class App:
                 self.q.put(("au_fail", t("appupdate.failed", error=str(e))))
         threading.Thread(target=work, daemon=True).start()
 
+    def auto_launch(self) -> bool:
+        """Opening the program opens the game, when it is prepared by this version; L on its title comes back to the window."""
+        ui = self.ui
+        opts = metro_pipeline.PipelineOptions(iso=Path("."), data_dir=ui.data, edition=ui.cfg["edition"])
+        if ui.screen == "play" and metro_pipeline.Pipeline(opts).is_prepared():
+            self.launch()
+        return ui.running is not None
+
     def launch(self, calibrate: bool = False, restarted: bool = False):
         ui = self.ui
+        self.calibrating = calibrate
         if not ui.game_ready():
             ui.message = t("main.game_missing")
             return
@@ -1274,6 +1283,11 @@ class App:
                 if ui.running:
                     self.root.after(60, self.tick)
                     return
+            # the player quit the game: everything closes, unless there is a report to show or the launcher only asked for a calibration
+            if code == 0 and not getattr(self, "calibrating", False) and not any(
+                    metro_launcher.has_report(e, code, self.crashes_before[e], self.game_started) for e in self.edatas):
+                self.quit()
+                return
             ui.message = t("main.game_ended", code=code) if code not in (0, metro_config.GAME_EXIT_OPEN_LAUNCHER, metro_config.GAME_EXIT_UPDATE) else ""
             ui.dirty = True
             self.pad.rearm()
@@ -1312,7 +1326,8 @@ def smoke(data: Path, steps: Optional[list] = None, show: bool = False) -> int:
     return 0
 
 
-def run_gui(data: Path, jobs: int, iso: Optional[Path] = None, update_error: str = "") -> int:
+def run_gui(data: Path, jobs: int, iso: Optional[Path] = None, update_error: str = "", auto: bool = False) -> int:
+    """`auto` (the program opened by the player, not a window the game or a frontend asked for): a prepared game starts at once."""
     ui = Ui(data, jobs)
     app = App(ui)
     if iso is not None:
@@ -1322,6 +1337,8 @@ def run_gui(data: Path, jobs: int, iso: Optional[Path] = None, update_error: str
         app.after_start()
         if update_error:
             ui.message, ui.dirty = t("appupdate.failed", error=update_error), True   # the first frame is already drawn
+        elif auto:
+            app.auto_launch()
     app.run()
     return 0
 

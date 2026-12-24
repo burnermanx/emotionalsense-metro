@@ -10,7 +10,7 @@ Documentação técnica do launcher (`launcher/`), do pipeline de preparação p
 
 | Módulo | Responsabilidade |
 |---|---|
-| `launcher/metro_launcher.py` (`python3 -m launcher`) | Ponto de entrada: abre a janela (sem argumentos) ou roda a CLI (`--check-iso`, `--prepare`, `--run`, `--status`, `--build-texpack`, `--shots`, `--smoke`). |
+| `launcher/metro_launcher.py` (`python3 -m launcher`) | Ponto de entrada: sem argumentos, abre o jogo se ele já está preparado por esta versão, senão a janela (L na tela de título ou "Open the launcher" trazem a janela; sair do jogo fecha tudo); com argumentos, roda a CLI (`--check-iso`, `--prepare`, `--run`, `--status`, `--build-texpack`, `--shots`, `--smoke`). |
 | `launcher/metro_gui.py` | A janela (Tk Canvas + Pillow, portada do launcher do P3): telas SETUP, LOADING, PLAY, OPTIONS e TEXTURES, teclado, gamepad, tema e idioma. Cada tela é uma imagem Pillow; testes e capturas não precisam de display. |
 | `launcher/metro_theme.py` | Os dois temas desenhados do zero (claro, na linguagem do Clazziquai; escuro, na do Black Square), fontes (Lato e Noto Sans CJK de `third_party/`) e detecção do tema do sistema. |
 | `launcher/metro_i18n.py`, `launcher/locales/` | Idioma (en, pt-BR, es, ja, ko) e as strings, um JSON por idioma com as mesmas chaves. |

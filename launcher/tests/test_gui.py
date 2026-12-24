@@ -257,11 +257,12 @@ class TestOptions(unittest.TestCase):
                 ui.offer_chosen_model()                                    # once per visit
             self.assertEqual(offered, ["ce_kr"])
 
-    def test_a_model_picked_in_game_is_offered_when_the_game_ends(self):
+    def test_a_model_picked_in_game_is_offered_back_in_the_launcher(self):
         with tempfile.TemporaryDirectory() as td:
             ui = ui_in(td, tex_model="dat2")                              # what the game's options wrote
             ui.model_was, ui.auto = "avideo4", None
-            ui.running = mock.Mock(returncode=0, poll=mock.Mock(return_value=0))
+            back = metro_config.GAME_EXIT_OPEN_LAUNCHER
+            ui.running = mock.Mock(returncode=back, poll=mock.Mock(return_value=back))
             app = metro_gui.App.__new__(metro_gui.App)
             app.ui, app.q, app.edatas, app._anim = ui, queue.Queue(), [], True
             app.root, app.pad, app.bring_back = mock.Mock(), mock.Mock(), mock.Mock()
@@ -466,6 +467,52 @@ class AppUpdateFlow(unittest.TestCase):
             self.settle(app)
             self.assertEqual(app.ui.screen, "play")
             self.assertIn("disk full", app.ui.message)
+
+
+class DirectStart(unittest.TestCase):
+    """Opening the program opens a prepared game; quitting the game closes everything, L on its title opens the window."""
+
+    def app(self, data, code=None, calibrating=False):
+        app = AppUpdateFlow.app(self, data)
+        app.launch, app.quit, app.bring_back, app.calibrating = mock.Mock(), mock.Mock(), mock.Mock(), calibrating
+        app.edatas, app.crashes_before = [Path(data)], {Path(data): set()}
+        if code is not None:
+            app.ui.running = mock.Mock(returncode=code, poll=lambda: code)
+        return app
+
+    def test_what_the_end_of_the_game_does(self):
+        for code, calibrating, closes in ((0, False, True), (0, True, False), (metro_config.GAME_EXIT_OPEN_LAUNCHER, False, False), (1, False, False), (-11, False, False)):
+            with self.subTest(code=code, calibrating=calibrating), tempfile.TemporaryDirectory() as d:
+                app = self.app(d, code, calibrating)
+                app.tick()
+                self.assertEqual((app.quit.called, app.bring_back.called), (closes, not closes))
+                self.assertEqual(bool(app.ui.message), code in (1, -11))
+
+    def test_a_crash_report_keeps_the_launcher(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(metro_gui.metro_launcher, "has_report", return_value=True), \
+                mock.patch.object(metro_gui.metro_launcher, "report_dialogs") as dialogs:
+            app = self.app(d, 0)
+            app.tick()
+            self.assertFalse(app.quit.called)
+            dialogs.assert_called_once()
+
+    def test_only_a_prepared_game_starts_by_itself(self):
+        for screen, prepared, starts in (("play", True, True), ("play", False, False), ("loading", True, False), ("setup", False, False)):
+            with self.subTest(screen=screen, prepared=prepared), tempfile.TemporaryDirectory() as d, \
+                    mock.patch.object(metro_gui.metro_pipeline.Pipeline, "is_prepared", return_value=prepared):
+                app = self.app(d)
+                app.ui.screen = screen
+                app.auto_launch()
+                self.assertEqual(app.launch.called, starts)
+
+    def test_only_the_player_opening_the_program_starts_the_game(self):
+        for kw, starts in (({"auto": True}, True), ({}, False), ({"auto": True, "iso": Path("x.iso")}, False), ({"update_error": "no"}, False)):
+            with self.subTest(kw=kw), mock.patch.object(metro_gui, "Ui"), mock.patch.object(metro_gui, "App") as app:
+                metro_gui.run_gui(Path("."), 1, **kw)
+                self.assertEqual(app.return_value.auto_launch.called, starts)
+        with mock.patch.object(metro_gui, "run_gui") as run, mock.patch.dict(metro_gui.os.environ, {"DISPLAY": ":0"}):
+            metro_gui.metro_launcher._open_window(Path("."), 1)      # L or "Open the launcher" of a game a frontend started: no loop
+            self.assertFalse(run.call_args.kwargs.get("auto", False))
 
 
 class UpdateError(unittest.TestCase):

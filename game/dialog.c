@@ -136,7 +136,7 @@ static int g_launcher_row;          /* "Restart the game" and "Open the launcher
 static int g_val[NOPT];             /* current value index; -1 until the first open */
 static int g_run[NOPT];             /* the values this run of the game started with */
 static int g_val_init;
-static int title_reads, prev_cancel, prev_dir, prev_confirm, prev_select, prev_lr, hold_mask, prev_sw;
+static int title_reads, prev_cancel, prev_dir, prev_confirm, prev_select, prev_lr, hold_mask, prev_sw, prev_l;
 static const char *g_seed[NOPT];
 static char g_root[1100];
 static int g_exit_code;
@@ -643,6 +643,16 @@ static uint32_t dialog_filter(uint32_t btns) {
 #else
         const int on_option = 0;
 #endif
+        if (g_launcher_row && title && !on_option) {     /* L on the title: the launcher, as "Open the launcher" in the options */
+            const int l = (btns & PAD_LT) != 0;
+            if (title_reads >= ARM_FRAMES && l && !prev_l && !g_fade_out_vb) {
+                psp_log("title: L, open the launcher (exit code %d)\n", METRO_EXIT_OPEN_LAUNCHER);
+                g_exit_code = METRO_EXIT_OPEN_LAUNCHER;
+                psp_window_request_close();
+            }
+            prev_l = l;
+            btns &= ~(uint32_t)PAD_LT;
+        } else prev_l = 1;                    /* a press must start on the title itself */
         if (title_reads >= ARM_FRAMES && ((cancel && !prev_cancel && !on_option) || esc)) {
             open_dialog(0);
             prev_cancel = cancel != 0; prev_dir = dir;
@@ -913,7 +923,7 @@ static void draw_options(uint32_t *px, int w, int h) {
     if (note) text_c(px, w, h, note, 0, 9.0f, S, cx, top + ph - 15.0f * S, DLG_ACCENT, 1.0f);
 }
 
-/* ---- the title: version and "Press [SELECT] for options" -------------------------------------------------------------- */
+/* ---- the title: version, "Press [SELECT] for options" and "Press [L] to go to launcher" -------------------------------------------------------------- */
 
 /* the SELECT symbol follows the button style (buttons.c): a pill with the word for PlayStation and the keyboard, the View
  * button (two squares) for Xbox, the minus for Nintendo; own shapes. Draws with the left edge at x, centred on cy; returns its width. */
@@ -949,10 +959,18 @@ static float symbol_width(float S) {
 #ifndef METRO_TITLE_TEXT_TOPLEFT
 #define METRO_TITLE_TEXT_TOPLEFT 0
 #endif
+static float pill_width(const char *lab, float S);
+static void draw_pill(uint32_t *px, int w, int h, float x, float cy, const char *lab, float S);
+static const char *shoulder(int right) {      /* the name on the controller in use */
+    const int st = metro_buttons_effective_style();
+    if (st == METRO_BTN_PLAYSTATION || st == METRO_BTN_STEAMDECK) return right ? "R1" : "L1";
+    if (st == METRO_BTN_XBOX) return right ? "RB" : "LB";
+    return right ? "R" : "L";
+}
 static void draw_title_extras(uint32_t *px, int w, int h) {
     const float S = scale_of(w), em = 9.0f;
     const int top = METRO_TITLE_TEXT_TOPLEFT;
-    const float base = (top ? 26.0f : 265.0f) * S;
+    const float base = (top ? 26.0f : g_launcher_row ? 252.0f : 265.0f) * S;     /* the launcher line goes right below this one */
     const unsigned ink = top ? 0xFFFFFF : 0x2A2A2A, halo = top ? 0x000000 : 0xFFFFFF;
     const char *pre = "Press", *post = "for options";
     const float x0 = 6.0f * S, gap = 2.5f * S;
@@ -966,6 +984,15 @@ static void draw_title_extras(uint32_t *px, int w, int h) {
         const float sw = pass ? draw_select_symbol(px, w, h, x - o, base - 3.2f * S, S) : symbol_width(S);
         x += sw + gap;
         text_at(px, w, h, post, 0, em, S, x, base + o, col, a);
+        if (g_launcher_row) {
+            const float lb = base + 13.0f * S;
+            const char *l = shoulder(0);
+            x = x0 + o;
+            text_at(px, w, h, pre, 0, em, S, x, lb + o, col, a);
+            x += mfont_width(pre, 0, em * S) + gap;
+            if (pass) draw_pill(px, w, h, x, lb - 3.2f * S, l, S);
+            text_at(px, w, h, "to go to launcher", 0, em, S, x + pill_width(l, S) + gap, lb + o, col, a);
+        }
     }
     char v[32];
     snprintf(v, sizeof v, "%s", EMOTIONALSENSE_METRO_VERSION);
@@ -988,10 +1015,10 @@ static void draw_pill(uint32_t *px, int w, int h, float x, float cy, const char 
 /* "[R] Black Square" in the CE (bottom right), "[R] Clazziquai Edition" in the BS (top right), when the shell can switch; the symbol follows --buttons */
 static void draw_switch_hint(uint32_t *px, int w, int h) {
     const float S = scale_of(w), em = 9.0f;
-    const int top = METRO_TITLE_TEXT_TOPLEFT, self_ce = !strncmp(METRO_EDITION_KEY, "ce", 2), st = metro_buttons_effective_style();
+    const int top = METRO_TITLE_TEXT_TOPLEFT, self_ce = !strncmp(METRO_EDITION_KEY, "ce", 2);
     const unsigned ink = top ? 0xFFFFFF : 0x2A2A2A, halo = top ? 0x000000 : 0xFFFFFF;
     const char *name = self_ce ? "Black Square" : "Clazziquai Edition";
-    const char *r = st == METRO_BTN_PLAYSTATION || st == METRO_BTN_STEAMDECK ? "R1" : st == METRO_BTN_XBOX ? "RB" : "R";
+    const char *r = shoulder(1);
     const float base = (top ? 13.0f : 265.0f) * S, gap = 2.5f * S;
     const float x0 = (float)w - 6.0f * S - mfont_width(name, 0, em * S) - gap - pill_width(r, S);
     for (int pass = 0; pass < 2; pass++) {
@@ -1119,7 +1146,7 @@ void metro_dialog_init(const char *root) {
     memset(g_val, 0, sizeof g_val); memset(g_run, 0, sizeof g_run); memset(g_seed, 0, sizeof g_seed);
     g_val_init = 0; g_exit_code = 0;
     g_new[0] = 0; atomic_store(&g_upd, UPD_NONE);
-    title_reads = 0; prev_cancel = 0; prev_dir = 0; prev_confirm = 0; prev_select = 0; prev_lr = 0; hold_mask = 0; prev_sw = 0;
+    title_reads = 0; prev_cancel = 0; prev_dir = 0; prev_confirm = 0; prev_select = 0; prev_lr = 0; hold_mask = 0; prev_sw = 0; prev_l = 1;
     snprintf(g_root, sizeof g_root, "%s", root ? root : "");
 #ifdef __ANDROID__
     {

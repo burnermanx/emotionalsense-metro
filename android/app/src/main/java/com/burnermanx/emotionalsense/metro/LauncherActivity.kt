@@ -44,6 +44,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         const val EXTRA_RELAUNCH_EDITION = "relaunch_edition"
         const val EXTRA_SKIP_OPENING = "skip_opening"
         const val EXTRA_APP_UPDATE = "app_update"
+        const val EXTRA_OPEN_LAUNCHER = "open_launcher"
         /** Not exported alias of this activity (manifest): only the app itself may ask for a relaunch. */
         const val RELAUNCH_ALIAS = "com.burnermanx.emotionalsense.metro.Relaunch"
     }
@@ -56,6 +57,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     private var theme: MetroTheme = MetroThemes.LIGHT
     private var screen: Screen = Screen.SETUP
     private var setupBack = false
+    private var autoLaunchDone = false
     private var optionsTab = 0
     private var edition: String = Edition.DEFAULT
     private var manualEditionSelected = false
@@ -118,6 +120,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         assets = MetroAssets(this)
+        autoLaunchDone = savedInstanceState != null
         cfg = MetroConfig.load(filesDir)
         // the game reads this file, not the launcher's defaults: a config written before "judgment" existed is completed here
         val saved = runCatching { File(filesDir, "launcher.json").readText() }.getOrDefault("")
@@ -474,7 +477,17 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 screen = if (readyEditions.isNotEmpty() || snapshot?.preparedSoExists == true) Screen.PLAY else Screen.SETUP
                 syncUiState()
             }
+            autoLaunch()
         }
+    }
+
+    /** Opening the app opens the game when it is ready; only then, not when the launcher comes back. L on the title opens the launcher. */
+    private fun autoLaunch() {
+        if (autoLaunchDone) return
+        autoLaunchDone = true
+        if (intent?.getBooleanExtra(EXTRA_OPEN_LAUNCHER, false) == true || intent?.component?.className == RELAUNCH_ALIAS) return
+        if (switchingGame || showCalibPrompt || PrepareJob.busy || snapshot?.readiness != ReadinessState.READY) return
+        launchGame()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

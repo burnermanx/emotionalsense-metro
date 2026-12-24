@@ -173,20 +173,30 @@ def _t(key: str, **kw) -> str:
     return metro_i18n.t(key, **kw)
 
 
+def _new_reports(edata: Path, code: int, before: set, started: float) -> list:
+    """(kind, path) of what a game run left to tell: a new crash report (a freeze report from a run that then ended normally is
+    no crash) and a Vulkan that did not start."""
+    out = []
+    new = [p for p in crash_reports(edata) if p not in before]
+    if new and not (code == 0 and crash_summary(new[-1]).get("kind") == "hang"):
+        out.append(("crash", new[-1]))
+    found = renderer_report(edata, started)
+    if found:
+        out.append(("renderer", found[0]))
+    return out
+
+
+def has_report(edata: Path, code: int, before: set, started: float) -> bool:
+    return bool(_new_reports(edata, code, before, started))
+
+
 def report_dialogs(edata: Path, code: int, before: set, started: float, dialog=None, opener=None) -> int:
-    """After a game run: one dialog for a new crash report (a freeze report from a run that then ended normally is no crash) and one for
-    a Vulkan that did not start. "Open folder" opens the report's folder. Returns how many dialogs were shown."""
+    """After a game run: one dialog for each of `_new_reports`. "Open folder" opens the report's folder. Returns how many dialogs were shown."""
     dialog = dialog or report_dialog
     if opener is None:
         import metro_gui
         opener = metro_gui.open_folder
-    shown = []
-    new = [p for p in crash_reports(edata) if p not in before]
-    if new and not (code == 0 and crash_summary(new[-1]).get("kind") == "hang"):
-        shown.append(("crash", new[-1]))
-    found = renderer_report(edata, started)
-    if found:
-        shown.append(("renderer", found[0]))
+    shown = _new_reports(edata, code, before, started)
     for kind, path in shown:
         folder = path.parent
         body = _t("crash.body" if kind == "crash" else "renderer.body", file=path.name, folder=str(folder))
@@ -699,14 +709,14 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"{len(files)} screenshots in {args.shots}")
         return 0
 
-    # Default: the window. A theme or language given here is kept, like the options.
+    # Default: the game when it is prepared, else the window. A theme or language given here is kept, like the options.
     if args.theme is not None or args.language is not None:
         metro_config.save_config(data_dir, _apply_cli_overrides(metro_config.load_config(data_dir), args))
     try:
         import metro_gui
         if args.smoke:
             return metro_gui.smoke(data_dir)
-        return metro_gui.run_gui(data_dir, args.jobs, args.iso)
+        return metro_gui.run_gui(data_dir, args.jobs, args.iso, auto=True)
     except ImportError as e:        # tkinter or Pillow missing
         print(f"The window needs Tk and Pillow ({e}). Use the command line (--help).", file=sys.stderr)
         return 1

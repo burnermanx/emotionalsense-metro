@@ -19,6 +19,8 @@ numbers): they become the release notes on GitHub. The technical list under
 - **Exact note position.** With a high frame rate, each note is drawn exactly where the song has it, so long
   notes and speed changes no longer shake, and short notes and bar lines come in from the very top of the lane instead of
   popping up a little below it. It is on by default: you can turn it off in the launcher or in the game's options.
+- **The game opens right away.** Once your game is prepared, opening the program goes straight to it. Quitting from the
+  title screen closes everything, and L on the title screen takes you to the launcher.
 - **Smoother notes on 60 Hz phones.** What PCs already had on a 60 Hz screen now works on Android too.
 - **The AI texture pack command covers all your games.** With both games prepared, building the pack by command makes
   one for each; before, only the default game got it.
@@ -34,8 +36,12 @@ numbers): they become the release notes on GitHub. The technical list under
 - `exact_notes` setting, on by default (`--exact-notes on|off`, `EMOTIONALSENSE_METRO_EXACT_NOTES`), also live in the options dialog and in
   RecompLauncher: high fps places notes, long notes and bar lines from the chart and the song's timer, not by matching frames.
 
+- Title screen: "Press [L] to go to launcher" (exit code 75), when a launcher started the game.
+
 ### Changed
 
+- The program without arguments (PC) and the Android app start the prepared game; exit code 0 closes the launcher too, except
+  after a calibration run or when there is a new crash or renderer report. `--run` is unchanged.
 - Windows: high fps presents a frame only when the screen has shown the one before (`EMOTIONALSENSE_PRESENT_AHEAD`), and
   `auto` is on again, also on 60 Hz screens, when the driver has `present_wait`.
 - Android: high fps also runs on a fixed 60 Hz screen (`psp_render_high_fps_60`), and `auto` turns it on there.
