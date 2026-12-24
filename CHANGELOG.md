@@ -38,6 +38,10 @@ numbers): they become the release notes on GitHub. The technical list under
   `auto` is on again, also on 60 Hz screens, when the driver has `present_wait`.
 - `--build-texpack` and `--process-texqueue` without `--edition` run for every prepared game; with it, only for that one.
 
+### Fixed
+
+- The AI pack's `play_4b` route played the 2B mode (Clazziquai Edition): it now picks 4B, so a new pack has the 4B art from the start.
+
 ## [0.1.0] - 2026-12-24
 
 - **A new way to play two DJMAX Portable classics on PC and Android.** Clazziquai Edition and Black Square
