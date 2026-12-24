@@ -107,7 +107,7 @@ def main(d):
         print("  clock: whole tick sd %.3f tick = %.2f px, max %.2f px | with the fraction sd %.3f = %.2f px, max %.2f px" % (st.pstdev(rw), st.pstdev(rw) * sp, max(map(abs, rw)) * sp, st.pstdev(re_), st.pstdev(re_) * sp, max(map(abs, re_)) * sp))
 
     # what today's high fps shows: for each present, where each edge is drawn against where the formula puts it
-    bad, tot, worst, reason, e_all, half, seen, skipped, frames = collections.Counter(), collections.Counter(), collections.defaultdict(float), collections.Counter(), [], collections.Counter(), 0, 0, set()
+    bad, tot, worst, reason, e_all, half, seen, skipped, frames, mv = collections.Counter(), collections.Counter(), collections.defaultdict(float), collections.Counter(), [], collections.Counter(), 0, 0, set(), collections.Counter()
     for jvb, phi in P:
         vb = jvb - 1
         if phi < 0 or vb not in truth or jvb not in U: continue
@@ -116,8 +116,10 @@ def main(d):
         near = [{n["lane"]: n["spd"] for n in N[v]} for v in (vb - 1, vb, vb + 1) if v in N]
         if any(a.get(l, x) != x for a in near for l, x in near[-1].items()):        # the speed is moving: nobody knows the next one
             skipped += 1
-            continue
-        seen += 1
+            moving = True
+        else:
+            seen += 1
+            moving = False
         for n in N[vb]:
             u = U[jvb].get(n["va"])
             if not u: continue
@@ -128,6 +130,11 @@ def main(d):
             if t1 - t0 < 0.5 or t0 > n["line"]: continue
             e = max(abs(d0 - t0), abs(min(d1, n["clip"]) - t1))
             name = {"T": "note", "B": "bar line"}.get(n["kind"]) or ("hold body" if parts[id(n)] > 1 and n["part"] == 1 else "hold end")
+            if moving:
+                mv[name] += 1
+                mv[name, "bad"] += e > 2.0
+                mv[name, "still"] += e > 2.0 and u["has"] and not u["eff"] and not u["lane"] and not u["grow"]
+                continue
             tot[name] += 1; e_all.append(e); half[name] += e > 0.5
             if e > 2.0:
                 frames.add((jvb, phi))
@@ -135,11 +142,13 @@ def main(d):
                 why = "new at the top" if not u["has"] and u["y0"] < 24 else "no pair" if not u["has"] else "taken as an effect" if u["eff"] else "taken as still" if not u["lane"] and not u["grow"] else "moved, wrong place"
                 reason[(name, why)] += 1
     if tot:
-        print("  today, %d moved presents at steady speed (%d more with the speed changing, left out), %d of them (%.1f %%) with something over 2 px: error median %.2f px, p99 %.2f" % (seen, skipped, len(frames), 100 * len(frames) / seen, st.median(e_all), pct(e_all, .99)))
+        print("  today, %d moved presents at steady speed (%d more with the speed changing, below), %d of them (%.1f %%) with something over 2 px: error median %.2f px, p99 %.2f" % (seen, skipped, len(frames), 100 * len(frames) / seen, st.median(e_all), pct(e_all, .99)))
         for k in sorted(tot): print("    %-9s %6d of %7d (%.2f %%), worst %.1f px, over 0.5 px %.0f %%  %s" % (k, bad[k], tot[k], 100 * bad[k] / tot[k], worst[k], 100 * half[k] / tot[k], ", ".join("%s %d" % (w, c) for (a, w), c in reason.most_common() if a == k)))
+    for k in [k for k in mv if isinstance(k, str)]: print("    speed changing: %-9s %6d of %7d (%.2f %%) over 2 px, %d of them left still" % (k, mv[k, "bad"], mv[k], 100 * mv[k, "bad"] / mv[k], mv[k, "still"]))
     tagged = {(vb + 1, n["va"]) for vb in vbs for n in N[vb]}
     fp = [u for j in U if j - 1 in N for a, u in U[j].items() if (u["lane"] or u["grow"]) and (j, a) not in tagged]
     print("  other things moved as if they were notes: %d draws in %d frames" % (len(fp), len(vbs)))
 
 
-for d in sys.argv[1:]: main(d.rstrip("/"))
+if __name__ == "__main__":
+    for d in sys.argv[1:]: main(d.rstrip("/"))
