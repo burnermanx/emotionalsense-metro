@@ -3,14 +3,16 @@
 launcher.json keeps one string per action ("key_cross": "Z", "pad_cross": "A"), which RecompLauncher and the game's own lists
 write too. In memory the launcher uses one text per map, "cross=z,circle=x": only what differs from the default, key names as SDL names them for the player's layout
 (`SDL_GetKeyName`: "z", "Return", "Left", "Left Shift"), the same rules as psprecomp/src/window.c. Escape, F9, F11 and
-F12 are reserved; a key another action holds swaps places; only the triggers may have no key."""
+F12 are reserved; a key another action holds swaps places; only the triggers and the spin may have no key.
+"stick_spin" turns the stick while held (the Black Square's stick notes); on a Shift, either Shift does it."""
 from typing import Dict, Optional, Tuple
 
 ACTIONS = ("up", "down", "left", "right", "cross", "circle", "square", "triangle", "l", "r",
-           "start", "select", "stick_left", "stick_right", "trigger_left", "trigger_right")
+           "start", "select", "stick_left", "stick_right", "trigger_left", "trigger_right", "stick_spin")
 DEFAULTS = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "cross": "z", "circle": "x",
             "square": "a", "triangle": "s", "l": "q", "r": "w", "start": "Return", "select": "Backspace",
-            "stick_left": "e", "stick_right": "r", "trigger_left": "none", "trigger_right": "none"}
+            "stick_left": "e", "stick_right": "r", "trigger_left": "none", "trigger_right": "none",
+            "stick_spin": "Left Shift"}
 RESERVED = ("escape", "f9", "f11", "f12")
 PRESSED, OK, RESERVED_KEY, UNKNOWN = "pressed", "ok", "reserved", "unknown"
 
@@ -89,7 +91,7 @@ def set_key(m: Dict[str, str], action: str, key: str) -> str:
         return UNKNOWN
     if key.lower() in RESERVED:
         return RESERVED_KEY
-    if key == "none" and action not in ("trigger_left", "trigger_right"):
+    if key == "none" and action not in ("trigger_left", "trigger_right", "stick_spin"):
         return UNKNOWN
     if key != "none":
         for other in ACTIONS:

@@ -620,7 +620,8 @@ class Ui:
             m = metro_keymap.pad_parse(self.cfg["padmap"])
             return [(a, t("keymap.action." + a), m[a]) for a in metro_keymap.PAD_ACTIONS] + [("reset", t("padmap.reset"), "")]
         m = metro_keymap.parse(self.cfg["keymap"])
-        rows = [(a, t("keymap.action." + a), t("keymap.none") if m[a] == "none" else m[a]) for a in metro_keymap.ACTIONS]
+        rows = [(a, t("keymap.action." + a), t("keymap.none") if m[a] == "none" else "Shift" if a == "stick_spin" and m[a].endswith(" Shift") else m[a])
+                for a in metro_keymap.ACTIONS]
         return rows + [("reset", t("keymap.reset"), "")]
 
     def km_got(self, name: Optional[str]) -> None:

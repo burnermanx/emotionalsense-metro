@@ -204,5 +204,6 @@
  "keymap.action.stick_left": "스틱 왼쪽",
  "keymap.action.stick_right": "스틱 오른쪽",
  "keymap.action.trigger_left": "트리거 L (LT)",
- "keymap.action.trigger_right": "트리거 R (RT)"
+ "keymap.action.trigger_right": "트리거 R (RT)",
+ "keymap.action.stick_spin": "스틱 돌리기 (누르고 있기)"
 }

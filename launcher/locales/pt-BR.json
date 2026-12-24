@@ -204,5 +204,6 @@
  "keymap.action.stick_left": "Analógico esquerda",
  "keymap.action.stick_right": "Analógico direita",
  "keymap.action.trigger_left": "Gatilho L (LT)",
- "keymap.action.trigger_right": "Gatilho R (RT)"
+ "keymap.action.trigger_right": "Gatilho R (RT)",
+ "keymap.action.stick_spin": "Girar analógico (segurar)"
 }

@@ -183,7 +183,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_option_cancel bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_option_cancel bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -660,7 +660,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_title_launcher|bs_options_dialog|bs_inputmap|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc|bs_option_cancel)
+        bs_exit_dialog|bs_title_launcher|bs_options_dialog|bs_inputmap|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_stick_spin|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc|bs_option_cancel)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -770,6 +770,30 @@ for r in $routes; do
                     [ "$m0" = FFFFEC78 ] && [ "$m1" = 00000000 ] || { echo "FAIL [$r]: mid-song volume at vblank 1260: $m0 original (expected FFFFEC78), $m1 with $opt $alt (expected 0)" >&2; exit 1; }
                 fi
                 echo "PASS [$r]: original muted (BREAK $original_brk_810), with $opt $alt volume 0 and BREAK $option_brk_900${m0:+; mid-song green missed: $m0 -> $m1}${t1:+; score tick at vb 780: $t0 -> $t1}"
+                ;;
+            bs_stick_spin)
+                # 0.1.1: Fever Pitch Girl 4B (UP four times), its lanes played from its own chart, with the stick spinning key held (script mask 0x100000) and
+                # without. Its first long "stick up" note (vblanks ~2566 to ~2680) asks for up in every frame, so a stick that only turns breaks it: held, it
+                # counts MAX 100% (+0x194) once a frame.
+                sed 's/^650:2000:6$/620:0010:6\n650:0010:6\n740:2000:6/' "$routes_dir/bs_supersonic_select.script" > "$tmp/bs_spin_select.script"
+                export EMOTIONALSENSE_METRO_MEMDUMP="80036A8:38000:845:$tmp/bs_spin.bin"
+                run_route bs_stick_spin_dump 850 "$sc" "" "$tmp/bs_spin_select.script"
+                unset EMOTIONALSENSE_METRO_MEMDUMP
+                svb=$(sed -n 's/^scene: vb=\([0-9]*\) [0-9]* -> 25 (app 0x080036A8)$/\1/p' "$tmp/bs_stick_spin_dump.log" | head -n 1)
+                [ -n "$svb" ] && [ -s "$tmp/bs_spin.bin" ] || { echo "FAIL [bs_stick_spin]: the song did not start" >&2; exit 1; }
+                python3 "$routes_dir/gen_bs_hits.py" "$tmp/bs_spin.bin" "$svb" "$tmp/bs_spin_select.script" > "$tmp/bs_spin_none.script"
+                { cat "$tmp/bs_spin_none.script"; echo "760:100000:3000"; } > "$tmp/bs_spin_held.script"
+                export EMOTIONALSENSE_METRO_PEEK='*1403D8+343F8+194'
+                for n in none held; do
+                    run_route bs_stick_spin_$n 2730 "$sc" "" "$tmp/bs_spin_$n.script"
+                    c0=$(sed -n 's/^peek: vb=2550 .*=\([0-9A-F]*\)$/\1/p' "$tmp/bs_stick_spin_$n.log")
+                    c1=$(sed -n 's/^peek: vb=2700 .*=\([0-9A-F]*\)$/\1/p' "$tmp/bs_stick_spin_$n.log")
+                    [ -n "$c0" ] && [ -n "$c1" ] || { echo "FAIL [bs_stick_spin]: $n: no judgment counter at vb 2550 and 2700" >&2; exit 1; }
+                    eval "max_$n=$((0x$c1 - 0x$c0))"
+                done
+                unset EMOTIONALSENSE_METRO_PEEK
+                [ $((max_held - max_none)) -ge 60 ] || { echo "FAIL [bs_stick_spin]: MAX 100% during the long note: $max_none without the key, $max_held with it (expected 60 more)" >&2; exit 1; }
+                echo "PASS [bs_stick_spin]: a long stick-up note under the spinning key: MAX 100% $max_none -> $max_held in its frames"
                 ;;
             bs_opening_hit)
                 # R44: with green_notes=normal the opening note ("Try your ability") stays what the game made it: hit with the analog stick it plays the voice
@@ -1066,7 +1090,7 @@ PY
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
             exit 2
             ;;
     esac

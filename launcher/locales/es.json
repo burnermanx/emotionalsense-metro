@@ -204,5 +204,6 @@
  "keymap.action.stick_left": "Stick izquierda",
  "keymap.action.stick_right": "Stick derecha",
  "keymap.action.trigger_left": "Gatillo L (LT)",
- "keymap.action.trigger_right": "Gatillo R (RT)"
+ "keymap.action.trigger_right": "Gatillo R (RT)",
+ "keymap.action.stick_spin": "Girar el analógico (mantener)"
 }

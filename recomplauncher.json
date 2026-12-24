@@ -184,7 +184,8 @@
           { "label": "Stick left", "key": "key_stick_left" },
           { "label": "Stick right", "key": "key_stick_right" },
           { "label": "Trigger L", "key": "key_trigger_left" },
-          { "label": "Trigger R", "key": "key_trigger_right" }
+          { "label": "Trigger R", "key": "key_trigger_right" },
+          { "label": "Spin the stick (hold)", "key": "key_stick_spin" }
         ]
       },
       "defaults": {
@@ -203,7 +204,8 @@
         "key_stick_left": "E",
         "key_stick_right": "R",
         "key_trigger_left": "",
-        "key_trigger_right": ""
+        "key_trigger_right": "",
+        "key_stick_spin": "Left Shift"
       }
     },
     {

@@ -36,9 +36,13 @@ class Keymap(unittest.TestCase):
         # RecompLauncher's names, 0.1.0's "keymap" text under the new entries, PlayStation button names
         keys, pad = km.from_file({"keymap": "up=i,cross=k", "key_cross": "Shift", "key_r": "Numpad 1", "key_match": "strict",
                                   "pad_cross": "Circle", "pad_l": "L2", "pad_up": "Z"})
-        self.assertEqual((keys, pad), ("up=i,cross=Left Shift,r=Keypad 1", "cross=B,circle=A,l=LT"))
+        self.assertEqual((keys, pad), ("up=i,cross=Left Shift,r=Keypad 1,stick_spin=k", "cross=B,circle=A,l=LT"))
         self.assertEqual(km.from_file(km.to_file(keys, pad)), (keys, pad))
         self.assertEqual(km.set_key(km.parse(""), "cross", "Mouse Left"), km.UNKNOWN)
+
+    def test_stick_spin_is_on_shift(self):
+        self.assertEqual(km.DEFAULTS["stick_spin"], "Left Shift")
+        self.assertEqual(km.from_file({**km.to_file("", ""), "key_stick_spin": "F"})[0], "stick_spin=f")
 
     def test_a_change_made_in_recomplauncher(self):
         """It writes only the changed action over a file that has every one: the swap is resolved and written back."""

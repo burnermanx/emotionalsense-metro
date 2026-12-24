@@ -204,5 +204,6 @@
  "keymap.action.stick_left": "スティック左",
  "keymap.action.stick_right": "スティック右",
  "keymap.action.trigger_left": "トリガーL (LT)",
- "keymap.action.trigger_right": "トリガーR (RT)"
+ "keymap.action.trigger_right": "トリガーR (RT)",
+ "keymap.action.stick_spin": "スティック回転（長押し）"
 }

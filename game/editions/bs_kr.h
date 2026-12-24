@@ -265,6 +265,8 @@
 #define METRO_EVENT_TYPE_GREEN     10u
 #define METRO_EVENT_TYPE_ANALOG    5u           /* the ordinary analog note, any direction */
 #define METRO_MUTE_ATTENUATION     (-5000)      /* Judge+412 / ScorePlayer+9596 at the start; 0 = full volume */
+#define METRO_JUDGE_OFF_WINDOW_ANY   60u       /* i32: how early or late an "any direction" note counts, in ticks, before the scale */
+#define METRO_JUDGE_OFF_WINDOW_SCALE 516u      /* f32 */
 #define METRO_JUDGE_OFF_VOLUME     412u         /* the Judge here is the object 0x00067ABC takes in a0 (not MainGame + 0x343F8) */
 #define METRO_JUDGE_OFF_HP         0x0000015Cu  /* f32 current HP/life (+0x160 is max_hp = 100.0f) */
 #define METRO_JUDGE_OFF_SP         160u
@@ -272,6 +274,7 @@
 #define METRO_SP_OFF_VOLUME        9596u
 #define METRO_LANE_SLOTS           9u
 #define METRO_INPUT_OFF_PRESSED    2u           /* u16 of the frame's input state (s0 of the Judge's per-note step 0x00066E8C): buttons newly pressed, bit = lane index */
+#define METRO_INPUT_OFF_TURNS      6u           /* u8 of the same state: how many times the stick has just changed direction */
 #define METRO_FN_SP_TICK           00077420     /* ScorePlayer tick getter (a0 = ScorePlayer): the hook of the strict key, see bsplay.c */
 #define METRO_RA_NOTE_STEP         0x00066ED8u  /* its return site in the Judge's per-note step 0x00066E8C (BS-JP 0x0005C924 is its holds half) */
 #define METRO_FN_JUDGE_RESET       00067ABC

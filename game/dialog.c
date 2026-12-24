@@ -106,11 +106,11 @@ static const opt_def k_opt[] = {
 #define NOPT ((int)(sizeof k_opt / sizeof k_opt[0]))
 #define OPT_ROWS 6
 
-/* The "Keyboard" and "Controller" rows: a list of the actions of the window's map (16 keys, 12 buttons) and "Restore default". OK on
+/* The "Keyboard" and "Controller" rows: a list of the actions of the window's map (17 keys, 12 buttons) and "Restore default". OK on
  * an action waits for a key or a button (the window hands it over, nothing reaches the game); Esc or, for a key, the pad's cancel gives
  * up. launcher.json keeps the whole map ("keymap", "padmap") and one entry per action ("key_cross", "pad_cross"), as RecompLauncher. */
 static const char *const k_kb_act[] = { "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Cross", "Circle", "Square", "Triangle",
-                                        "L", "R", "START", "SELECT", "Stick left", "Stick right", "Trigger L (LT)", "Trigger R (RT)" };
+                                        "L", "R", "START", "SELECT", "Stick left", "Stick right", "Trigger L (LT)", "Trigger R (RT)", "Spin the stick (hold)" };
 #define KB_ACTIONS ((int)(sizeof k_kb_act / sizeof k_kb_act[0]))
 #define LIST_ACTIONS (atomic_load(&g_kb) == 2 ? PSP_PAD_ACTIONS : KB_ACTIONS)
 #define KB_ROWS (LIST_ACTIONS + 1)
@@ -357,7 +357,8 @@ static void cap_end(void) { psp_window_capture(0); psp_window_pad_capture(0); g_
  * shortcut: a key the current layout lacks is dropped by the next change made in this list */
 void metro_inputmap_load(const char *root) {
     char spec[1100], base[KB_ACTIONS][64], k[40], v[64];
-    if (!root || !root[0]) return;
+    psp_window_set_default_key("stick_spin", "Left Shift");      /* the Black Square's stick notes; either Shift, as in DJMAX RESPECT */
+    if (!root || !root[0]) { psp_window_keymap_reset(); return; }
     es_json_get(root, "keymap", spec, (int)sizeof spec);
     const int bad = psp_window_set_keymap(spec);
     if (bad) psp_log("keymap: '%s' (%d refused)\n", spec, bad);
@@ -842,6 +843,7 @@ static void draw_update(uint32_t *px, int w, int h) {
 static void list_name(int i, char *nm, size_t n) {
     if (atomic_load(&g_kb) == 2) psp_window_pad_button_name(psp_window_action_name(i), nm, n);
     else psp_window_key_name(psp_window_action_name(i), nm, n);
+    if (atomic_load(&g_kb) != 2 && i == KB_ACTIONS - 1 && strstr(nm, " Shift")) snprintf(nm, n, "Shift");      /* the spin: either one */
 }
 
 static void draw_keyboard(uint32_t *px, int w, int h) {

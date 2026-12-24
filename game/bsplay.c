@@ -113,6 +113,29 @@ static void skip_poll(void) {
  * (the ScorePlayer tick getter 0x00077420, return site 0x00066ED8) is the hook: the input shows only the note's own bit from there;
  * the next call of the getter (the next note's step, or any other code) puts the bits the step did not use back. Hidden notes, the
  * analog lane and sounds (lane codes from 12) keep the original behaviour. ---- */
+/* ---- the spin key (either Shift: psp_ctrl_stick_spinning). A turning stick hits an "any direction" note and holds a long one, but not a
+ * long note of one direction (types 1..4: up and down are in 58 charts), which wants that direction on every frame and breaks
+ * without it. So while the key is held such a note gets the direction it asks for: s5 of the same step, from the window the game
+ * itself uses for "any direction" (Judge + 60, times the scale at + 516) on, so a key held early does not hit it early (nor a long
+ * "any direction" note, nor the green opening one: they would get the lowest grade). ---- */
+static void spin_direction(uint32_t now) {
+    static const uint8_t dir[5] = { 0, 2, 0, 3, 1 };      /* left, right, up, down as the game numbers them; 4 = centre */
+    const uint32_t note = psp_cpu.r[PSP_REG_S2], judge = psp_cpu.r[PSP_REG_S4];
+    if (!psp_ctrl_stick_spinning() || !mem_ok(note, 36) || !mem_ok(judge, 520) || psp_read8(note + 5u) != METRO_LANE_ANALOG) return;
+    const uint32_t type = psp_read8(note + 15u) | psp_read8(note + 16u) << 8;
+    if ((type < 1u || type > METRO_EVENT_TYPE_ANALOG) && type != METRO_EVENT_TYPE_GREEN) return;
+    const uint32_t sc = psp_read32(judge + METRO_JUDGE_OFF_WINDOW_SCALE);
+    float scale;
+    memcpy(&scale, &sc, sizeof scale);
+    const int early = (int)(psp_read32(note) - now), window = (int)((float)(int)psp_read32(judge + METRO_JUDGE_OFF_WINDOW_ANY) * scale);
+    if (psp_read8(note + 6u) || early <= window) {        /* +6: being held */
+        if (type <= 4u) psp_cpu.r[PSP_REG_S5] = dir[type];
+        return;
+    }
+    psp_cpu.r[PSP_REG_S5] = 4u;
+    psp_write8(psp_cpu.r[PSP_REG_S0] + METRO_INPUT_OFF_TURNS, 0);      /* the frame's own copy: any turn counts for these two */
+}
+
 static uint32_t g_strict_st, g_strict_before, g_strict_own;
 static void strict_restore(void) {
     if (!g_strict_st) return;
@@ -130,7 +153,8 @@ void METRO_WRAP(METRO_FN_SP_TICK)(void) {
     skip_poll();
     strict_restore();
     if (metro_bs_green_normal) sp_unmute(psp_cpu.r[PSP_REG_A0]);   /* Round 44: nothing mutes the music with green_notes=normal (an unplayed opening included) */
-    if (psp_cpu.frame && psp_cpu.frame->ret == METRO_RA_NOTE_STEP) {
+    const int step = psp_cpu.frame && psp_cpu.frame->ret == METRO_RA_NOTE_STEP;
+    if (step) {
         const uint32_t st = psp_cpu.r[PSP_REG_S0], lane = psp_cpu.r[PSP_REG_S3], note = psp_cpu.r[PSP_REG_S2];
         if (mem_ok(st + METRO_INPUT_OFF_PRESSED, 2) && mem_ok(note, 36) && lane < METRO_LANE_SLOTS) {
             const uint16_t before = psp_read16(st + METRO_INPUT_OFF_PRESSED);
@@ -144,6 +168,7 @@ void METRO_WRAP(METRO_FN_SP_TICK)(void) {
         }
     }
     METRO_REAL(METRO_FN_SP_TICK)();
+    if (step) spin_direction(psp_cpu.r[PSP_REG_V0]);
 }
 
 /* ---- no mute at the start: Judge::Reset (0x00067ABC), the ScorePlayer volume init (0x00077918) and its reset (0x00077968) set the -5000 ---- */

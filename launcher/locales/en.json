@@ -204,5 +204,6 @@
  "keymap.action.stick_left": "Stick left",
  "keymap.action.stick_right": "Stick right",
  "keymap.action.trigger_left": "Trigger L (LT)",
- "keymap.action.trigger_right": "Trigger R (RT)"
+ "keymap.action.trigger_right": "Trigger R (RT)",
+ "keymap.action.stick_spin": "Spin the stick (hold)"
 }

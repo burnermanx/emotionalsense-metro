@@ -113,6 +113,7 @@ under `editions/bs_kr/`. Nothing is written to the registry, and nothing is sent
 | Z / X / A / S | A / B / X / Y | × / ○ / □ / △ |
 | Q / W | LB, LT / RB, RT | L / R |
 | E / R | LT / RT | analog stick left / right |
+| Shift (hold) | -- | spins the analog stick for Black Square's stick notes; the game picks the direction a note asks for |
 | Enter / Backspace | Start / Back | Start / Select |
 | Alt+Enter | | borderless full screen <-> window |
 | F11 | | full screen at the rate chosen in the launcher <-> window |
