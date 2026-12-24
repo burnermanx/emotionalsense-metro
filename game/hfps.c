@@ -62,10 +62,6 @@ static int motion_cb(psp_hfps_motion *out) {
 #endif
 
 void metro_hfps_apply(int mode, int rate) {
-#ifdef _WIN32
-    /* Auto stays off on Windows: with the extra frames on, a fixed 75 Hz screen ran the game at half speed (37 of 60 fps). */
-    if (mode < 0) mode = 0;
-#endif
     psp_render_high_fps = mode;
     if (rate > 60) {
         const char *cur = getenv("EMOTIONALSENSE_HIGH_FPS_RATE");
@@ -79,10 +75,8 @@ void metro_hfps_apply(int mode, int rate) {
 #endif
         }
     }
-#if !defined(__ANDROID__) && !defined(_WIN32)
-    /* Note motion is smoother on a 60 Hz screen too. Not on Windows: with its 2-image swapchain the game ran at half
-     * speed (29.7 fps). Not measured on Android. */
-    psp_render_high_fps_60 = 1;
+#ifndef __ANDROID__
+    psp_render_high_fps_60 = 1;    /* note motion is smoother on a 60 Hz screen too; not measured on Android */
 #endif
 #if METRO_HAS_HFPS_MOTION
     psp_render_set_hfps_motion(motion_cb);

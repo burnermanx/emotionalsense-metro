@@ -163,7 +163,7 @@ run_route() {
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart"
+    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart"
     [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_option_cancel bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
 fi
 
@@ -458,6 +458,27 @@ for r in $routes; do
                 exit 1
             }
             echo "PASS [hfps_120]: Arcade 2B gameplay with --high-fps 120"
+            ;;
+        hfps_vulkan)     # a real window: high fps must not slow the game, and with the limit Windows uses (no present queued ahead) neither
+            if [ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+                echo "SKIP [hfps_vulkan]: no screen"
+            else
+                sc="$tmp/sc_hfps_vulkan"
+                mk_scratch "$sc"
+                [ -d "$abs_data/ms/PSP/SAVEDATA" ] && cp -a "$abs_data/ms/." "$sc/ms/"
+                for ahead in off 0; do
+                    log="$tmp/hfps_vulkan.log"
+                    echo "=== route: hfps_vulkan (presents ahead: $ahead) ==="
+                    env SDL_AUDIODRIVER=dummy EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_METRO_PERF=1 EMOTIONALSENSE_PRESENT_AHEAD=$ahead \
+                        EMOTIONALSENSE_METRO_SCRIPT="@$routes_dir/arcade_2b_play.script" \
+                        "$game" --data "$sc" --renderer vulkan --high-fps 75 --vrr off --frames 1300 >"$log" 2>&1 || {
+                        echo "FAIL [hfps_vulkan]: non-zero exit code" >&2; tail -n 25 "$log" >&2; exit 1; }
+                    grep -q 'vulkan: high fps on' "$log" || { echo "FAIL [hfps_vulkan]: high fps is not on" >&2; exit 1; }
+                    v=$(sed -n '/MainGame - Start/,$ s/^perf\[[0-9]*\]: vblank\/s=\([0-9.]*\) .*/\1/p' "$log" | sort -n | awk '{a[NR]=$1} END {if (NR > 4) print a[int((NR + 1) / 2)]; else print 0}')
+                    awk -v v="$v" 'BEGIN {exit !(v >= 59)}' || { echo "FAIL [hfps_vulkan]: the game ran at $v vblanks/s in the song (presents ahead: $ahead)" >&2; exit 1; }
+                    echo "PASS [hfps_vulkan]: $v vblanks/s in the song (presents ahead: $ahead)"
+                done
+            fi
             ;;
         exit_dialog)
             sc="$tmp/sc_exit_dialog"
@@ -997,7 +1018,7 @@ PY
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
             exit 2
             ;;
     esac
