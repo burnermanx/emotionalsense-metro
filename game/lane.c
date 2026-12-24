@@ -25,6 +25,8 @@ static FILE *g_f;
 static uint32_t g_note, g_panel, g_lane, g_type, g_spr, g_vtx;
 static float g_arg_y;
 static int g_part;
+static char g_kind;                 /* the lane rectangle being drawn, 0 = none */
+static uint32_t g_rect, g_bar;
 static struct { int ok; double tick, period; uint64_t t_us; } g_now;      /* the lane's exact tick, once per frame */
 
 static FILE *probe(void) {
@@ -160,7 +162,17 @@ static void quad(char kind, uint32_t rect, uint32_t tick, uint32_t len, uint32_t
 void METRO_REAL(METRO_FN_GU_GETMEM)(void);
 void METRO_WRAP(METRO_FN_GU_GETMEM)(void) {
     METRO_REAL(METRO_FN_GU_GETMEM)();
+    if (!g_kind) return;
+    /* the vertices of the rectangle being drawn: marked here, before the list has the draw (the GE runs on its own thread) */
+    const char kind = g_kind;
+    g_kind = 0;
     g_vtx = psp_cpu.r[2];
+    if (kind == 'B') {
+        quad('B', g_rect, g_bar, 0, 0, 0.f, rf(g_panel + METRO_PANEL_OFF_LINE_Y + 1712u), rf(g_panel + METRO_PANEL_OFF_LINE_Y));
+        return;
+    }
+    const uint32_t len = rd(g_note + 17, 2);
+    quad(kind, g_rect, rd(g_note, 4), len, g_type, rf(g_spr + 8), rf(g_spr + 12), g_arg_y);
 }
 
 #ifdef METRO_FN_LANE_NOTE
@@ -192,21 +204,22 @@ void METRO_WRAP(METRO_FN_RECT_4COL)(void) {
         g_part = hold - 1;
     }
 #endif
+    if (g_note) { g_kind = rd(g_note + 17, 2) < 7 ? 'T' : 'H'; g_rect = rect; }
     METRO_REAL(METRO_FN_RECT_4COL)();
-    if (!g_note) return;
-    const uint32_t len = rd(g_note + 17, 2);
-    quad(len < 7 ? 'T' : 'H', rect, rd(g_note, 4), len, g_type, rf(g_spr + 8), rf(g_spr + 12), g_arg_y);
+    g_kind = 0;
     g_part++;
 }
 
 void METRO_REAL(METRO_FN_RECT_1COL)(void);
 void METRO_WRAP(METRO_FN_RECT_1COL)(void) {
-    const uint32_t rect = psp_cpu.r[4], sp = psp_cpu.r[29];
-    const int bar = (probe() || metro_lane_exact) && psp_cpu.r[31] == METRO_RA_BAR_SPRITE && psp_read32(sp + 44) == METRO_RA_BAR_LOOP;
-    const uint32_t panel = psp_cpu.r[18], next = psp_cpu.r[19];
+    const uint32_t sp = psp_cpu.r[29];
+    if ((probe() || metro_lane_exact) && psp_cpu.r[31] == METRO_RA_BAR_SPRITE && psp_read32(sp + 44) == METRO_RA_BAR_LOOP) {
+        g_panel = psp_cpu.r[18]; g_lane = 0; g_part = 0;
+        g_rect = psp_cpu.r[4];
+        g_bar = psp_cpu.r[19] - 4u * psp_read32(g_panel + METRO_PANEL_OFF_TPB);      /* the loop is already at the next one */
+        g_kind = 'B';
+    }
     METRO_REAL(METRO_FN_RECT_1COL)();
-    if (!bar) return;
-    g_panel = panel; g_lane = 0; g_part = 0;
-    quad('B', rect, next - 4u * psp_read32(panel + METRO_PANEL_OFF_TPB), 0, 0, 0.f, rf(panel + METRO_PANEL_OFF_LINE_Y + 1712u), rf(panel + METRO_PANEL_OFF_LINE_Y));
+    g_kind = 0;
 }
 #endif
