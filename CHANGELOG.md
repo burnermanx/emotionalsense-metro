@@ -14,6 +14,13 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **The AI texture pack command covers all your games.** With both games prepared, building the pack by command makes
+  one for each; before, only the default game got it.
+
+### Changed
+
+- `--build-texpack` and `--process-texqueue` without `--edition` run for every prepared game; with it, only for that one.
+
 ## [0.1.0] - 2026-12-24
 
 - **A new way to play two DJMAX Portable classics on PC and Android.** Clazziquai Edition and Black Square

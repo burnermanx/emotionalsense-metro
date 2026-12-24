@@ -476,9 +476,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Launch directly into the in-engine Audio/Video calibration flow")
     p.add_argument("--build-texpack", action="store_true",
                    help="Build the AI texture pack from your disc (downloads the --tex-model tools and model, runs the game "
-                        "headless along scripts/dump/, upscales, compresses to BC7; resumable, Ctrl-C cancels)")
+                        "headless along scripts/dump/, upscales, compresses to BC7; resumable, Ctrl-C cancels). "
+                        "Every prepared game, or only the one of --edition")
     p.add_argument("--process-texqueue", action="store_true",
-                   help="Upscale the textures the game queued in <data>/texqueue/ into <data>/texpack/ (resumable)")
+                   help="Upscale the textures the game queued in <data>/texqueue/ into <data>/texpack/ (resumable). "
+                        "Every prepared game, or only the one of --edition")
     p.add_argument("--theme", choices=metro_config.THEME_VALUES, default=None,
                    help="Launcher look: system (the OS's light/dark), light (Clazziquai) or dark (Black Square); saved in launcher.json")
     p.add_argument("--language", choices=metro_config.LANGUAGE_VALUES, default=None,
@@ -535,6 +537,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 1
     _kit = args.kit or metro_kit.default_kit_dir()
     metro_chd.set_libchdr_dir(_kit if _kit.exists() else None)
+    every = args.edition is None                         # the texture pack commands then cover every prepared game
     if args.edition is None and not args.prepare:        # the default edition: the saved one, if it is ready
         args.edition = metro_config.settle_edition(data_dir, metro_config.load_config(data_dir))["edition"]
 
@@ -570,7 +573,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
 
     if (args.process_texqueue or args.build_texpack) and not args.prepare:    # with --prepare it runs after it
-        return _texpack(data_dir, args)
+        rc = 0
+        for args.edition in (every and metro_config.ready_editions(data_dir)) or [args.edition]:
+            print(f"-- {metro_edition.short_name(args.edition)}", flush=True)
+            rc = _texpack(data_dir, args) or rc          # one game's failure does not keep the other from its pack
+            if rc == 130:                                # Ctrl-C cancels them all
+                break
+        return rc
 
     if args.prepare:
         import metro_i18n
