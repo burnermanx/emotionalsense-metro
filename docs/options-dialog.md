@@ -92,6 +92,7 @@ no pre-generated masks.
   | Controls | Confirm button (`confirm`) | Circle (original), Cross | restart |
   | Controls (not on Android) | Keyboard (`keymap`, `key_*`), Controller (`padmap`, `pad_*`) | a list each: OK on an action, then the key or button; "Restore default" | yes |
   | Video and audio | High frame rate (`high_fps`) | Auto, Off, On, 75, 90, 120, 144, 240 Hz | restart |
+  | Video and audio | Exact note position (`exact_notes`) | Off, On | yes |
   | Video and audio | AI texture pack (`tex_pack`) | Off, On | restart |
   | Video and audio | Texture filter (`tex_filter`) | Off, Lanczos 4x | restart |
   | Video and audio | Audio buffer (`audio_buf`) | Auto, Low, Normal, High | restart |
