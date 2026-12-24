@@ -119,7 +119,7 @@ object MetroConfig {
     val UI_TABS: List<Pair<String, List<String>>> = listOf(
         "video" to listOf("renderer", "internal_scale", "high_fps", "exact_notes"),
         "textures" to listOf("tex_filter"),
-        "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_haptics"),
+        "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_position", "touch_haptics"),
         "rules" to listOf("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts"),
         "audio" to listOf("audio_buf", "audio_offset", "video_offset", "calibrate_av"),
         "general" to listOf("edition", "language", "theme", "app_update_check", "verbose", "perf", "trace_audio", "export_logs"),

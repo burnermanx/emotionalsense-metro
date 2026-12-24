@@ -1255,7 +1255,7 @@ private fun OptionRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp)) {
-            if (key == "export_logs" || key == "calibrate_av") {
+            if (key == "export_logs" || key == "calibrate_av" || key == "touch_position") {
                 val isCal = key == "calibrate_av"
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1269,7 +1269,7 @@ private fun OptionRow(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Button(
-                        onClick = if (isCal) onCalibrateAv else onExportLogs,
+                        onClick = if (key == "touch_position") ({ onSet("") }) else if (isCal) onCalibrateAv else onExportLogs,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(t.accent),
@@ -1277,7 +1277,7 @@ private fun OptionRow(
                         ),
                     ) {
                         Text(
-                            text = if (isCal) Txt.s("main.play") else Txt.s("android.export.logs"),
+                            text = Txt.s(if (key == "touch_position") "android.touch_position.open" else if (isCal) "main.play" else "android.export.logs"),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -1480,6 +1480,7 @@ private fun formatOptionLabel(key: String): String = when (key) {
     "touch_mode" -> Txt.s("android.opt.touch_mode")
     "touch_layout" -> Txt.s("android.opt.touch_layout")
     "touch_haptics" -> Txt.s("android.opt.touch_haptics")
+    "touch_position" -> Txt.s("android.opt.touch_position")
     "export_logs" -> Txt.s("android.export.logs")
     else -> Txt.s("opt.$key")
 }
@@ -1488,12 +1489,13 @@ private fun formatOptionHint(key: String): String = when (key) {
     "touch_mode" -> Txt.s("android.hint.touch_mode")
     "touch_layout" -> Txt.s("android.hint.touch_layout")
     "touch_haptics" -> Txt.s("android.hint.touch_haptics")
+    "touch_position" -> Txt.s("android.hint.touch_position")
     "export_logs" -> Txt.s("android.hint.export_logs")
     else -> Txt.s("hint.$key")
 }
 
 private fun formatOptionValue(key: String, state: LauncherUiState): String {
-    if (key == "export_logs" || key == "calibrate_av") return ""
+    if (key == "export_logs" || key == "calibrate_av" || key == "touch_position") return ""
     if (key == "touch_mode") return Txt.s("val.${state.touchMode}")
     if (key == "touch_layout") return formatSingleValue(key, state.touchLayout, state.theme)
     if (key == "touch_haptics") return formatSingleValue(key, state.touchHaptics, state.theme)

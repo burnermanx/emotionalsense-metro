@@ -36,6 +36,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_TOUCH_MODE = "touch_mode"
         const val EXTRA_TOUCH_LAYOUT = "touch_layout"
         const val EXTRA_TOUCH_HAPTICS = "touch_haptics"
+        const val EXTRA_TOUCH_HEIGHT = "touch_height"
+        const val EXTRA_TOUCH_SIDE = "touch_side"
         const val EXTRA_SKIP_OPENING = "skip_opening"
         const val EXTRA_CALIBRATE = "calibrate"
 
@@ -199,6 +201,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                     initialConfirmSwap = initialSwap,
                 )
                 overlay = ov
+                ov.raise = intent?.getIntExtra(EXTRA_TOUCH_HEIGHT, 0) ?: 0
+                ov.side = intent?.getIntExtra(EXTRA_TOUCH_SIDE, 0) ?: 0
                 mLayout.addView(ov, RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 layoutBuilt = true
             }

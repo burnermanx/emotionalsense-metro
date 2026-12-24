@@ -40,7 +40,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         private const val REQ_NOTIF_PERM = 1003
         private const val STATE_ISO_URI = "iso_uri"
         private const val STATE_ISO_NAME = "iso_name"
-        private const val PREFS = "metro_prefs"
+        const val PREFS = "metro_prefs"
         const val EXTRA_RELAUNCH_EDITION = "relaunch_edition"
         const val EXTRA_SKIP_OPENING = "skip_opening"
         const val EXTRA_APP_UPDATE = "app_update"
@@ -816,6 +816,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             .putExtra(GameActivity.EXTRA_EDITION, edition)
             .putExtra(GameActivity.EXTRA_TOUCH_MODE, touchMode)
             .putExtra(GameActivity.EXTRA_TOUCH_LAYOUT, touchLayout)
+            .putExtra(GameActivity.EXTRA_TOUCH_HEIGHT, getSharedPreferences(PREFS, MODE_PRIVATE).getInt("touch_height", 0))
+            .putExtra(GameActivity.EXTRA_TOUCH_SIDE, getSharedPreferences(PREFS, MODE_PRIVATE).getInt("touch_side", 0))
             .putExtra(GameActivity.EXTRA_TOUCH_HAPTICS, touchHaptics)
             .putExtra(GameActivity.EXTRA_SKIP_OPENING, skipOpening || calibrate)
             .putExtra(GameActivity.EXTRA_CALIBRATE, calibrate)
@@ -853,6 +855,10 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     }
 
     private fun setOptionValue(key: String, value: Any) {
+        if (key == "touch_position") {
+            startActivity(Intent(this, TouchPositionActivity::class.java))
+            return
+        }
         if (key == "touch_mode") {
             val v = value.toString()
             if (v in MetroConfig.TOUCH_MODE_VALUES) {
@@ -894,6 +900,10 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     }
 
     private fun onOptionChanged(key: String, dir: Int) {
+        if (key == "touch_position") {
+            if (dir != 0) setOptionValue(key, dir)
+            return
+        }
         if (key == "touch_mode") {
             val i = MetroConfig.TOUCH_MODE_VALUES.indexOf(touchMode).let { if (it < 0) 0 else it }
             touchMode = MetroConfig.TOUCH_MODE_VALUES[(i + dir + MetroConfig.TOUCH_MODE_VALUES.size) % MetroConfig.TOUCH_MODE_VALUES.size]

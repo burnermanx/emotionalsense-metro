@@ -21,6 +21,10 @@ numbers): they become the release notes on GitHub. The technical list under
   popping up a little below it. It is on by default: you can turn it off in the launcher or in the game's options.
 - **The game opens right away.** Once your game is prepared, opening the program goes straight to it. Quitting from the
   title screen closes everything, and L on the title screen takes you to the launcher.
+- **Black Square: a key for the stick notes.** Hold Shift and the PSP's analog stick spins by itself; when a note asks for
+  a direction, the game picks the right one. You can change the key in the Keyboard list.
+- **Android: choose where the on-screen buttons sit.** Options, Controls, "Button position" sets their height and how far
+  they are from the sides of the screen, always the same on both. The buttons move as you drag the sliders.
 - **Smoother notes on 60 Hz phones.** What PCs already had on a 60 Hz screen now works on Android too.
 - **The AI texture pack command covers all your games.** With both games prepared, building the pack by command makes
   one for each; before, only the default game got it.
@@ -35,6 +39,11 @@ numbers): they become the release notes on GitHub. The technical list under
 
 - `exact_notes` setting, on by default (`--exact-notes on|off`, `EMOTIONALSENSE_METRO_EXACT_NOTES`), also live in the options dialog and in
   RecompLauncher: high fps places notes, long notes and bar lines from the chart and the song's timer, not by matching frames.
+
+- Keyboard action `stick_spin` (Left Shift; as a Shift it takes both): the stick turns one direction per read while held, and in Black Square
+  the judge gets the direction each stick note asks for, from its best window on (`spin_direction`, `game/bsplay.c`).
+- Android: `touch_height` (0 to 25 %) and `touch_side` (-8 to 16 %, both sides alike), with a live preview (`TouchPositionActivity`).
+- Windows: the Sticky, Toggle and Filter Keys shortcuts are off while the game has the focus.
 
 - Title screen: "Press [L] to go to launcher" (exit code 75), when a launcher started the game.
 
