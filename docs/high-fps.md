@@ -6,7 +6,7 @@ O jogo continua rodando a **59,94 Hz** (lógica, áudio, entrada, janelas de jul
 | Opção | Valores | Padrão | CLI do host | Variável de ambiente | Chave `launcher.json` |
 |---|---|---|---|---|---|
 | Alto FPS | `auto`, `off`, `on`, ou taxa > 60 Hz (`75`, `90`, `120`, `144`, `240`...) | `auto` | `--high-fps` | `EMOTIONALSENSE_METRO_HIGH_FPS` | `high_fps` |
-| Posição exata das notas | `off`, `on` | `off` | `--exact-notes` | `EMOTIONALSENSE_METRO_EXACT_NOTES` | `exact_notes` |
+| Posição exata das notas | `on`, `off` | `on` | `--exact-notes` | `EMOTIONALSENSE_METRO_EXACT_NOTES` | `exact_notes` |
 
 - `auto` (padrão): liga em telas de taxa fixa e desliga em **VRR** (que já segue os quadros do jogo).
 - Tela de até `62 Hz` no Linux e no Windows (desde 2026-12-23; no Android desde a 0.1.1, `psp_render_high_fps_60`): o presenter ritma como `75 Hz`, e cada quadro mostra as notas onde estarão na hora da tela. Testado pelo usuário numa TV de 60 Hz; no Android ainda não medido em aparelho. No Windows liga desde a 0.1.1 (linha abaixo).
@@ -15,7 +15,7 @@ O jogo continua rodando a **59,94 Hz** (lógica, áudio, entrada, janelas de jul
 - **VRR** (`--vrr auto|on|off`, `EMOTIONALSENSE_METRO_VRR`, `launcher.json:vrr`, opção no launcher e no menu do jogo, só PC): o `auto` só detecta onde o sistema informa (GNOME/gamescope). No Windows responde "cannot tell" e trata a tela como fixa; com G-Sync/FreeSync, usar `on` (o alto FPS `auto` então fica desligado).
 - Requer renderer **Vulkan** com apresentação direta; em `software` ou `present=copy` fica desligado.
 
-## Posição exata das notas (`--exact-notes on`, 0.1.1)
+## Posição exata das notas (`--exact-notes`, ligada por padrão desde a 0.1.1)
 Sem ela, o presenter **adivinha** quais desenhos são notas, comparando dois quadros. Com ela, o jogo diz: `game/lane.c` intercepta o desenho de cada nota, nota longa e linha de compasso e marca o quad (`hfps_mark`, `psprecomp/hfps.h`) com o lugar dele no tick exato. Vale nos dois jogos; também na opção do menu, com o jogo aberto.
 - `y = linha - (tick da nota - tick exato) * velocidade * 48 / ticks por tempo + 3`, a conta do próprio jogo. O tick exato é o inteiro do `ScorePlayer` mais a fração do timer de 1 ms (`+12` ms por tick, `+16` ms que faltam).
 - A marca é feita na alocação dos vértices, antes de o GE poder desenhar, e só vale se o retângulo desenhado for o mesmo.

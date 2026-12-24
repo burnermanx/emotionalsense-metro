@@ -245,15 +245,15 @@ class TestConfigAndCli(unittest.TestCase):
 
     def test_exact_notes_option(self):
         d = metro_config.validate_config({"exact_notes": "bogus"})
-        self.assertEqual(d["exact_notes"], "off")
+        self.assertEqual(d["exact_notes"], "on")
         self.assertNotIn("--exact-notes", metro_config.build_run_cmd(Path("/tmp/m"), d))
         self.assertNotIn("EMOTIONALSENSE_METRO_EXACT_NOTES", metro_config.build_run_env(d, {}))
-        cfg = metro_config.validate_config({"exact_notes": "on"})
+        cfg = metro_config.validate_config({"exact_notes": "off"})
         cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg)
-        self.assertEqual(cmd[cmd.index("--exact-notes") + 1], "on")
-        self.assertEqual(metro_config.build_run_env(cfg, {})["EMOTIONALSENSE_METRO_EXACT_NOTES"], "on")
-        args = metro_launcher.build_parser().parse_args(["--exact-notes", "on"])
-        self.assertEqual(metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)["exact_notes"], "on")
+        self.assertEqual(cmd[cmd.index("--exact-notes") + 1], "off")
+        self.assertEqual(metro_config.build_run_env(cfg, {})["EMOTIONALSENSE_METRO_EXACT_NOTES"], "off")
+        args = metro_launcher.build_parser().parse_args(["--exact-notes", "off"])
+        self.assertEqual(metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)["exact_notes"], "off")
 
     def test_tex_options(self):
         d = metro_config.validate_config({})

@@ -799,7 +799,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
                    "[--score original|respect] [--judgment original|portable3|respect] [--unlock-all on|off] "
                    "[--buttons auto|playstation|xbox|steamdeck|nintendo|keyboard] [--confirm auto|cross|circle] "
                    "[--analog-intro original|skip] [--key-match original|strict] [--green-notes original|normal] (Black Square) "
-                   "[--high-fps auto|off|on|75|90|120|144|...] [--exact-notes off|on] [--vrr auto|on|off] "
+                   "[--high-fps auto|off|on|75|90|120|144|...] [--exact-notes on|off] [--vrr auto|on|off] "
                    "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] [--compress-textures <dir>] "
                    "[--audio-buf auto|low|normal|high|ms] [--audio-offset -200..300] [--video-offset -200..200] [--calibrate] [--verbose] [--version]\n",
                    argv[0], METRO_EDITION_KEY);
@@ -826,7 +826,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     /* Optional Respect features: default original; precedence CLI > env > launcher.json > original. */
     const char *tex_model = "avideo4";
     int hfps_mode = -1, hfps_rate = 0; /* default: auto */
-    int exact_notes = 0;
+    int exact_notes = 1;
     int tex_filter = 0;
     static char hfps_str[32];       /* the high_fps text the game started with, for the options dialog */
     static char tex_pack_val[1024] = "off";

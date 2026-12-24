@@ -40,7 +40,7 @@ object MetroConfig {
         "padmap" to "",
         "confirm" to "auto",
         "high_fps" to "auto",
-        "exact_notes" to "off",
+        "exact_notes" to "on",
         "vrr" to "auto",
         "tex_pack" to "auto",
         "internal_scale_migrated" to true,
@@ -71,7 +71,7 @@ object MetroConfig {
     val CONFIRM_VALUES = listOf("auto", "cross", "circle")
     val HIGH_FPS_VALUES = listOf("auto", "off", "on", "75", "90", "120", "144", "240")
     val TEX_PACK_VALUES = listOf("auto", "on", "off")
-    val EXACT_NOTES_VALUES = listOf("off", "on")
+    val EXACT_NOTES_VALUES = listOf("on", "off")
     val TEX_FILTER_VALUES = listOf("off", "lanczos")
     val TEX_MODEL_VALUES = listOf("avideo4", "dat2")
     val THEME_VALUES = listOf("system", "light", "dark")

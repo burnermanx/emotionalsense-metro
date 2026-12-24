@@ -457,7 +457,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--high-fps", default=None,
                    help="High-FPS lane extrapolation: auto, off, on, or Hz > 60 (default: auto)")
     p.add_argument("--exact-notes", choices=metro_config.EXACT_NOTES_VALUES, default=None,
-                   help="High fps: draw each note at its exact place in the chart instead of guessing it from the picture: off, on (default: off)")
+                   help="High fps: draw each note at its exact place in the chart instead of guessing it from the picture: on, off (default: on)")
     p.add_argument("--vrr", choices=metro_config.VRR_VALUES, default=None,
                    help="Variable refresh rate (G-Sync, FreeSync): auto (detected where the system says; not on Windows), on, off (default: auto)")
     p.add_argument("--tex-pack", default=None,
