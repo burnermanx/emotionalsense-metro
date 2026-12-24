@@ -211,6 +211,7 @@
 #define METRO_LANE_RA_TAP(ra)          ((ra) == 0x00069E64u || (ra) == 0x00069F48u)
 #define METRO_LANE_RA_HOLD(ra)         ((ra) == 0x0006992Cu || (ra) == 0x00069A60u ? 1 : (ra) == 0x00069B24u ? 2 : (ra) == 0x00069BE0u ? 3 : 0)
 #define METRO_RA_LANE_SHORT            0x0006A044u   /* the note loop's call to its short note routine */
+#define METRO_RA_LANE_BARS             0x0006F5C8u   /* the bar line routine's last call before its loop */
 #define METRO_FN_RECT_4COL             0000D43C
 #define METRO_FN_RECT_1COL             0000D3F0
 #define METRO_FN_GU_GETMEM             00115BC4

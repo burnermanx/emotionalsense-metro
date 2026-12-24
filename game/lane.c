@@ -1,7 +1,7 @@
 /* lane.c -- exact notes for high fps: each quad of the lane (notes, long notes, bar lines) is marked, as the game writes it, with the place it has at the
  * exact time (psprecomp/hfps.h), so the presenter does not guess which draws are notes. The game's own arithmetic, with the tick's fraction that its
  * whole ticks drop: y = line - (tick - now) * speed * 48 / ticks per beat + 3. Judging and score are not touched, nor the draws, but for notes
- * about to come in at the top, which are drawn a little earlier (metro_lane_note).
+ * and bar lines about to come in at the top, which are drawn a little earlier (metro_lane_note, metro_lane_bars).
  *
  * EMOTIONALSENSE_METRO_LANE_LOG=<file> writes what is behind each quad (scripts/study/lane_check.py): "K vb clock_us panel_tick sp_tick left period
  * last_ms bpm exact_tick" once per frame with notes, then "N vb vaddr kind tick len lane type arg_y h8 h12 speed tpb line_y x0 y0 x1 y1 part clip_y b6 b7"
@@ -156,6 +156,13 @@ void metro_lane_note(void) {
     if (bottom >= 0 || bottom < -lead) return;
     g_lead = (float)lead;
     psp_cpu.f[12] += g_lead;
+}
+
+/* The bar line loop ends at the first line above f24, which it keeps at 0, the top of the screen: the same LEAD as the notes. */
+void metro_lane_bars(void) {
+    if (!metro_lane_exact || !g_now.ok) return;
+    const double px = (double)psp_cpu.f[20] * 48.0 / (double)psp_read32(psp_cpu.r[16] + METRO_PANEL_OFF_TPB);
+    psp_cpu.f[24] = (float)(-LEAD * px * (1001.0 / 60.0) / g_now.period);
 }
 
 static void wf(uint32_t a, float f) {

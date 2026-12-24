@@ -236,6 +236,7 @@
 #define METRO_FN_PANEL_RENDER          000527C0     /* Panel::Render(panel): cross-TU from metro_funcs_036.c */
 /* Exact notes (lane.c): the note loop's draw, the two rectangle routines and the display list allocator */
 #define METRO_RA_LANE_SHORT            0x00053D68u   /* the note loop's call to its short note routine */
+#define METRO_RA_LANE_BARS             0x00053864u   /* the bar line routine's last call before its loop */
 #define METRO_FN_LANE_NOTE             00053C98
 #define METRO_FN_RECT_4COL             0000C51C
 #define METRO_FN_RECT_1COL             0000C4D0
