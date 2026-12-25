@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 import metro_edition
+import metro_i18n
 import metro_keymap
 import metro_env
 import metro_texpack
@@ -522,6 +523,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
     norm = validate_config(cfg)
     env = metro_env.game_env(base)
     env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the in-game options then offer "Restart the game" and "Open the launcher"
+    # the calibration speaks the launcher's language ("auto" also follows the Steam client's, which the game cannot see)
+    env["EMOTIONALSENSE_LANG"] = metro_i18n.language() if norm["language"] == "auto" else norm["language"]
     if restarted:
         env["EMOTIONALSENSE_UPDATE_SHOWN"] = "1"   # not a new opening: the update dialog does not come up again
     for rkey in RESPECT_KEYS + ("judgment",):
