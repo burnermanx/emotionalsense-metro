@@ -168,6 +168,12 @@ char metro_buttons_cancel_face(int *shape) {
     return l.letter ? (char)l.letter : (char)l.shows;
 }
 
+char metro_buttons_confirm_face(int *shape) {
+    const psp_glyph_look l = resolve_face_look(metro_buttons_effective_style(), metro_buttons_swap_now(), !METRO_NATIVE_CONFIRM_CROSS);
+    *shape = !l.letter;
+    return l.letter ? (char)l.letter : (char)l.shows;
+}
+
 void metro_buttons_init(void) {
     int n = (int)(sizeof k_glyph_rules / sizeof k_glyph_rules[0]);
     psp_render_set_glyph_rules(k_glyph_rules, n);

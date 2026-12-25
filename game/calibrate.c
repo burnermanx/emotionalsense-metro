@@ -936,6 +936,41 @@ static void draw_text_center(uint32_t *px, int w, int h, const char *s, int bold
     draw_text(px, w, h, s, bold, em480, cx480 - tw * 0.5f, y480, rgb);
 }
 
+/* A line of hints, each a picture of the button or key and what it does, centred on (240, y). `key` draws a pill with that
+ * name; without it, `face` 1 is the confirm button and 2 the cancel button of the style in use. */
+typedef struct { const char *key; int face; const char *word; } cal_hint;
+
+static void draw_hints(uint32_t *px, int w, int h, float y, uint32_t rgb, const cal_hint *hint, int n) {
+    const float ux = (float)w / 480.0f, sc = (float)h / 272.0f, em = 8.5f, ry = 5.5f, gap = 3.0f, sep = 14.0f;
+    float width[4], total = 0.0f;
+    for (int i = 0; i < n; i++) {
+        const float icon = hint[i].key ? mfont_width(hint[i].key, 1, 7.0f * sc) / ux + 8.0f : 2.0f * ry;
+        width[i] = icon + gap + mfont_width(hint[i].word, 0, em * sc) / ux;
+        total += width[i] + (i ? sep : 0.0f);
+    }
+    float x = 240.0f - total * 0.5f;
+    for (int i = 0; i < n; i++) {
+        const float icon = width[i] - gap - mfont_width(hint[i].word, 0, em * sc) / ux, cy = y - 3.0f;
+        int shape = 0;
+        char face = 0;
+        if (!hint[i].key) face = hint[i].face == 1 ? metro_buttons_confirm_face(&shape) : metro_buttons_cancel_face(&shape);
+        /* the chip: a rounded box in the dialog's dark grey */
+        for (int py = (int)((cy - ry) * sc); py <= (int)((cy + ry) * sc); py++)
+            for (int qx = (int)(x * ux); qx <= (int)((x + icon) * ux); qx++) {
+                const float r = (hint[i].key ? 2.5f : ry) * sc;
+                const float dx = fabsf((float)qx + 0.5f - (x + icon * 0.5f) * ux) - (icon * 0.5f * ux - r), dy = fabsf((float)py + 0.5f - cy * sc) - (ry * sc - r);
+                const float d = sqrtf((dx > 0 ? dx * dx : 0) + (dy > 0 ? dy * dy : 0)) - r;
+                if (d < 0.0f) fill_rect(px, w, h, (float)qx / ux, (float)py / sc, (float)(qx + 1) / ux, (float)(py + 1) / sc, 0x303030u, d < -1.0f ? 1.0f : -d);
+            }
+        const char letter[2] = { face == 'x' ? 'X' : face == 'o' ? 'O' : face == 's' ? 0 : face, 0 };
+        const char *t = hint[i].key ? hint[i].key : letter;
+        const float tem = hint[i].key ? 7.0f : 7.5f;
+        draw_text(px, w, h, t, 1, tem, x + (icon - mfont_width(t, 1, tem * sc) / ux) * 0.5f, cy + 0.357f * tem, 0xFFFFFFu);
+        draw_text(px, w, h, hint[i].word, 0, em, x + icon + gap, y, rgb);
+        x += width[i] + sep;
+    }
+}
+
 static uint64_t fnv_mix(uint64_t h, uint64_t v) {
     return (h ^ v) * 1099511628211ull;
 }
@@ -1018,7 +1053,9 @@ int metro_calibrate_draw(uint32_t *px, int w, int h) {
             if (i == g_row) fill_rect(px, w, h, 62, ry, 418, ry + 19, sel_bg, 1.0f);
             draw_text(px, w, h, k_items[i], i == g_row, 10.0f, 72, ry + 13.5f, i == g_row ? sel_txt : txt);
         }
-        draw_text_center(px, w, h, "D-Pad: Move   |   Confirm: Select   |   Cancel/Esc: Back", 0, 8.5f, 240, 242, dim);
+        const int kb = metro_buttons_effective_style() == METRO_BTN_KEYBOARD;
+        const cal_hint hub[3] = { { kb ? "Arrows" : "D-Pad", 0, "Move" }, { kb ? "Enter" : NULL, 1, "Select" }, { kb ? "Esc" : NULL, 2, "Back" } };
+        draw_hints(px, w, h, 242, dim, hub, 3);
         return 1;
     }
 
@@ -1043,7 +1080,13 @@ int metro_calibrate_draw(uint32_t *px, int w, int h) {
             draw_text_center(px, w, h, last, 0, 10.5f, 240, 164, txt);
         }
         draw_text_center(px, w, h, "No moving visuals here so only your ears guide the beat.", 0, 8.5f, 240, 204, dim);
-        draw_text_center(px, w, h, metro_buttons_effective_style() == METRO_BTN_KEYBOARD ? "Enter: Finish early   |   Esc: Cancel" : "Start: Finish early   |   Esc: Cancel", 0, 8.5f, 240, 224, dim);
+        {   /* a controller has no cancel here: finishing with too few taps is one */
+            const int st_btn = metro_buttons_effective_style();
+            const int kb = st_btn == METRO_BTN_KEYBOARD;
+            const cal_hint run[2] = { { kb ? "Enter" : st_btn == METRO_BTN_PLAYSTATION ? "START" : st_btn == METRO_BTN_NINTENDO ? "+" : "MENU", 0, "Finish early" },
+                                      { "Esc", 0, "Cancel" } };
+            draw_hints(px, w, h, 224, dim, run, kb ? 2 : 1);
+        }
         return 1;
     }
 
@@ -1104,7 +1147,7 @@ int metro_calibrate_draw(uint32_t *px, int w, int h) {
                      g_has_audio_res ? "+-" : "-", g_has_audio_res ? g_audio_spread : 0,
                      g_has_video_res ? "+-" : "-", g_has_video_res ? g_video_spread : 0);
         } else {
-            snprintf(stats, sizeof stats, "Left/Right: +-5 ms   |   L/R: +-1 ms");
+            stats[0] = 0;                        /* the steps are in the hints at the bottom */
         }
         draw_text_center(px, w, h, stats, 0, 9.0f, 240, 62, dim);
 
@@ -1130,7 +1173,13 @@ int metro_calibrate_draw(uint32_t *px, int w, int h) {
                 draw_text(px, w, h, val, 1, 10.0f, 408.0f - vw, ry + 14.0f, tc);
             }
         }
-        draw_text_center(px, w, h, "Confirm: Select   |   Left/Right: +-5 ms   |   L/R: +-1 ms", 0, 8.5f, 240, 242, dim);
+        const int kb = metro_buttons_effective_style() == METRO_BTN_KEYBOARD;
+        char lb[4], rb[4], both[16];
+        metro_buttons_shoulder_label(0, lb);
+        metro_buttons_shoulder_label(1, rb);
+        snprintf(both, sizeof both, "%s %s", lb, rb);
+        const cal_hint res[3] = { { kb ? "Enter" : NULL, 1, "Select" }, { "< >", 0, "+-5 ms" }, { kb ? "Shift" : both, 0, "+-1 ms" } };
+        draw_hints(px, w, h, 242, dim, res, 3);
         return 1;
     }
 
