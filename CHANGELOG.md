@@ -14,6 +14,7 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **The calibration speaks your language** (English, Portuguese, Spanish, Japanese, Korean: the launcher's choice, or the system's) and shows the keys and buttons as pictures.
 - **The keyboard no longer locks you out of the menus.** Menus always use the arrows, Enter, Esc, Shift, Tab, Ctrl and Backspace, shown on screen; the keys you set are only for the songs, and the number pad can be set too. Because of this, keyboard keys changed before this version go back to the default once (also those set in RecompLauncher).
 - **Sharper background videos.** The videos are now upscaled with AMD FSR 1.0 and sharpening instead of just stretched
   (Vulkan, internal resolution 2x or more). "Video upscaling" in the options turns it off.
