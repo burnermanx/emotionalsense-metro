@@ -861,7 +861,6 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         if (es_json_get(cfgdir, "high_fps", jval, (int)sizeof jval) && !metro_hfps_parse(jval, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid launcher.json:high_fps value '%s'\n", jval);
         } else if (jval[0]) snprintf(hfps_str, sizeof hfps_str, "%s", jval);
-        if (es_json_get(cfgdir, "exact_notes", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:exact_notes", &exact_notes);
         if (es_json_get(cfgdir, "video_upscale", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:video_upscale", &video_upscale);
         if (es_json_get(cfgdir, "vrr", jval, (int)sizeof jval) && jval[0]) snprintf(vrr_val, sizeof vrr_val, "%s", jval);
         if (es_json_get(cfgdir, "tex_pack", jval, (int)sizeof jval) && jval[0]) {
@@ -1146,7 +1145,6 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_dialog_seed("key_match", metro_bs_key_strict ? "strict" : "original");
     metro_dialog_seed("green_notes", metro_bs_green_normal ? "normal" : "original");
     metro_dialog_seed("high_fps", hfps_str);
-    metro_dialog_seed("exact_notes", exact_notes ? "on" : "off");
     metro_dialog_seed("video_upscale", video_upscale ? "on" : "off");
     metro_dialog_seed("vrr", vrr_val);
     metro_dialog_seed("tex_pack", tex_pack_json[0] ? tex_pack_json : (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : "on");

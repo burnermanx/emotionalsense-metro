@@ -204,9 +204,9 @@ static int window_owner(void *unused) {
 /* The flags the in-game options dialog can change, with their environment variables: after "Restart the game" the launcher.json the dialog wrote
  * is the truth, so these are no longer passed (the host's precedence is CLI > env > launcher.json). */
 static const char *const k_dlg_flag[] = { "--speed", "--fever", "--score", "--unlock-all", "--buttons", "--confirm", "--key-match", "--green-notes",
-                                          "--high-fps", "--exact-notes", "--video-upscale", "--vrr", "--tex-pack", "--tex-filter", "--audio-buf", "--audio-offset", "--video-offset", NULL };
+                                          "--high-fps", "--video-upscale", "--vrr", "--tex-pack", "--tex-filter", "--audio-buf", "--audio-offset", "--video-offset", NULL };
 static const char *const k_dlg_env[] = { "SPEED", "FEVER", "SCORE", "UNLOCK_ALL", "BUTTONS", "CONFIRM", "KEY_MATCH", "GREEN_NOTES",
-                                         "HIGH_FPS", "EXACT_NOTES", "VIDEO_UPSCALE", "VRR", "TEX_PACK", "TEX_FILTER", "AUDIO_BUF", "AUDIO_OFFSET", "VIDEO_OFFSET", NULL };
+                                         "HIGH_FPS", "VIDEO_UPSCALE", "VRR", "TEX_PACK", "TEX_FILTER", "AUDIO_BUF", "AUDIO_OFFSET", "VIDEO_OFFSET", NULL };
 /* The in-game calibration writes these two to launcher.json: they are also dropped on a disc switch, or the other game gets the old value. */
 static int av_flag(const char *a) { return !strcmp(a, "--audio-offset") || !strcmp(a, "--video-offset"); }
 static int dlg_flag(const char *a) { for (int i = 0; k_dlg_flag[i]; i++) if (!strcmp(a, k_dlg_flag[i])) return 1; return 0; }

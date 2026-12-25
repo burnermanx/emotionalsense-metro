@@ -18,9 +18,11 @@ numbers): they become the release notes on GitHub. The technical list under
   (Vulkan, internal resolution 2x or more). "Video upscaling" in the options turns it off.
 - **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Auto" turns the smoother
   notes on by itself when your graphics driver allows it.
-- **Exact note position.** With a high frame rate, each note is drawn exactly where the song has it, so long
-  notes and speed changes no longer shake, and short notes and bar lines come in from the very top of the lane instead of
-  popping up a little below it. It is on by default: you can turn it off in the launcher or in the game's options.
+- **Exact note position, always.** Each note is drawn exactly where the song has it, so long notes and speed changes no
+  longer shake, and short notes and bar lines come in from the very top of the lane. It works whenever the high frame rate
+  is on.
+- **Variable refresh (VRR) screens get the smoother notes too**, without changing any option.
+- **The game comes back to the last one you played.** Change discs inside the game and it opens there next time.
 - **The game opens right away.** Once your game is prepared, opening the program goes straight to it. Quitting from the
   title screen closes everything, and L on the title screen takes you to the launcher.
 - **Black Square: a key for the stick notes.** Hold Shift and the PSP's analog stick spins by itself; when a note asks for
@@ -39,9 +41,7 @@ numbers): they become the release notes on GitHub. The technical list under
 - Controller map (`padmap`, `pad_*` in `launcher.json`): the options dialog, the launcher and `recomplauncher.json`, which
   also gets the keyboard list (`key_*`). The menus' button symbols follow it.
 
-- `exact_notes` setting, on by default (`--exact-notes on|off`, `EMOTIONALSENSE_METRO_EXACT_NOTES`), also live in the options dialog and in
-  RecompLauncher: high fps places notes, long notes and bar lines from the chart and the song's timer, not by matching frames.
-
+- Exact note position is not an option; `--exact-notes off` / `EMOTIONALSENSE_METRO_EXACT_NOTES=off` for diagnosis.
 - Keyboard action `stick_spin` (Left Shift; as a Shift it takes both): the stick turns one direction per read while held, and in Black Square
   the judge gets the direction each stick note asks for, from its best window on (`spin_direction`, `game/bsplay.c`).
 - Android: `touch_height` (0 to 25 %) and `touch_side` (-8 to 16 %, both sides alike), with a live preview (`TouchPositionActivity`).
@@ -51,7 +51,7 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ### Changed
 
-- **Updating turns the smoother notes on.** If High frame rate or Exact note position was off, the first run of
+- **Updating turns the smoother notes on.** If High frame rate was off, the first run of
   this version sets it back to the default. You can turn it off again in the options; it then stays off.
 - The program without arguments (PC) and the Android app start the prepared game; exit code 0 closes the launcher too, except
   after a calibration run or when there is a new crash or renderer report. `--run` is unchanged.

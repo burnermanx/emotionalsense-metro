@@ -51,7 +51,6 @@ class AndroidConfig(unittest.TestCase):
             ("BUTTONS_VALUES", metro_config.BUTTONS_VALUES),
             ("CONFIRM_VALUES", metro_config.CONFIRM_VALUES),
             ("HIGH_FPS_VALUES", metro_config.HIGH_FPS_VALUES),
-            ("EXACT_NOTES_VALUES", metro_config.EXACT_NOTES_VALUES),
             ("TEX_PACK_VALUES", metro_config.TEX_PACK_VALUES),
             ("TEX_FILTER_VALUES", metro_config.TEX_FILTER_VALUES),
             ("TEX_MODEL_VALUES", metro_config.TEX_MODEL_VALUES),

@@ -37,7 +37,6 @@ BUTTONS_VALUES = ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keybo
 CONFIRM_VALUES = ("auto", "cross", "circle")
 HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
 VRR_VALUES = ("auto", "on", "off")
-EXACT_NOTES_VALUES = ("on", "off")
 VIDEO_UPSCALE_VALUES = ("on", "off")
 TEX_PACK_VALUES = ("auto", "on", "off")
 TEX_FILTER_VALUES = ("off", "lanczos")
@@ -114,9 +113,8 @@ CONFIG_DEFAULTS: dict = {
     "padmap": "",             # the same for the controller: "cross=B,circle=A"
     "confirm": "auto",        # auto (cross; circle on a Nintendo pad) | cross | circle. An old "original" reads as auto
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
-    "exact_notes": "on",      # on | off: the high fps notes from their exact place in the chart, not guessed from the picture
     "video_upscale": "on",    # on | off: the background video upscaled (FSR 1.0 + sharpening) at internal resolution 2x and up
-    "high_fps_migrated": True,  # absent before 0.1.1: an "off" of high_fps / exact_notes goes back to the default once
+    "high_fps_migrated": True,  # absent before 0.2.0: an "off" of high_fps goes back to the default once
     "vrr": "auto",            # variable refresh (G-Sync, FreeSync): auto (detected where the system says) | on | off
     "tex_pack": "auto",       # auto (on when there is a pack) | on | off | <custom path>
     "internal_scale_migrated": True,   # absent in a launcher.json from before `auto`: its 1 was only the old default
@@ -241,8 +239,6 @@ def validate_config(raw: Mapping) -> dict:
     cfg["keymap"], cfg["padmap"] = metro_keymap.from_file(raw)
     if "high_fps" in raw and is_valid_high_fps(raw["high_fps"]):
         cfg["high_fps"] = str(raw["high_fps"]).strip().lower()
-    if str(raw.get("exact_notes")) in EXACT_NOTES_VALUES:
-        cfg["exact_notes"] = str(raw["exact_notes"])
     if str(raw.get("video_upscale")) in VIDEO_UPSCALE_VALUES:
         cfg["video_upscale"] = str(raw["video_upscale"])
     if str(raw.get("vrr")) in VRR_VALUES:
@@ -294,9 +290,9 @@ def load_config(data_dir: Path) -> dict:
                 old.update(tex_pack="auto", tex_pack_migrated=True)
             if raw.get("internal_scale") == 1 and "internal_scale_migrated" not in raw:
                 old.update(internal_scale=0, internal_scale_migrated=True)
-            if "high_fps_migrated" not in raw:     # 0.1.1: once, so that updating shows the smoother notes
+            if "high_fps_migrated" not in raw:     # 0.2.0: once, so that updating shows the smoother notes
                 old["high_fps_migrated"] = True
-                old.update({k: v for k, v in (("high_fps", "auto"), ("exact_notes", "on")) if raw.get(k) == "off"})
+                old.update({"high_fps": "auto"} if raw.get("high_fps") == "off" else {})
             if any(k in raw for k in metro_keymap.to_file("", "")):
                 # RecompLauncher writes only the action the player changed: write the swap back, so it shows it too
                 maps = metro_keymap.to_file(*metro_keymap.from_file(raw))
@@ -499,8 +495,6 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
         cmd += ["--confirm", norm["confirm"]]
     if norm["high_fps"] != "auto":
         cmd += ["--high-fps", norm["high_fps"]]
-    if norm["exact_notes"] != "on":
-        cmd += ["--exact-notes", norm["exact_notes"]]
     if norm["video_upscale"] != "on":
         cmd += ["--video-upscale", norm["video_upscale"]]
     if norm["vrr"] != "auto":
@@ -544,8 +538,6 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
         env["EMOTIONALSENSE_METRO_CONFIRM"] = norm["confirm"]
     if norm["high_fps"] != "auto":
         env["EMOTIONALSENSE_METRO_HIGH_FPS"] = norm["high_fps"]
-    if norm["exact_notes"] != "on":
-        env["EMOTIONALSENSE_METRO_EXACT_NOTES"] = norm["exact_notes"]
     if norm["video_upscale"] != "on":
         env["EMOTIONALSENSE_METRO_VIDEO_UPSCALE"] = norm["video_upscale"]
     if norm["vrr"] != "auto":

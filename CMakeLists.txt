@@ -5,7 +5,7 @@
 # committed: it is produced from the player's own decrypted EBOOT.
 
 cmake_minimum_required(VERSION 3.16)
-project(emotionalsense_metro VERSION 0.1.0 LANGUAGES C)
+project(emotionalsense_metro VERSION 0.2.0 LANGUAGES C)
 
 # The edition table the host tests include; the game target uses the same cache
 # variable (game/CMakeLists.txt). Declared here because the tests are defined

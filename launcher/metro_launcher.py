@@ -466,8 +466,6 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Menu confirm button outside active song (default: original)")
     p.add_argument("--high-fps", default=None,
                    help="High-FPS lane extrapolation: auto, off, on, or Hz > 60 (default: auto)")
-    p.add_argument("--exact-notes", choices=metro_config.EXACT_NOTES_VALUES, default=None,
-                   help="High fps: draw each note at its exact place in the chart instead of guessing it from the picture: on, off (default: on)")
     p.add_argument("--video-upscale", choices=metro_config.VIDEO_UPSCALE_VALUES, default=None,
                    help="Upscale the background video with FSR 1.0 and sharpening (Vulkan, internal resolution 2x or more): on, off (default: on)")
     p.add_argument("--vrr", choices=metro_config.VRR_VALUES, default=None,
@@ -515,7 +513,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     if args.edition is not None:
         merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
-                *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "link_charts", "buttons", "confirm", "high_fps", "exact_notes", "video_upscale", "vrr",
+                *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "link_charts", "buttons", "confirm", "high_fps", "video_upscale", "vrr",
                 "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "video_offset", "theme", "language", "app_update_check"):
         val = getattr(args, key)
         if val is not None:

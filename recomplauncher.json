@@ -297,15 +297,6 @@
       "defaults": { "high_fps": "\"auto\"" }
     },
     {
-      "id": "exact_notes", "label": "Exact note position", "group": "Video",
-      "help": "With a high frame rate, each note is drawn exactly where the song has it: long notes and speed changes no longer shake.",
-      "choices": [
-        { "label": "On", "set": { "exact_notes": "\"on\"" } },
-        { "label": "Off", "set": { "exact_notes": "\"off\"" } }
-      ],
-      "defaults": { "exact_notes": "\"on\"" }
-    },
-    {
       "id": "video_upscale", "label": "Video upscaling", "group": "Video",
       "help": "Upscales the background video with AMD FSR 1.0 and sharpening. Needs Vulkan and an internal resolution of 2x or more.",
       "choices": [
