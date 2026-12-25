@@ -114,8 +114,8 @@ static const char *const k_kb_act[] = { "D-pad up", "D-pad down", "D-pad left", 
                                         "L", "R", "START", "SELECT", "Stick left", "Stick right", "Trigger L (LT)", "Trigger R (RT)", "Spin the stick (hold)" };
 #define KB_ACTIONS ((int)(sizeof k_kb_act / sizeof k_kb_act[0]))
 /* The keyboard list says what each key does in a song (menus have fixed keys, psp_window_set_menu_keys). */
-static const char *const k_kb_play[] = { "Left lane 2", "Not used in songs", "Left lane 1", "Left lane 3", "Fever", "Right lane 3", "Right lane 1", "Right lane 2",
-                                        "Speed down / FX L", "Speed up / FX R", "Pause", "Not used in songs", "Turntable or stick left", "Turntable or stick right",
+static const char *const k_kb_play[] = { "Track 2", "Not used in songs", "Track 1", "Track 3", "Fever", "Track 6", "Track 4", "Track 5",
+                                        "Speed Down / Track L", "Speed Up / Track R", "Pause", "Not used in songs", "Turntable or stick left", "Turntable or stick right",
                                         "Analog trigger L", "Analog trigger R", "Spin the stick" };
 #define LIST_ACTIONS (atomic_load(&g_kb) == 2 ? PSP_PAD_ACTIONS : KB_ACTIONS)
 #define KB_ROWS (LIST_ACTIONS + 1)
