@@ -70,5 +70,12 @@ class Keymap(unittest.TestCase):
             self.assertEqual((ui.cfg["padmap"], ui.cfg["keymap"]), ("", ""))
 
 
+class NumberPad(unittest.TestCase):
+    def test_from_tk(self):
+        self.assertEqual(km.from_tk("4", "4", 100, windows=True), "Keypad 4")
+        self.assertEqual(km.from_tk("4", "4", 52, windows=True), "4")
+        self.assertEqual(km.from_tk("KP_Left", "", 83, windows=False), "Keypad 4")
+
+
 if __name__ == "__main__":
     unittest.main()

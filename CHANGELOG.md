@@ -14,6 +14,7 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **The keyboard no longer locks you out of the menus.** Menus always use the arrows, Enter, Esc, Shift, Tab, Ctrl and Backspace, shown on screen; the keys you set are only for the songs, and the number pad can be set too.
 - **Sharper background videos.** The videos are now upscaled with AMD FSR 1.0 and sharpening instead of just stretched
   (Vulkan, internal resolution 2x or more). "Video upscaling" in the options turns it off.
 - **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Auto" turns the smoother

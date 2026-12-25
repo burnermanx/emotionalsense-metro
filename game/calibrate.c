@@ -1,6 +1,7 @@
 /* calibrate.c -- In-engine Audio, Video and Input Calibration inside native MainGame (CE & BS). */
 #define _POSIX_C_SOURCE 200112L
 #include "calibrate.h"
+#include "buttons.h"
 #include "calib_song.h"
 
 #include <math.h>
@@ -1031,7 +1032,7 @@ int metro_calibrate_draw(uint32_t *px, int w, int h) {
         fill_rect(px, w, h, 0, 0, 480, 272, bg, 0.96f);
         draw_box(px, w, h, 56, 34, 424, 238, panel, border);
         draw_text_center(px, w, h, "STEP 1: AUDIO LATENCY", 1, 13.5f, 240, 60, txt);
-        draw_text_center(px, w, h, "Listen closely and tap on the beat.", 0, 10.0f, 240, 84, dim);
+        draw_text_center(px, w, h, metro_buttons_effective_style() == METRO_BTN_KEYBOARD ? "Listen closely and tap Space on the beat." : "Listen closely and tap on the beat.", 0, 10.0f, 240, 84, dim);
         char stline[64];
         if (beat < CAL_WARMUP_BEATS) snprintf(stline, sizeof stline, "Count-in: %d / 4", beat + 1);
         else snprintf(stline, sizeof stline, "Measured taps: %d / %d", g_sample_n, CAL_MEASURE_BEATS);
@@ -1042,7 +1043,7 @@ int metro_calibrate_draw(uint32_t *px, int w, int h) {
             draw_text_center(px, w, h, last, 0, 10.5f, 240, 164, txt);
         }
         draw_text_center(px, w, h, "No moving visuals here so only your ears guide the beat.", 0, 8.5f, 240, 204, dim);
-        draw_text_center(px, w, h, "Start: Finish early   |   Esc: Cancel", 0, 8.5f, 240, 224, dim);
+        draw_text_center(px, w, h, metro_buttons_effective_style() == METRO_BTN_KEYBOARD ? "Enter: Finish early   |   Esc: Cancel" : "Start: Finish early   |   Esc: Cancel", 0, 8.5f, 240, 224, dim);
         return 1;
     }
 

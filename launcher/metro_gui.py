@@ -620,7 +620,7 @@ class Ui:
             m = metro_keymap.pad_parse(self.cfg["padmap"])
             return [(a, t("keymap.action." + a), m[a]) for a in metro_keymap.PAD_ACTIONS] + [("reset", t("padmap.reset"), "")]
         m = metro_keymap.parse(self.cfg["keymap"])
-        rows = [(a, t("keymap.action." + a), t("keymap.none") if m[a] == "none" else "Shift" if a == "stick_spin" and m[a].endswith(" Shift") else m[a])
+        rows = [(a, t("keymap.play." + a), t("keymap.none") if m[a] == "none" else "Shift" if a == "stick_spin" and m[a].endswith(" Shift") else m[a])
                 for a in metro_keymap.ACTIONS]
         return rows + [("reset", t("keymap.reset"), "")]
 
@@ -1020,7 +1020,7 @@ class App:
             if ev.keysym == "Escape":
                 self.ui.km_capture = False
             else:
-                self.ui.km_got(metro_keymap.from_tk(ev.keysym, ev.char))
+                self.ui.km_got(metro_keymap.from_tk(ev.keysym, ev.char, ev.keycode))
         elif not k:
             return
         else:

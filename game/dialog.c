@@ -113,6 +113,10 @@ static const opt_def k_opt[] = {
 static const char *const k_kb_act[] = { "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Cross", "Circle", "Square", "Triangle",
                                         "L", "R", "START", "SELECT", "Stick left", "Stick right", "Trigger L (LT)", "Trigger R (RT)", "Spin the stick (hold)" };
 #define KB_ACTIONS ((int)(sizeof k_kb_act / sizeof k_kb_act[0]))
+/* The keyboard list says what each key does in a song (menus have fixed keys, psp_window_set_menu_keys). */
+static const char *const k_kb_play[] = { "Left lane 2", "Not used in songs", "Left lane 1", "Left lane 3", "Fever", "Right lane 3", "Right lane 1", "Right lane 2",
+                                        "Speed down / FX L", "Speed up / FX R", "Pause", "Not used in songs", "Turntable or stick left", "Turntable or stick right",
+                                        "Analog trigger L", "Analog trigger R", "Spin the stick" };
 #define LIST_ACTIONS (atomic_load(&g_kb) == 2 ? PSP_PAD_ACTIONS : KB_ACTIONS)
 #define KB_ROWS (LIST_ACTIONS + 1)
 static atomic_int g_kb;             /* the list open: 1 keyboard, 2 controller */
@@ -859,7 +863,7 @@ static void draw_keyboard(uint32_t *px, int w, int h) {
         const float ry = row0 + ((float)r + 0.5f) * rh;
         if (on) draw_bar(px, w, h, cx, ry, pw - 20.0f * S, rh - 2.0f * S, S, 6.0f);
         const unsigned col = on ? DLG_ON : DLG_INK;
-        const char *lab = vi < LIST_ACTIONS ? k_kb_act[vi] : pad ? "Restore default buttons" : "Restore default keys";
+        const char *lab = vi < LIST_ACTIONS ? (pad ? k_kb_act : k_kb_play)[vi] : pad ? "Restore default buttons" : "Restore default keys";
         text_at(px, w, h, lab, 0, 11.0f, S, left + 18.0f * S, ry + 0.357f * 11.0f * S, col, 1.0f);
         if (vi >= LIST_ACTIONS) continue;
         char nm[64];
@@ -944,17 +948,18 @@ static float draw_select_symbol(uint32_t *px, int w, int h, float x, float cy, f
         }
         return 2.0f * r;
     }
-    const float tw = mfont_width("SELECT", 1, 5.2f * S), pw = tw + 6.0f * S;
+    const char *word = st == METRO_BTN_KEYBOARD ? "BKSP" : "SELECT";
+    const float tw = mfont_width(word, 1, 5.2f * S), pw = tw + 6.0f * S;
     fill_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0x585858, 1.0f);
     ring_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0.5f * S, 0xB0B0B0);
-    text_c(px, w, h, "SELECT", 1, 5.2f, S, x + pw * 0.5f, cy, 0xFFFFFF, 1.0f);
+    text_c(px, w, h, word, 1, 5.2f, S, x + pw * 0.5f, cy, 0xFFFFFF, 1.0f);
     return pw;
 }
 
 static float symbol_width(float S) {
     const int st = metro_buttons_effective_style();
     if (st == METRO_BTN_XBOX || st == METRO_BTN_STEAMDECK || st == METRO_BTN_NINTENDO) return 9.2f * S;
-    return mfont_width("SELECT", 1, 5.2f * S) + 6.0f * S;
+    return mfont_width(st == METRO_BTN_KEYBOARD ? "BKSP" : "SELECT", 1, 5.2f * S) + 6.0f * S;
 }
 
 /* bottom left and right corners: the game's title keeps them free; a white halo under the dark text reads on its light picture */
@@ -969,6 +974,7 @@ static const char *shoulder(int right) {      /* the name on the controller in u
     const int st = metro_buttons_effective_style();
     if (st == METRO_BTN_PLAYSTATION || st == METRO_BTN_STEAMDECK) return right ? "R1" : "L1";
     if (st == METRO_BTN_XBOX) return right ? "RB" : "LB";
+    if (st == METRO_BTN_KEYBOARD) return "SHIFT";
     return right ? "R" : "L";
 }
 static void draw_title_extras(uint32_t *px, int w, int h) {
