@@ -824,6 +824,8 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     }
 
     snprintf(cfgdir, sizeof cfgdir, "%s", cfg_arg ? cfg_arg : data);
+    /* opening the program again comes back to the game last played; a Link Disc visit does not count */
+    if (shell && shell->switch_enabled && !shell->link_from && cfg_arg) es_json_set(cfgdir, "edition", METRO_EDITION_KEY);
 
     /* Optional Respect features: default original; precedence CLI > env > launcher.json > original. */
     const char *tex_model = "avideo4";
