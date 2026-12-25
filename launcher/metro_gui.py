@@ -621,7 +621,7 @@ class Ui:
             return [(a, t("keymap.action." + a), m[a]) for a in metro_keymap.PAD_ACTIONS] + [("reset", t("padmap.reset"), "")]
         m = metro_keymap.parse(self.cfg["keymap"])
         rows = [(a, t("keymap.play." + a), t("keymap.none") if m[a] == "none" else "Shift" if a == "stick_spin" and m[a].endswith(" Shift") else m[a])
-                for a in metro_keymap.ACTIONS]
+                for a in metro_keymap.SHOWN]
         return rows + [("reset", t("keymap.reset"), "")]
 
     def km_got(self, name: Optional[str]) -> None:
@@ -640,15 +640,32 @@ class Ui:
         self.cfg["keymap"], self.message = metro_keymap.serialize(m), ""
         self.save()
 
+    def draw_key_map(self, img, top, sel_act):
+        th_, d = self.theme, ImageDraw.Draw(img)
+        m = metro_keymap.parse(self.cfg["keymap"])
+        for act, cap, x, row, hw in metro_keymap.BOXES:
+            y = top + row * 48
+            on = act == sel_act
+            d.rounded_rectangle((x - hw, y, x + hw, y + 26), 5, fill=th_.on_band if on else None, outline=th_.dim)
+            for s, size, cy, col in ((cap, 13, y - 9, th_.dim), (metro_keymap.box_name(m[act]), 17, y + 13, th_.on_band if on else th_.text)):
+                v = self.text(s, size, col)
+                if v.width > 2 * hw - 6:
+                    v = v.resize((2 * hw - 6, v.height))
+                img.alpha_composite(v, (x - v.width // 2, cy - v.height // 2))
+
     def draw_keymap(self, img):
         th_ = self.theme
         self._title(img, "OPTIONS", "PAD " if self.km_pad else "KEY ", "MAP")
         rows = self.km_rows()
         sel = self.sel["keymap"]
-        first, vis = self.item_window(len(rows), sel, 176, 34)
+        y0 = 176
+        if not self.km_pad:
+            self.draw_key_map(img, 166, rows[sel][0])
+            y0 = 264
+        first, vis = self.item_window(len(rows), sel, y0, 34)
         band = self.assets()["band"]
         for j, (_, label, key) in enumerate(rows[first:first + vis]):
-            i, y = first + j, 176 + j * 34
+            i, y = first + j, y0 + j * 34
             if i == sel:
                 img.alpha_composite(band.resize((848, band.height - 6)), (32, y - 14))
             col = th_.on_band if i == sel else th_.text
@@ -657,7 +674,7 @@ class Ui:
                 v = self.text(t("padmap.press" if self.km_pad else "keymap.press") if self.km_capture and i == sel else key, 22, th_.on_band if i == sel else th_.dim)
                 img.alpha_composite(v, (860 - v.width - 28, y - 2))
         for j, ln in enumerate(self.wrap(self.message or t("padmap.hint" if self.km_pad else "keymap.hint"), 15, 860)[:2]):
-            img.alpha_composite(self.text(ln, 15, th_.dim), (56, 465 + j * 18))
+            img.alpha_composite(self.text(ln, 15, th_.dim), (56, 452 + j * 18))
         self._footer(img)
 
     # -- textures -------------------------------------------------------------

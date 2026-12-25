@@ -14,6 +14,26 @@ DEFAULTS = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "cross
             "square": "a", "triangle": "s", "l": "q", "r": "w", "start": "Return", "select": "Backspace",
             "stick_left": "e", "stick_right": "r", "trigger_left": "none", "trigger_right": "none",
             "stick_spin": "Left Shift"}
+# The keyboard lists' rows: Track 1 to 6 as DJMAX RESPECT numbers them, then the rest. Down and SELECT do nothing in a song.
+SHOWN = ("left", "up", "right", "square", "triangle", "circle", "cross", "l", "r", "start",
+         "stick_left", "stick_right", "trigger_left", "trigger_right", "stick_spin")
+# the diagram over the keyboard list: (action, caption, x centre, row, half width), Track 1 to 6 left to right
+BOXES = (("stick_left", "Disc L", 96, 0, 56), ("left", "1", 232, 0, 44), ("up", "2", 326, 0, 44), ("right", "3", 420, 0, 44),
+         ("square", "4", 516, 0, 44), ("triangle", "5", 610, 0, 44), ("circle", "6", 704, 0, 44), ("stick_right", "Disc R", 836, 0, 56),
+         ("l", "Speed -", 232, 1, 66), ("r", "Speed +", 376, 1, 66), ("cross", "Fever", 560, 1, 66), ("start", "Pause", 704, 1, 66))
+
+
+def box_name(key: str) -> str:
+    """A key's name, short enough for a box of the diagram."""
+    if key == "none":
+        return "-"
+    for long, short in (("Left ", "L "), ("Right ", "R "), ("Keypad ", "KP "), ("Return", "Enter"), ("Backspace", "Bksp")):
+        if key.startswith(long):
+            key = short + key[len(long):]
+            break
+    return key.upper() if len(key) == 1 else key
+
+
 RESERVED = ("escape", "f9", "f11", "f12")
 PRESSED, OK, RESERVED_KEY, UNKNOWN = "pressed", "ok", "reserved", "unknown"
 

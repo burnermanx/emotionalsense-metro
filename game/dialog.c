@@ -117,7 +117,11 @@ static const char *const k_kb_act[] = { "D-pad up", "D-pad down", "D-pad left", 
 static const char *const k_kb_play[] = { "Track 2", "Not used in songs", "Track 1", "Track 3", "Fever", "Track 6", "Track 4", "Track 5",
                                         "Speed Down / Track L", "Speed Up / Track R", "Pause", "Not used in songs", "Turntable or stick left", "Turntable or stick right",
                                         "Analog trigger L", "Analog trigger R", "Spin the stick" };
-#define LIST_ACTIONS (atomic_load(&g_kb) == 2 ? PSP_PAD_ACTIONS : KB_ACTIONS)
+/* the keyboard list's rows: Track 1 to 6 as DJMAX RESPECT numbers them, then the rest (metro_keymap.SHOWN; no Down, no SELECT) */
+static const int k_kb_order[] = { 2, 0, 3, 6, 7, 5, 4, 8, 9, 10, 12, 13, 14, 15, 16 };
+#define KB_SHOWN ((int)(sizeof k_kb_order / sizeof k_kb_order[0]))
+#define ROW_ACTION(r) (atomic_load(&g_kb) == 2 ? (r) : k_kb_order[r])
+#define LIST_ACTIONS (atomic_load(&g_kb) == 2 ? PSP_PAD_ACTIONS : KB_SHOWN)
 #define KB_ROWS (LIST_ACTIONS + 1)
 static atomic_int g_kb;             /* the list open: 1 keyboard, 2 controller */
 static int g_kb_row, g_kb_top;
@@ -350,7 +354,7 @@ static void kb_apply(const char *name) {
         return;
     }
     if (!name) psp_window_keymap_reset();
-    else if (psp_window_set_key(psp_window_action_name(g_kb_row), name) != 0) { g_kb_msg = 150; return; }
+    else if (psp_window_set_key(psp_window_action_name(k_kb_order[g_kb_row]), name) != 0) { g_kb_msg = 150; return; }
     kb_save();
 }
 
@@ -852,22 +856,54 @@ static void list_name(int i, char *nm, size_t n) {
     if (atomic_load(&g_kb) != 2 && i == KB_ACTIONS - 1 && strstr(nm, " Shift")) snprintf(nm, n, "Shift");      /* the spin: either one */
 }
 
+/* a key's name, short enough for a box of the diagram */
+static void box_name(const char *nm, char *out, size_t n) {
+    if (!strcmp(nm, "none")) snprintf(out, n, "-");
+    else if (!strncmp(nm, "Left ", 5)) snprintf(out, n, "L %s", nm + 5);
+    else if (!strncmp(nm, "Right ", 6)) snprintf(out, n, "R %s", nm + 6);
+    else if (!strncmp(nm, "Keypad ", 7)) snprintf(out, n, "KP %s", nm + 7);
+    else if (!strcmp(nm, "Return")) snprintf(out, n, "Enter");
+    else if (!strcmp(nm, "Backspace")) snprintf(out, n, "Bksp");
+    else snprintf(out, n, "%s", nm);
+    if (out[0] >= 'a' && out[0] <= 'z' && !out[1]) out[0] = (char)(out[0] - 32);
+}
+
+static void draw_key_map(uint32_t *px, int w, int h, float left, float top, float S) {
+    /* the keys by where their lane is on the screen, as DJMAX RESPECT draws them: Track 1 to 6 left to right */
+    static const struct { int act; const char *cap; float x, y, hw; } box[] = {
+        { 12, "Disc L", 46, 0, 27 }, { 2, "1", 113, 0, 21 }, { 0, "2", 158, 0, 21 }, { 3, "3", 203, 0, 21 },
+        { 6, "4", 249, 0, 21 }, { 7, "5", 294, 0, 21 }, { 5, "6", 339, 0, 21 }, { 13, "Disc R", 406, 0, 27 },
+        { 8, "Speed -", 113, 1, 32 }, { 9, "Speed +", 182, 1, 32 }, { 4, "Fever", 270, 1, 32 }, { 10, "Pause", 339, 1, 32 } };
+    for (size_t k = 0; k < sizeof box / sizeof box[0]; k++) {
+        const float cx = left + box[k].x * S, cy = top + (box[k].y ? 33.0f : 10.0f) * S, hw = box[k].hw * S, hh = 6.5f * S;
+        const int on = g_kb_row < KB_SHOWN && k_kb_order[g_kb_row] == box[k].act;      /* the row being set */
+        char nm[64], out[64];
+        list_name(box[k].act, nm, sizeof nm);
+        box_name(nm, out, sizeof out);
+        fill_rrect(px, w, h, cx, cy, hw, hh, 2.5f * S, on ? DLG_ACCENT : 0x303030, 1.0f);
+        const float room = 2.0f * hw - 3.0f * S, tw = mfont_width(out, 0, 8.0f * S);
+        text_c(px, w, h, out, 0, tw > room ? 8.0f * room / tw : 8.0f, S, cx, cy, 0xFFFFFF, 1.0f);
+        text_c(px, w, h, box[k].cap, 0, 6.0f, S, cx, cy - 10.5f * S, DLG_INK, 1.0f);
+    }
+}
+
 static void draw_keyboard(uint32_t *px, int w, int h) {
     const int pad = atomic_load(&g_kb) == 2;
-    const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, pw = 452.0f * S, ph = 160.0f * S;
-    const float top = cy - ph * 0.5f, left = cx - pw * 0.5f, row0 = top + 36.0f * S, rh = 16.5f * S, colv = left + 330.0f * S;
+    const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, pw = 452.0f * S, ph = (pad ? 160.0f : 204.0f) * S;
+    const float top = cy - ph * 0.5f, left = cx - pw * 0.5f, row0 = top + (pad ? 36.0f : 80.0f) * S, rh = 16.5f * S, colv = left + 330.0f * S;
     draw_panel(px, w, h, cx, cy, pw * 0.5f, ph * 0.5f, S);
     text_c(px, w, h, pad ? "Controller" : "Keyboard", 1, 10.0f, S, cx, top + 17.0f * S, DLG_INK, 1.0f);
+    if (!pad) draw_key_map(px, w, h, left, top + 31.0f * S, S);
     for (int r = 0; r < OPT_ROWS && g_kb_top + r < KB_ROWS; r++) {
         const int vi = g_kb_top + r, on = vi == g_kb_row;
         const float ry = row0 + ((float)r + 0.5f) * rh;
         if (on) draw_bar(px, w, h, cx, ry, pw - 20.0f * S, rh - 2.0f * S, S, 6.0f);
         const unsigned col = on ? DLG_ON : DLG_INK;
-        const char *lab = vi < LIST_ACTIONS ? (pad ? k_kb_act : k_kb_play)[vi] : pad ? "Restore default buttons" : "Restore default keys";
+        const char *lab = vi < LIST_ACTIONS ? (pad ? k_kb_act : k_kb_play)[ROW_ACTION(vi)] : pad ? "Restore default buttons" : "Restore default keys";
         text_at(px, w, h, lab, 0, 11.0f, S, left + 18.0f * S, ry + 0.357f * 11.0f * S, col, 1.0f);
         if (vi >= LIST_ACTIONS) continue;
         char nm[64];
-        list_name(vi, nm, sizeof nm);
+        list_name(ROW_ACTION(vi), nm, sizeof nm);
         text_c(px, w, h, on && g_kb_cap ? "..." : nm, 0, 11.0f, S, colv + 55.0f * S, ry, col, 1.0f);
     }
     if (g_kb_top > 0) draw_tri(px, w, h, left + pw - 14.0f * S, row0 - 5.0f * S, 4.0f * S, 1, 0x909090);
@@ -1136,7 +1172,7 @@ static uint64_t dialog_gen_base(void) {
             h = mix(h, 1u | (uint64_t)(unsigned)g_kb_row << 1 | (uint64_t)(unsigned)g_kb_top << 9 | (uint64_t)(g_kb_cap > 0) << 17 | (uint64_t)(g_kb_msg > 0) << 18 | (uint64_t)atomic_load(&g_kb) << 19);
             for (int i = 0; i < LIST_ACTIONS; i++) {
                 char nm[64];
-                list_name(i, nm, sizeof nm);
+                list_name(ROW_ACTION(i), nm, sizeof nm);
                 for (const char *c = nm; *c; c++) h = mix(h, (unsigned char)*c);
             }
         }

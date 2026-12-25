@@ -166,7 +166,7 @@ check_inputmap() {   # route name, scratch
     export EMOTIONALSENSE_TEST_CAPTURE_KEY=k
     run_route "$1" 860 "$2" "" inputmap
     unset EMOTIONALSENSE_TEST_CAPTURE_KEY
-    grep -q "^options: keymap = 'up=k' (saved)" "$log" && grep -q '^options: controller list opened' "$log" && grep -q '"kb_up": *"K"' "$2/launcher.json" || {
+    grep -q "^options: keymap = 'left=k' (saved)" "$log" && grep -q '^options: controller list opened' "$log" && grep -q '"kb_left": *"K"' "$2/launcher.json" || {
         echo "FAIL [$1]: the captured key was not saved, or the controller list did not open" >&2; grep '^options:' "$log" >&2; exit 1; }
     python3 - "$2/launcher.json" <<'PY'
 import json, sys
@@ -174,7 +174,7 @@ d = json.load(open(sys.argv[1], encoding="utf-8")); d.update(kb_cross="X", pad_c
 json.dump(d, open(sys.argv[1], "w", encoding="utf-8"))
 PY
     run_route "$1" 290 "$2" "" inputmap
-    grep -q "^maps: keyboard 'up=k,cross=x,circle=z', controller 'D-Pad Up,D-Pad Down,D-Pad Left,D-Pad Right,B,A,X,Y,LB,RB,Start,Back'" "$log" || {
+    grep -q "^maps: keyboard 'left=k,cross=x,circle=z', controller 'D-Pad Up,D-Pad Down,D-Pad Left,D-Pad Right,B,A,X,Y,LB,RB,Start,Back'" "$log" || {
         echo "FAIL [$1]: the maps of launcher.json are not the ones in use" >&2; grep '^maps:' "$log" >&2; exit 1; }
     echo "PASS [$1]: a key set in the game and a key and a button set by RecompLauncher hold in the next run"
 }

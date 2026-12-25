@@ -74,7 +74,7 @@ class Manifest(unittest.TestCase):
 
     def test_key_and_controller_lists_match_the_launcher(self):
         written = km.to_file("", "")
-        for sid, prefix, actions, pad in (("keys", "kb_", km.ACTIONS, False), ("pad", "pad_", km.PAD_ACTIONS, True)):
+        for sid, prefix, actions, pad in (("keys", "kb_", km.SHOWN, False), ("pad", "pad_", km.PAD_ACTIONS, True)):
             b, d = self.by_id[sid]["bindings"], self.by_id[sid]["defaults"]
             self.assertEqual([a["key"] for a in b["actions"]], [prefix + a for a in actions])
             self.assertEqual([a.get("pad", False) for a in b["actions"]], [pad] * len(actions))
