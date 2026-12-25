@@ -14,6 +14,7 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **If a song starts with the notes out of time,** send `logs/sync.log` from the game's data folder: it records, for each song, how far the sound was from the notes.
 - **Retrying a song keeps your Auto Velocity.** After "Retry" in the pause menu the song came back at the game's own speed until the speed was touched again.
 - **The calibration speaks your language** (English, Portuguese, Spanish, Japanese, Korean: the launcher's choice, or the system's) and shows the keys and buttons as pictures.
 - **The keyboard no longer locks you out of the menus.** Menus always use the arrows, Enter, Esc, Shift, Tab, Ctrl and Backspace, shown on screen; the keys you set are only for the songs, and the number pad can be set too. Because of this, keyboard keys changed before this version go back to the default once (also those set in RecompLauncher).

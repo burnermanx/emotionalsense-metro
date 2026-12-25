@@ -997,6 +997,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         host_mkdir(pd);
         snprintf(pp, sizeof pp, "%s/perf.log", pd);
         psp_perf_start(pp, verbose_flag);
+        metro_sync_log_dir(pd);
     }
     es_crash_init(data, shell != NULL);
 
@@ -1162,6 +1163,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         if (vb_now != last_opt_vb) {
             last_opt_vb = vb_now;
             metro_speed_tick();
+            metro_sync_tick();
             metro_fever_tick();
             metro_score_tick();
             metro_judge_tick();

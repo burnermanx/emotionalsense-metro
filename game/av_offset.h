@@ -15,6 +15,10 @@ extern int metro_audio_offset_ms;
 /* >0 draws notes earlier on the lane (compensates display latency) without shifting Judge or audio. Default 0. */
 extern int metro_video_offset_ms;
 
+/* <data>/logs/sync.log: for every song, how far what was heard is from the note clock (diagnostic, a few lines a song). */
+void metro_sync_log_dir(const char *logs_dir);
+void metro_sync_tick(void);      /* every vblank */
+
 static inline int metro_offset_parse_range(const char *s, int min_ms, int max_ms, int *out) {
     char *end = NULL;
     long v;

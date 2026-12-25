@@ -33,3 +33,7 @@ Two choices: **Open folder** (opens the report's folder in the file manager) and
   in the Android app yet.
 
 `.github/ISSUE_TEMPLATE/crash.yml` is the form the link points to. Tests: `launcher/tests/test_crash_report.py`.
+
+## sync.log
+
+`<data>/logs/sync.log`, always written, truncated at each run: for every song, at 1, 2, 4... 32 s (and 2 s after a pause), how long the note clock ran against what each audio channel played (`behind`, ms), the silence the channel got because it ran dry, and what was queued. Compare a good start with a bad one.
