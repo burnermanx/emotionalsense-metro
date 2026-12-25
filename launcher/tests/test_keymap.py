@@ -34,7 +34,7 @@ class Keymap(unittest.TestCase):
 
     def test_file_entries(self):
         # RecompLauncher's names, 0.1.0's "keymap" text under the new entries, PlayStation button names
-        keys, pad = km.from_file({"keymap": "up=i,cross=k", "key_cross": "Shift", "key_r": "Numpad 1", "key_match": "strict",
+        keys, pad = km.from_file({"kbmap": "up=i,cross=k", "kb_cross": "Shift", "kb_r": "Numpad 1", "key_match": "strict",
                                   "pad_cross": "Circle", "pad_l": "L2", "pad_up": "Z"})
         self.assertEqual((keys, pad), ("up=i,cross=Left Shift,r=Keypad 1,stick_spin=k", "cross=B,circle=A,l=LT"))
         self.assertEqual(km.from_file(km.to_file(keys, pad)), (keys, pad))
@@ -42,19 +42,19 @@ class Keymap(unittest.TestCase):
 
     def test_stick_spin_is_on_shift(self):
         self.assertEqual(km.DEFAULTS["stick_spin"], "Left Shift")
-        self.assertEqual(km.from_file({**km.to_file("", ""), "key_stick_spin": "F"})[0], "stick_spin=f")
+        self.assertEqual(km.from_file({**km.to_file("", ""), "kb_stick_spin": "F"})[0], "stick_spin=f")
 
     def test_a_change_made_in_recomplauncher(self):
         """It writes only the changed action over a file that has every one: the swap is resolved and written back."""
         with tempfile.TemporaryDirectory() as d:
             f = metro_config.save_config(Path(d), metro_config.CONFIG_DEFAULTS)
-            f.write_text(json.dumps({**json.loads(f.read_text()), "pad_cross": "B", "key_cross": "X", "other": 1}))
+            f.write_text(json.dumps({**json.loads(f.read_text()), "pad_cross": "B", "kb_cross": "X", "other": 1}))
             cfg = metro_config.load_config(Path(d))
             self.assertEqual((cfg["keymap"], cfg["padmap"]), ("cross=x,circle=z", "cross=B,circle=A"))
             got = json.loads(f.read_text())
-            self.assertEqual([got[k] for k in ("key_circle", "pad_circle", "padmap", "key_match", "other")], ["Z", "A", "cross=B,circle=A", "strict", 1])
+            self.assertEqual([got[k] for k in ("kb_circle", "pad_circle", "padmap", "key_match", "other")], ["Z", "A", "cross=B,circle=A", "strict", 1])
             # its "Reset to Default" writes every default back
-            f.write_text(json.dumps({**got, **{k: v for k, v in km.to_file("", "").items() if k not in ("keymap", "padmap")}}))
+            f.write_text(json.dumps({**got, **{k: v for k, v in km.to_file("", "").items() if k not in ("kbmap", "padmap")}}))
             cfg = metro_config.load_config(Path(d))
             self.assertEqual((cfg["keymap"], cfg["padmap"]), ("", ""))
 

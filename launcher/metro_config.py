@@ -236,7 +236,8 @@ def validate_config(raw: Mapping) -> dict:
         cfg["buttons"] = str(raw["buttons"])
     if "confirm" in raw and str(raw["confirm"]) in CONFIRM_VALUES:
         cfg["confirm"] = str(raw["confirm"])
-    cfg["keymap"], cfg["padmap"] = metro_keymap.from_file(raw)
+    # a config in memory says "keymap"; the file says "kbmap" (load_config drops the file's old "keymap")
+    cfg["keymap"], cfg["padmap"] = metro_keymap.from_file(raw if "kbmap" in raw else {**raw, "kbmap": raw.get("keymap", "")})
     if "high_fps" in raw and is_valid_high_fps(raw["high_fps"]):
         cfg["high_fps"] = str(raw["high_fps"]).strip().lower()
     if str(raw.get("video_upscale")) in VIDEO_UPSCALE_VALUES:
@@ -303,6 +304,7 @@ def load_config(data_dir: Path) -> dict:
                     write_atomic(path, json.dumps(raw, indent=2, sort_keys=True) + "\n")
                 except OSError:
                     pass
+            raw.pop("keymap", None)      # saved before the menus had fixed keys: the keyboard starts over
             return validate_config(raw)
     except (OSError, ValueError):
         pass

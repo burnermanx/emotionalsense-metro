@@ -166,11 +166,11 @@ check_inputmap() {   # route name, scratch
     export EMOTIONALSENSE_TEST_CAPTURE_KEY=k
     run_route "$1" 860 "$2" "" inputmap
     unset EMOTIONALSENSE_TEST_CAPTURE_KEY
-    grep -q "^options: keymap = 'up=k' (saved)" "$log" && grep -q '^options: controller list opened' "$log" && grep -q '"key_up": *"K"' "$2/launcher.json" || {
+    grep -q "^options: keymap = 'up=k' (saved)" "$log" && grep -q '^options: controller list opened' "$log" && grep -q '"kb_up": *"K"' "$2/launcher.json" || {
         echo "FAIL [$1]: the captured key was not saved, or the controller list did not open" >&2; grep '^options:' "$log" >&2; exit 1; }
     python3 - "$2/launcher.json" <<'PY'
 import json, sys
-d = json.load(open(sys.argv[1], encoding="utf-8")); d.update(key_cross="X", pad_cross="B")
+d = json.load(open(sys.argv[1], encoding="utf-8")); d.update(kb_cross="X", pad_cross="B")
 json.dump(d, open(sys.argv[1], "w", encoding="utf-8"))
 PY
     run_route "$1" 290 "$2" "" inputmap

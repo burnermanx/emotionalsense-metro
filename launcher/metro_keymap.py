@@ -1,6 +1,6 @@
 """Keyboard and controller maps: the key and the controller button of each PSP action (ported from the Portable 3's es_keymap.py).
 
-launcher.json keeps one string per action ("key_cross": "Z", "pad_cross": "A"), which RecompLauncher and the game's own lists
+launcher.json keeps one string per action ("kb_cross": "Z", "pad_cross": "A"), which RecompLauncher and the game's own lists
 write too. In memory the launcher uses one text per map, "cross=z,circle=x": only what differs from the default, key names as SDL names them for the player's layout
 (`SDL_GetKeyName`: "z", "Return", "Left", "Left Shift"), the same rules as psprecomp/src/window.c. Escape, F9, F11 and
 F12 are reserved; a key another action holds swaps places; only the triggers and the spin may have no key.
@@ -147,13 +147,13 @@ def pad_serialize(m: Dict[str, str]) -> str:
 
 
 def from_file(data: dict) -> Tuple[str, str]:
-    """launcher.json -> (keymap text, padmap text). "keymap" / "padmap" hold the last resolved maps; a "key_*" / "pad_*"
+    """launcher.json -> (keymap text, padmap text). "kbmap" / "padmap" hold the last resolved maps; a "kb_*" / "pad_*"
     entry counts only when it differs from them, because RecompLauncher writes just the action the player changed (the
     button it takes must swap away from the action that held it). The "keymap" of 0.5.0 and older is the same text."""
-    base_k, base_p = parse(str(data.get("keymap", "") or "")), pad_parse(str(data.get("padmap", "") or ""))
+    base_k, base_p = parse(str(data.get("kbmap", "") or "")), pad_parse(str(data.get("padmap", "") or ""))
     keys, pad = dict(base_k), dict(base_p)
     for a in ACTIONS:
-        v = data.get("key_" + a)
+        v = data.get("kb_" + a)
         if isinstance(v, str) and canon(v or "none").lower() != base_k[a].lower():
             set_key(keys, a, v or "none")
     for a in PAD_ACTIONS:
@@ -167,9 +167,9 @@ def to_file(keymap: str, padmap: str) -> dict:
     """The entries to write: the resolved maps, and every action (a letter in upper case, as RecompLauncher writes it,
     no key as "")."""
     keys, pad = parse(keymap), pad_parse(padmap)
-    out = {"keymap": serialize(keys), "padmap": pad_serialize(pad)}
+    out = {"kbmap": serialize(keys), "padmap": pad_serialize(pad)}
     for a in ACTIONS:
         k = keys[a]
-        out["key_" + a] = "" if k == "none" else k.upper() if len(k) == 1 else k
+        out["kb_" + a] = "" if k == "none" else k.upper() if len(k) == 1 else k
     out.update({"pad_" + a: pad[a] for a in PAD_ACTIONS})
     return out

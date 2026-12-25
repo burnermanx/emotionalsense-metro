@@ -109,7 +109,7 @@ static const opt_def k_opt[] = {
 
 /* The "Keyboard" and "Controller" rows: a list of the actions of the window's map (17 keys, 12 buttons) and "Restore default". OK on
  * an action waits for a key or a button (the window hands it over, nothing reaches the game); Esc or, for a key, the pad's cancel gives
- * up. launcher.json keeps the whole map ("keymap", "padmap") and one entry per action ("key_cross", "pad_cross"), as RecompLauncher. */
+ * up. launcher.json keeps the whole map ("kbmap", "padmap") and one entry per action ("kb_cross", "pad_cross"), as RecompLauncher. */
 static const char *const k_kb_act[] = { "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Cross", "Circle", "Square", "Triangle",
                                         "L", "R", "START", "SELECT", "Stick left", "Stick right", "Trigger L (LT)", "Trigger R (RT)", "Spin the stick (hold)" };
 #define KB_ACTIONS ((int)(sizeof k_kb_act / sizeof k_kb_act[0]))
@@ -319,9 +319,9 @@ static int map_write(const char *prefix, const char *action, const char *value) 
 static void kb_save(void) {   /* the map is applied already */
     char spec[1100], nm[64];
     if (psp_window_get_keymap(spec, sizeof spec) != 0 || !g_root[0]) return;
-    int w = es_json_set(g_root, "keymap", spec);
+    int w = es_json_set(g_root, "kbmap", spec);
     for (int i = 0; i < KB_ACTIONS; i++)
-        if (psp_window_key_name(psp_window_action_name(i), nm, sizeof nm) == 0) w |= map_write("key", psp_window_action_name(i), nm);
+        if (psp_window_key_name(psp_window_action_name(i), nm, sizeof nm) == 0) w |= map_write("kb", psp_window_action_name(i), nm);
     psp_log("options: keymap = '%s' (%s)\n", spec, w == 0 ? "saved" : "not saved");
 }
 
@@ -357,7 +357,7 @@ static void kb_apply(const char *name) {
 static void cap_start(void) { g_kb_cap = 600; g_kb_msg = 0; if (atomic_load(&g_kb) == 2) psp_window_pad_capture(1); else psp_window_capture(1); }
 static void cap_end(void) { psp_window_capture(0); psp_window_pad_capture(0); g_kb_cap = 0; g_kb_wait = 1; }
 
-/* "keymap" / "padmap" hold the last resolved maps; a "key_*" / "pad_*" entry counts only when it differs from them, because
+/* "kbmap" / "padmap" hold the last resolved maps; a "kb_*" / "pad_*" entry counts only when it differs from them, because
  * RecompLauncher writes just the action the player changed (launcher/metro_keymap.from_file is the same rule).
  * Again on the title and on the list: a layout's own key ("\xC3\xA7") may only get a name once the window has the keyboard.
  * shortcut: a key the current layout lacks is dropped by the next change made in this list */
@@ -365,12 +365,12 @@ void metro_inputmap_load(const char *root) {
     char spec[1100], base[KB_ACTIONS][64], k[40], v[64];
     psp_window_set_default_key("stick_spin", "Left Shift");      /* the Black Square's stick notes; either Shift, as in DJMAX RESPECT */
     if (!root || !root[0]) { psp_window_keymap_reset(); return; }
-    es_json_get(root, "keymap", spec, (int)sizeof spec);
+    es_json_get(root, "kbmap", spec, (int)sizeof spec);
     const int bad = psp_window_set_keymap(spec);
     if (bad) psp_log("keymap: '%s' (%d refused)\n", spec, bad);
     for (int i = 0; i < KB_ACTIONS; i++) psp_window_key_name(psp_window_action_name(i), base[i], sizeof base[i]);
     for (int i = 0; i < KB_ACTIONS; i++) {
-        snprintf(k, sizeof k, "key_%s", psp_window_action_name(i));
+        snprintf(k, sizeof k, "kb_%s", psp_window_action_name(i));
         if (es_json_get(root, k, v, (int)sizeof v) && strcasecmp(*v ? v : "none", base[i]) && psp_window_set_key(psp_window_action_name(i), v) != 0)
             psp_log("keymap: %s = '%s' refused\n", k, v);
     }
