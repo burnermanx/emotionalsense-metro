@@ -37,6 +37,7 @@ class Manifest(unittest.TestCase):
             "confirm": metro_config.CONFIRM_VALUES,
             "high_fps": metro_config.HIGH_FPS_VALUES,
             "exact_notes": metro_config.EXACT_NOTES_VALUES,
+            "video_upscale": metro_config.VIDEO_UPSCALE_VALUES,
             "vrr": metro_config.VRR_VALUES,
             "tex_pack": metro_config.TEX_PACK_VALUES,
             "tex_filter": metro_config.TEX_FILTER_VALUES,

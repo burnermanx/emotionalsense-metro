@@ -38,6 +38,7 @@ CONFIRM_VALUES = ("auto", "cross", "circle")
 HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
 VRR_VALUES = ("auto", "on", "off")
 EXACT_NOTES_VALUES = ("on", "off")
+VIDEO_UPSCALE_VALUES = ("on", "off")
 TEX_PACK_VALUES = ("auto", "on", "off")
 TEX_FILTER_VALUES = ("off", "lanczos")
 TEX_MODEL_VALUES = ("avideo4", "dat2")
@@ -114,6 +115,7 @@ CONFIG_DEFAULTS: dict = {
     "confirm": "auto",        # auto (cross; circle on a Nintendo pad) | cross | circle. An old "original" reads as auto
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
     "exact_notes": "on",      # on | off: the high fps notes from their exact place in the chart, not guessed from the picture
+    "video_upscale": "on",    # on | off: the background video upscaled (FSR 1.0 + sharpening) at internal resolution 2x and up
     "high_fps_migrated": True,  # absent before 0.1.1: an "off" of high_fps / exact_notes goes back to the default once
     "vrr": "auto",            # variable refresh (G-Sync, FreeSync): auto (detected where the system says) | on | off
     "tex_pack": "auto",       # auto (on when there is a pack) | on | off | <custom path>
@@ -241,6 +243,8 @@ def validate_config(raw: Mapping) -> dict:
         cfg["high_fps"] = str(raw["high_fps"]).strip().lower()
     if str(raw.get("exact_notes")) in EXACT_NOTES_VALUES:
         cfg["exact_notes"] = str(raw["exact_notes"])
+    if str(raw.get("video_upscale")) in VIDEO_UPSCALE_VALUES:
+        cfg["video_upscale"] = str(raw["video_upscale"])
     if str(raw.get("vrr")) in VRR_VALUES:
         cfg["vrr"] = str(raw["vrr"])
     if "tex_pack" in raw:
@@ -497,6 +501,8 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
         cmd += ["--high-fps", norm["high_fps"]]
     if norm["exact_notes"] != "on":
         cmd += ["--exact-notes", norm["exact_notes"]]
+    if norm["video_upscale"] != "on":
+        cmd += ["--video-upscale", norm["video_upscale"]]
     if norm["vrr"] != "auto":
         cmd += ["--vrr", norm["vrr"]]
     pack = _pack_arg(edata, norm, norm["edition"]) if edata is not None else "off"
@@ -540,6 +546,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
         env["EMOTIONALSENSE_METRO_HIGH_FPS"] = norm["high_fps"]
     if norm["exact_notes"] != "on":
         env["EMOTIONALSENSE_METRO_EXACT_NOTES"] = norm["exact_notes"]
+    if norm["video_upscale"] != "on":
+        env["EMOTIONALSENSE_METRO_VIDEO_UPSCALE"] = norm["video_upscale"]
     if norm["vrr"] != "auto":
         env["EMOTIONALSENSE_METRO_VRR"] = norm["vrr"]
     if norm["tex_pack"] != "off":

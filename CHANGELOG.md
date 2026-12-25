@@ -14,6 +14,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **Sharper background videos.** The videos are now upscaled with AMD FSR 1.0 and sharpening instead of just stretched
+  (Vulkan, internal resolution 2x or more). "Video upscaling" in the options turns it off.
 - **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Auto" turns the smoother
   notes on by itself when your graphics driver allows it.
 - **Exact note position.** With a high frame rate, each note is drawn exactly where the song has it, so long

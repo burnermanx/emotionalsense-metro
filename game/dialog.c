@@ -39,6 +39,7 @@ int metro_switch_request(void) { return g_switch_req; }
 #include "speed.h"
 #include "version.h"
 
+#include <psprecomp/render.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/audio_hist.h>
 #include <psprecomp/log.h>
@@ -94,6 +95,7 @@ static const opt_def k_opt[] = {
     { "high_fps", "Frame rate limit", 2, LIVE_NO, 8, { "auto", "off", "on", "75", "90", "120", "144", "240" },
       { "Auto", "Fixed", "Unlimited", "75 Hz", "90 Hz", "120 Hz", "144 Hz", "240 Hz" } },
     { "exact_notes", "Exact note position", 2, LIVE_YES, 2, { "on", "off" }, { "On", "Off" } },
+    { "video_upscale", "Video upscaling", 2, LIVE_YES, 2, { "on", "off" }, { "On", "Off" } },
 #ifndef __ANDROID__
     { "vrr", "VRR (G-Sync/FreeSync)", 2, LIVE_NO, 3, { "auto", "on", "off" }, { "Auto", "On", "Off" } },
 #endif
@@ -281,6 +283,7 @@ static void opt_set(int o, int i) {
     else if (!strcmp(d->key, "key_match")) metro_bs_key_strict = i;
     else if (!strcmp(d->key, "green_notes")) metro_bs_green_normal = i;
     else if (!strcmp(d->key, "exact_notes")) metro_hfps_exact_notes(!i);        /* the first value is "on" */
+    else if (!strcmp(d->key, "video_upscale")) psp_render_video_fsr = !i;
     else if (!strcmp(d->key, "touch_haptics")) atomic_store(&g_touch_haptics, i);
     psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live ? "live" : "after a restart", w == 0 ? "saved" : "not saved");
 }

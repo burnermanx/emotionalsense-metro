@@ -306,6 +306,15 @@
       "defaults": { "exact_notes": "\"on\"" }
     },
     {
+      "id": "video_upscale", "label": "Video upscaling", "group": "Video",
+      "help": "Upscales the background video with AMD FSR 1.0 and sharpening. Needs Vulkan and an internal resolution of 2x or more.",
+      "choices": [
+        { "label": "On", "set": { "video_upscale": "\"on\"" } },
+        { "label": "Off", "set": { "video_upscale": "\"off\"" } }
+      ],
+      "defaults": { "video_upscale": "\"on\"" }
+    },
+    {
       "id": "vrr", "label": "Variable refresh rate (VRR)", "group": "Video",
       "help": "G-Sync / FreeSync. Automatic detects it where the system says so; Windows does not, so choose On if your screen uses it.",
       "choices": [
