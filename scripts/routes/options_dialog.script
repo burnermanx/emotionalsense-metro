@@ -17,7 +17,7 @@
 500:0200:6
 540:0020:6
 560:0020:6
-# Video and audio tab: Audio buffer (eighth row) -> low
+# Video and audio tab: Audio buffer (seventh row) -> low
 580:0200:6
 610:0040:6
 645:0040:6
@@ -25,7 +25,6 @@
 715:0040:6
 750:0040:6
 785:0040:6
-820:0040:6
 860:0020:6
 # close, then quit
 900:4000:6
