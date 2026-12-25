@@ -182,7 +182,7 @@ PY
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart"
+    routes="boot_title unlock_off arcade_2b_play speed_pause speed_retry season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart"
     [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_option_cancel bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
 fi
 
@@ -270,6 +270,21 @@ for r in $routes; do
             LOG="$tmp/speed_pause.log"
             grep "^speed: \(song start\|pause\)" "$LOG" | tail -n 5 | sed 's/.*AV \([0-9]*\)\.\([0-9]\).*/\1\2/' | awk 'NR>1{printf "%d ", $1-p} {p=$1}' | grep -q '^1 1 1 -1 $' || { echo "FAIL [speed_pause]: the pause slider did not step +0.1 +0.1 +0.1 -0.1 from the song's AV" >&2; grep "^speed:" "$LOG" >&2; exit 1; }
             echo "PASS [speed_pause]: pause slider in steps of 0.1 (R R R L = +0.1 +0.1 +0.1 -0.1)"
+            ;;
+        speed_retry)
+            # "Retry" in the pause menu restarts the song in place: the AV chosen in the pause must be applied again
+            sc="$tmp/sc_$r"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            opt_args="--speed respect"; run_route speed_retry 1700 "$sc" ""; opt_args=""
+            LOG="$tmp/speed_retry.log"
+            chosen=$(grep '^speed: pause' "$LOG" | tail -n 1 | sed 's/.*AV \([0-9.]*\).*/\1/')
+            [ -n "$chosen" ] && sed -n '/^speed: pause/,$p' "$LOG" | grep -q "^speed: song start AV $chosen " || { echo "FAIL [speed_retry]: the restarted song did not get the AV chosen in the pause (${chosen:-none})" >&2; grep "^speed:" "$LOG" >&2; exit 1; }
+            echo "PASS [speed_retry]: the restarted song keeps AV $chosen"
             ;;
         season2_smoke)
             if [ ! -f "$s2_src/DATA.TPA" ]; then
@@ -1090,7 +1105,7 @@ PY
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause speed_retry season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
             exit 2
             ;;
     esac
