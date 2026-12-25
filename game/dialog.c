@@ -889,8 +889,9 @@ static void draw_options(uint32_t *px, int w, int h) {
     }
     for (int k = 0; k < 2; k++) {
         const float lx = k ? left + pw - 15.0f * S : left + 15.0f * S;
-        fill_rrect(px, w, h, lx, tcy, 8.0f * S, 5.5f * S, 3.0f * S, 0x585858, 1.0f);
-        text_c(px, w, h, k ? "R" : "L", 1, 7.0f, S, lx, tcy, 0xFFFFFF, 1.0f);
+        const int kb = metro_buttons_effective_style() == METRO_BTN_KEYBOARD;
+        fill_rrect(px, w, h, lx, tcy, (kb ? 11.0f : 8.0f) * S, 5.5f * S, 3.0f * S, 0x585858, 1.0f);
+        text_c(px, w, h, kb ? "Shift" : k ? "R" : "L", 1, kb ? 6.0f : 7.0f, S, lx, tcy, 0xFFFFFF, 1.0f);
     }
     const float row0 = top + 36.0f * S, rh = 16.5f * S, colv = left + 330.0f * S;
     const int nrows = rows_total();
@@ -974,7 +975,7 @@ static const char *shoulder(int right) {      /* the name on the controller in u
     const int st = metro_buttons_effective_style();
     if (st == METRO_BTN_PLAYSTATION || st == METRO_BTN_STEAMDECK) return right ? "R1" : "L1";
     if (st == METRO_BTN_XBOX) return right ? "RB" : "LB";
-    if (st == METRO_BTN_KEYBOARD) return "SHIFT";
+    if (st == METRO_BTN_KEYBOARD) return right ? "R SHIFT" : "L SHIFT";
     return right ? "R" : "L";
 }
 static void draw_title_extras(uint32_t *px, int w, int h) {
