@@ -49,6 +49,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ### Changed
 
+- **Updating turns the smoother notes on.** If High frame rate or Exact note position was off, the first run of
+  this version sets it back to the default. You can turn it off again in the options; it then stays off.
 - The program without arguments (PC) and the Android app start the prepared game; exit code 0 closes the launcher too, except
   after a calibration run or when there is a new crash or renderer report. `--run` is unchanged.
 - Windows: high fps presents a frame only when the screen has shown the one before (`EMOTIONALSENSE_PRESENT_AHEAD`), and

@@ -45,6 +45,7 @@ object MetroConfig {
         "tex_pack" to "auto",
         "internal_scale_migrated" to true,
         "tex_pack_migrated" to true,
+        "high_fps_migrated" to true,
         "tex_filter" to "off",
         "tex_model" to "avideo4",
         "texpack_auto" to "on",
@@ -78,7 +79,7 @@ object MetroConfig {
     val LANGUAGE_VALUES = listOf("auto", "en", "pt-BR", "es", "ja", "ko")
     val AUDIO_BUF_VALUES = listOf("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
     val FPS_CHOICES = listOf("0", "30", "60", "75", "90", "120", "144", "165", "240")
-    val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated")
+    val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "high_fps_migrated", "internal_scale_migrated")
     // Options that only one edition has (metro_edition.EDITION_ONLY).
     val EDITION_ONLY: Map<String, String> = mapOf("key_match" to "bs_kr", "green_notes" to "bs_kr")
 
@@ -253,6 +254,13 @@ object MetroConfig {
             }
             if (raw.opt("internal_scale") == 1 && !raw.has("internal_scale_migrated")) {
                 raw.put("internal_scale", 0)
+            }
+            // 0.1.1: once, so that updating shows the smoother notes; written back, the game reads the file too
+            if (!raw.has("high_fps_migrated")) {
+                if (raw.optString("high_fps") == "off") raw.put("high_fps", "auto")
+                if (raw.optString("exact_notes") == "off") raw.put("exact_notes", "on")
+                raw.put("high_fps_migrated", true)
+                try { writeAtomic(f, (raw.toString(2) + "\n").toByteArray(Charsets.UTF_8)) } catch (_: Exception) {}
             }
             return validate(raw)
         } catch (_: Exception) {

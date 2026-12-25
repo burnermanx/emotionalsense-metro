@@ -242,7 +242,7 @@ class TestOptions(unittest.TestCase):
     def test_every_config_key_has_a_row(self):
         rows = {k for _, keys in metro_gui.OPTION_TABS for k in keys}
         for key in metro_config.CONFIG_DEFAULTS:
-            if key not in ("edition", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated", "fps"):
+            if key not in ("edition", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated", "high_fps_migrated", "fps"):
                 self.assertIn(key, rows, key)
 
     def test_a_model_without_a_pack_is_offered_on_leaving_the_options(self):

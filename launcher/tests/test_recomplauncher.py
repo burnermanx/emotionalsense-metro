@@ -67,7 +67,7 @@ class Manifest(unittest.TestCase):
     # app_update_check: never used under RecompLauncher (it updates the program itself and forbids the check)
     NOT_OFFERED = {"edition",           # each game's tile starts its own (games[].args)
                    "keymap", "padmap",  # offered as the "keys" and "pad" lists, one entry per action
-                   "app_update_check", "fps", "verbose", "perf", "trace_audio", "tex_model", "texpack_auto", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated"}
+                   "app_update_check", "fps", "verbose", "perf", "trace_audio", "tex_model", "texpack_auto", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated", "high_fps_migrated"}
 
     def test_every_metro_option_is_offered_or_left_out_on_purpose(self):
         self.assertEqual(set(metro_config.CONFIG_DEFAULTS) - set(self.by_id), self.NOT_OFFERED)

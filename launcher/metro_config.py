@@ -114,6 +114,7 @@ CONFIG_DEFAULTS: dict = {
     "confirm": "auto",        # auto (cross; circle on a Nintendo pad) | cross | circle. An old "original" reads as auto
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
     "exact_notes": "on",      # on | off: the high fps notes from their exact place in the chart, not guessed from the picture
+    "high_fps_migrated": True,  # absent before 0.1.1: an "off" of high_fps / exact_notes goes back to the default once
     "vrr": "auto",            # variable refresh (G-Sync, FreeSync): auto (detected where the system says) | on | off
     "tex_pack": "auto",       # auto (on when there is a pack) | on | off | <custom path>
     "internal_scale_migrated": True,   # absent in a launcher.json from before `auto`: its 1 was only the old default
@@ -266,7 +267,8 @@ def validate_config(raw: Mapping) -> dict:
         cfg["theme"] = str(raw["theme"])
     if "language" in raw and str(raw["language"]) in LANGUAGE_VALUES:
         cfg["language"] = str(raw["language"])
-    for bkey in ("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated"):
+    for bkey in ("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated",
+                 "high_fps_migrated"):
         if bkey in raw:
             cfg[bkey] = bool(raw[bkey])
     return cfg
@@ -288,6 +290,9 @@ def load_config(data_dir: Path) -> dict:
                 old.update(tex_pack="auto", tex_pack_migrated=True)
             if raw.get("internal_scale") == 1 and "internal_scale_migrated" not in raw:
                 old.update(internal_scale=0, internal_scale_migrated=True)
+            if "high_fps_migrated" not in raw:     # 0.1.1: once, so that updating shows the smoother notes
+                old["high_fps_migrated"] = True
+                old.update({k: v for k, v in (("high_fps", "auto"), ("exact_notes", "on")) if raw.get(k) == "off"})
             if any(k in raw for k in metro_keymap.to_file("", "")):
                 # RecompLauncher writes only the action the player changed: write the swap back, so it shows it too
                 maps = metro_keymap.to_file(*metro_keymap.from_file(raw))

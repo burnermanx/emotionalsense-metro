@@ -51,7 +51,7 @@ class TestAuto(unittest.TestCase):
             data = Path(td)
             (data / "launcher.json").write_text(json.dumps({"tex_pack": "off"}))
             self.assertEqual(metro_config.load_config(data)["tex_pack"], "auto")
-            self.assertEqual(json.loads((data / "launcher.json").read_text()), {"tex_pack": "auto", "tex_pack_migrated": True})
+            self.assertEqual(json.loads((data / "launcher.json").read_text()), {"tex_pack": "auto", "tex_pack_migrated": True, "high_fps_migrated": True})
         with tempfile.TemporaryDirectory() as td:
             data = Path(td)
             (data / "launcher.json").write_text(json.dumps({"tex_pack": "off"}))
