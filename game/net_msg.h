@@ -1,0 +1,22 @@
+/* net_msg.h -- what a received game packet may carry (CE-KR). The game indexes arrays with these bytes and never checks them. */
+#ifndef METRO_NET_MSG_H
+#define METRO_NET_MSG_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define NET_HELLO_LEN 15   /* the room's notice, sent through the matching */
+
+enum { NET_OWNER = 0, NET_GUEST = 1 };   /* the sender's player index: the room's owner is 0 */
+
+typedef struct {
+    uint32_t list_count;   /* entries of the song list on screen (0: not built yet) */
+    uint32_t song_count;   /* songs in the game's table */
+    uint32_t icon_count;   /* info byte 41 of 04/05; 0: not known, not checked */
+} net_limits;
+
+/* NULL when every message of the packet (channel u16, then messages) is acceptable, else why; *type: the message refused (-1: none). */
+const char *metro_net_msg_check(const uint8_t *p, size_t n, int sender, const net_limits *lim, int *type);
+const char *metro_net_hello_check(const uint8_t *opt, size_t n);
+
+#endif

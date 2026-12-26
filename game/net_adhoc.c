@@ -2,6 +2,8 @@
  * the vblank, so it never runs beside itself. */
 #include "net_adhoc.h"
 #include "net_link.h"
+#include "net_msg.h"
+#include "edition.h"
 
 #include <psprecomp/dispatch.h>
 #include <psprecomp/hle.h>
@@ -75,6 +77,28 @@ static void push_event(int event, int peer, const uint8_t *opt, int optlen) {
     if (optlen) memcpy(g_ev[i].opt, opt, (size_t)optlen);
 }
 
+static void refused(const char *what, int peer, int type, const char *why) {
+    static int lines;   /* a hostile peer must not fill the log */
+    if (lines >= 20) return;
+    psp_log("net: %s from peer %d refused, type %02x: %s%s\n", what, peer, type & 0xFFFF, why, ++lines == 20 ? " (no more lines)" : "");
+}
+
+/* NULL when the game may read the packet at the head of the queue, with the limits of this moment */
+static const char *check_head(int *type) {
+    *type = -1;
+#ifdef METRO_NET_LIST_COUNT
+    const net_limits lim = { psp_read32(METRO_NET_LIST_COUNT), psp_read32(METRO_NET_SONG_COUNT), 0 };
+    return metro_net_msg_check(g_pdp[g_pdp_head].data, g_pdp[g_pdp_head].len, g_match.mode == 1 ? NET_GUEST : NET_OWNER, &lim, type);
+#else
+    return "no table";
+#endif
+}
+
+static void pdp_pop(void) {
+    g_pdp_head = (g_pdp_head + 1) % PDP_QUEUE;
+    g_pdp_count--;
+}
+
 static void receive(void) {
     uint8_t pkt[NET_PKT_MAX + 1];
     net_msg m;
@@ -95,7 +119,11 @@ static void receive(void) {
         if (!g_match.running) continue;
         switch (m.kind) {
         case NL_HELLO:
-            if (g_match.mode == 2) push_event(EV_HELLO, m.from, m.data, m.len);
+            if (g_match.mode == 2) {
+                const char *why = metro_net_hello_check(m.data, m.len);
+                if (why) refused("room notice", m.from, -1, why);
+                else push_event(EV_HELLO, m.from, m.data, m.len);
+            }
             break;
         case NL_JOIN:
             if (g_match.mode == 1 && !g_peer[m.from].member) push_event(EV_REQUEST, m.from, NULL, 0);
@@ -239,6 +267,11 @@ static void hle_PdpRecv(void) {         /* (id, mac*, port*, buf, len*, timeout,
     uint32_t mac = psp_arg(1), port = psp_arg(2), dst = psp_arg(3), plen = psp_arg(4);
     if (!g_pdp_port) { psp_ret(ERR_NOT_READY); return; }
     receive();
+    for (const char *why; g_pdp_count; pdp_pop()) {
+        int type;
+        if (!(why = check_head(&type))) break;
+        refused("packet", g_pdp[g_pdp_head].from, type, why);
+    }
     if (!g_pdp_count) { psp_ret(ERR_PDP_WOULD_BLOCK); return; }
     if (!dst || !plen) { psp_ret(ERR_ADHOC_ARG); return; }
     uint32_t len = g_pdp[g_pdp_head].len;
@@ -247,8 +280,7 @@ static void hle_PdpRecv(void) {         /* (id, mac*, port*, buf, len*, timeout,
     psp_write32(plen, len);
     if (mac) mac_of(g_pdp[g_pdp_head].from, mac);
     if (port) psp_write16(port, g_pdp[g_pdp_head].sport);
-    g_pdp_head = (g_pdp_head + 1) % PDP_QUEUE;
-    g_pdp_count--;
+    pdp_pop();
     psp_ret(0);
 }
 
@@ -369,6 +401,10 @@ static void hle_WaitVblankStartCB(void) {
 void metro_net_register(void) {
     const char *id = getenv("EMOTIONALSENSE_METRO_NET_ID");
     if (!id || !*id) return;
+#ifndef METRO_NET_LIST_COUNT
+    psp_log("net: no message table for this edition, network stays off\n");
+    return;
+#endif
     int n = atoi(id);
     if (n < 1 || n > NET_PLAYERS || !metro_net_link_open(n)) {
         psp_log("net: EMOTIONALSENSE_METRO_NET_ID=%s not usable, network stays off\n", id);

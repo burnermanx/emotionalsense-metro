@@ -1,0 +1,93 @@
+/* Every message of the network mode is accepted only with its size, its direction, its player and its fields in range. */
+#include "../game/net_msg.h"
+
+#include <assert.h>
+#include <string.h>
+
+static const net_limits lim = { 20, 30, 4 };
+static const char *check(const uint8_t *p, size_t n, int sender) { int t; return metro_net_msg_check(p, n, sender, &lim, &t); }
+
+/* channel 200 and one message of zeros; returns the packet's size */
+static size_t msg(uint8_t *p, int type, int size, int player) {
+    memset(p, 0, 80);
+    p[0] = 200; p[2] = (uint8_t)type;
+    if (size > 2) p[4] = (uint8_t)player;
+    return 2u + (size_t)size;
+}
+
+#define IS(why, expr) do { const char *w = (expr); assert(w && !strcmp(w, why)); } while (0)
+
+int main(void) {
+    /* type, size, a sender that may send it, the player byte it sends, 1 when the other side may not */
+    static const int t[][5] = {
+        { 0x01, 4, 0, 0, 0 }, { 0x01, 4, 1, 1, 0 }, { 0x02, 4, 0, 1, 1 }, { 0x03, 2, 0, 0, 0 }, { 0x04, 56, 1, 1, 1 },
+        { 0x05, 56, 0, 0, 1 }, { 0x06, 12, 0, 9, 1 }, { 0x07, 10, 1, 1, 0 }, { 0x08, 4, 1, 1, 1 }, { 0x09, 4, 0, 1, 1 },
+        { 0x0A, 4, 0, 1, 0 }, { 0x0B, 4, 1, 0, 0 }, { 0x0C, 12, 0, 0, 1 }, { 0x0D, 4, 1, 1, 1 }, { 0x0E, 8, 0, 0x13, 1 },
+        { 0x0F, 8, 1, 1, 0 }, { 0x10, 8, 0, 0, 0 }, { 0x11, 4, 1, 1, 0 }, { 0x12, 4, 0, 0, 0 }, { 0x13, 4, 1, 1, 0 },
+        { 0x14, 4, 0, 2, 0 }, { 0x15, 4, 1, 2, 0 }, { 0x16, 20, 1, 1, 1 }, { 0x17, 20, 0, 0, 1 }, { 0x18, 4, 1, 1, 1 },
+        { 0x19, 4, 0, 0, 1 },
+    };
+    uint8_t p[160];
+    for (unsigned i = 0; i < sizeof t / sizeof *t; i++) {
+        int type = t[i][0], size = t[i][1], sender = t[i][2], player = t[i][3];
+        size_t n = msg(p, type, size, player);
+        assert(!check(p, n, sender));
+        assert(check(p, n - 1, sender));                             /* truncated */
+        IS("leftover byte", check(p, n + 1, sender));
+        if (t[i][4]) IS("wrong direction", check(p, n, !sender));
+        if (size > 2 && type != 0x06 && type != 0x0C && type != 0x0E) { p[4] = 200; assert(check(p, n, sender)); }
+    }
+    size_t n = msg(p, 0x1A, 4, 0);
+    IS("unknown type", check(p, n, 0));
+    n = msg(p, 0, 4, 0);
+    IS("unknown type", check(p, n, 0));
+    p[0] = 200; IS("too short", check(p, 3, 0));
+
+    /* each range: the last value that passes and the first that does not */
+    const struct { int type, size, sender, at, last; } r[] = {
+        { 0x04, 56, 1, 45, 3 }, { 0x04, 56, 1, 47, 8 }, { 0x05, 56, 0, 47, 8 }, { 0x06, 12, 0, 4, 19 }, { 0x06, 12, 0, 8, 3 },
+        { 0x06, 12, 0, 9, 4 }, { 0x0C, 12, 0, 2, 4 }, { 0x0C, 12, 0, 3, 3 }, { 0x0C, 12, 0, 4, 29 }, { 0x12, 4, 0, 3, 10 },
+    };
+    for (unsigned i = 0; i < sizeof r / sizeof *r; i++) {
+        n = msg(p, r[i].type, r[i].size, r[i].sender);
+        p[2 + r[i].at] = (uint8_t)r[i].last;
+        assert(!check(p, n, r[i].sender));
+        p[2 + r[i].at]++;
+        assert(check(p, n, r[i].sender));
+    }
+    n = msg(p, 0x0E, 8, 0);
+    p[6] = 2500 & 255; p[7] = 2500 >> 8; assert(!check(p, n, 0));
+    p[6]++; IS("elapsed time out of range", check(p, n, 0));
+    n = msg(p, 0x04, 56, 1);
+    memset(p + 6, 'a', 52); IS("name without end", check(p, n, 1));
+    n = msg(p, 0x06, 12, 0);                      /* the list is not built yet */
+    const net_limits none = { 0, 30, 0 };
+    int type;
+    IS("song list cursor out of range", metro_net_msg_check(p, n, 0, &none, &type));
+    assert(type == 6);
+
+    /* two messages: the second one decides too */
+    n = msg(p, 0x11, 4, 0);
+    memcpy(p + n, p + 2, 4);
+    assert(!check(p, n + 4, 0));
+    p[n + 2] = 200; IS("wrong player", check(p, n + 4, 0));
+
+    /* channel 0 */
+    memset(p, 0, sizeof p);
+    for (int cmd = 0; cmd < 4; cmd++) {
+        p[2] = (uint8_t)cmd;
+        size_t body = cmd == 3 ? 12 : 8;
+        assert(!check(p, 2 + body, 0));
+        IS("bad size", check(p, 2 + body + 1, 0));
+        IS("bad size", check(p, 2 + body - 1, 0));
+    }
+    p[2] = 4; IS("unknown command", check(p, 10, 0));
+
+    /* the room's notice */
+    uint8_t hello[NET_HELLO_LEN] = "room";
+    assert(!metro_net_hello_check(hello, NET_HELLO_LEN));
+    IS("bad size", metro_net_hello_check(hello, NET_HELLO_LEN - 1));
+    memset(hello, 'a', 10); hello[10] = 0; assert(!metro_net_hello_check(hello, NET_HELLO_LEN));
+    hello[10] = 'a'; IS("name without end", metro_net_hello_check(hello, NET_HELLO_LEN));
+    return 0;
+}

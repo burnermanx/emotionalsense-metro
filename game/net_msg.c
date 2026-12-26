@@ -1,0 +1,82 @@
+/* The packet reader of the network mode: pure, no side effects. Sizes, directions and ranges come from the CE-KR code's readers
+ * (docs/diagnostics.md): a field the game uses as an index, a count or a string is refused outside its range. */
+#include "net_msg.h"
+
+#include <string.h>
+
+enum { BOTH, OWNER, GUEST };
+enum { P_NONE, P_SENDER, P_OTHER, P_EITHER, P_WINNER };   /* byte 2: not a player, the sender, always 1, 0..1, 0..2 */
+
+static const struct { uint8_t size, from, player; } k_msg[] = {
+    [0x01] = { 4, BOTH, P_SENDER },   [0x02] = { 4, OWNER, P_OTHER },   [0x03] = { 2, BOTH, P_NONE },
+    [0x04] = { 56, GUEST, P_SENDER }, [0x05] = { 56, OWNER, P_SENDER }, [0x06] = { 12, OWNER, P_NONE },
+    [0x07] = { 10, BOTH, P_SENDER },  [0x08] = { 4, GUEST, P_SENDER },  [0x09] = { 4, OWNER, P_OTHER },
+    [0x0A] = { 4, BOTH, P_EITHER },   [0x0B] = { 4, BOTH, P_EITHER },   [0x0C] = { 12, OWNER, P_NONE },
+    [0x0D] = { 4, GUEST, P_SENDER },  [0x0E] = { 8, OWNER, P_NONE },    [0x0F] = { 8, BOTH, P_SENDER },
+    [0x10] = { 8, BOTH, P_SENDER },   [0x11] = { 4, BOTH, P_SENDER },   [0x12] = { 4, BOTH, P_EITHER },
+    [0x13] = { 4, BOTH, P_SENDER },   [0x14] = { 4, BOTH, P_WINNER },   [0x15] = { 4, BOTH, P_WINNER },
+    [0x16] = { 20, GUEST, P_SENDER }, [0x17] = { 20, OWNER, P_SENDER }, [0x18] = { 4, GUEST, P_SENDER },
+    [0x19] = { 4, OWNER, P_SENDER },
+};
+
+static uint32_t u32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+/* one message whose size is already known to fit */
+static const char *fields(const uint8_t *m, int type, const net_limits *lim) {
+    switch (type) {
+    case 0x04: case 0x05:
+        if (!memchr(m + 4, 0, 52)) return "name without end";
+        if (m[47] > 8) return "info 43 out of range";
+        if (lim->icon_count && m[45] >= lim->icon_count) return "info 41 out of range";
+        break;
+    case 0x06:
+        if (u32(m + 4) >= lim->list_count) return "song list cursor out of range";
+        if (m[8] > 3) return "column out of range";
+        if (m[9] > 4) return "mode out of range";
+        break;
+    case 0x0C:
+        if (m[2] > 4) return "mode out of range";
+        if (m[3] > 3) return "pattern out of range";
+        if (m[4] >= lim->song_count) return "song out of range";
+        break;
+    case 0x0E: if (u32(m + 4) > 2500) return "elapsed time out of range"; break;
+    case 0x12: if (m[3] > 10) return "goal out of range"; break;
+    }
+    return NULL;
+}
+
+const char *metro_net_msg_check(const uint8_t *p, size_t n, int sender, const net_limits *lim, int *type) {
+    *type = -1;
+    if (n < 4) return "too short";
+    if (!p[0] && !p[1]) {   /* channel 0, control and clock: one command (u32) and one or two u32 */
+        if (n < 6) return "bad size";
+        uint32_t cmd = u32(p + 2);
+        if (cmd > 3) return "unknown command";
+        return n - 2 == (cmd == 3 ? 12u : 8u) ? NULL : "bad size";
+    }
+    for (size_t at = 2; at < n; ) {
+        if (n - at < 2) return "leftover byte";
+        int t = p[at] | p[at + 1] << 8;
+        *type = t;
+        if (t >= (int)(sizeof k_msg / sizeof *k_msg) || !k_msg[t].size) return "unknown type";
+        if (n - at < k_msg[t].size) return "truncated";
+        const uint8_t *m = p + at;
+        if (k_msg[t].from != BOTH && k_msg[t].from != (sender == NET_OWNER ? OWNER : GUEST)) return "wrong direction";
+        switch (k_msg[t].player) {
+        case P_SENDER: if (m[2] != sender) return "wrong player"; break;
+        case P_OTHER:  if (m[2] != 1) return "wrong player"; break;
+        case P_EITHER: if (m[2] > 1) return "wrong player"; break;
+        case P_WINNER: if (m[2] > 2) return "winner out of range"; break;
+        }
+        const char *why = fields(m, t, lim);
+        if (why) return why;
+        at += k_msg[t].size;
+    }
+    *type = -1;
+    return NULL;
+}
+
+const char *metro_net_hello_check(const uint8_t *opt, size_t n) {
+    if (n != NET_HELLO_LEN) return "bad size";
+    return memchr(opt, 0, 11) ? NULL : "name without end";
+}

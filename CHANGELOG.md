@@ -15,6 +15,7 @@ numbers): they become the release notes on GitHub. The technical list under
 ## [Unreleased]
 
 - Test aid, off by default: `EMOTIONALSENSE_METRO_NET_ID=1..4` joins two instances on the same computer in the Network mode (`docs/diagnostics.md`). Not a multiplayer feature yet.
+- That test mode now checks every packet and room notice it receives (type, size, sender and field ranges) before the game reads it.
 
 ## [0.2.0] - 2026-12-26
 

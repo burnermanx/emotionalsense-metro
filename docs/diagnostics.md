@@ -49,4 +49,10 @@ nothing leaves the computer.
 - `EMOTIONALSENSE_METRO_TRACE_NET=1` logs `net: t=<ms> <what> peer=<id> len=<n> <hex>` for every datagram and matching
   event. The logs hold the game's packets: keep them out of the repository and out of reports.
 - The transport refuses unknown kinds, wrong sizes and senders that are not on the loopback port of their own id
-  (`tests/test_net_link.c`). The contents of the game's packets are not validated: do not expose this to a real network.
+  (`tests/test_net_link.c`). Every packet the game reads is checked first (`game/net_msg.c`,
+  `tests/test_net_msg.c`): channel, then messages with a fixed size per type, sent by the right side, with the player
+  byte and every field the game uses as an index, a count or a string in range. The room notice is checked too. A
+  refused packet is dropped and logged as `net: packet from peer N refused, type TT: why` (20 lines at most). CE-KR
+  only: an edition without the table leaves the network off. Still unchecked: info byte 41 of messages 04/05 (a
+  pointer table index of unknown size) and byte 11 of the room notice (its reader was not found). Do not expose this
+  to a real network.
