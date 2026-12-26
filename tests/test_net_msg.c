@@ -67,7 +67,7 @@ int main(void) {
         assert(check(p, n, r[i].sender));
     }
     n = msg(p, 0x0E, 8, 0);
-    p[6] = 2500 & 255; p[7] = 2500 >> 8; assert(!check(p, n, 0));
+    p[6] = 60000 & 255; p[7] = 60000 >> 8; assert(!check(p, n, 0));
     p[6]++; IS("elapsed time out of range", check(p, n, 0));
     n = msg(p, 0x04, 56, 1);
     memset(p + 14, 'a', 56 - 12); IS("name without end", check(p, n, 1));   /* the zeros of the address do not end it */

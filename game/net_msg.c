@@ -40,7 +40,8 @@ static const char *fields(const uint8_t *m, int type, const uint8_t *mac, const 
         if (m[3] > 3) return "pattern out of range";
         if (m[4] >= lim->song_count) return "song out of range";
         break;
-    case 0x0E: if (u32(m + 4) > 2500) return "elapsed time out of range"; break;
+    /* the game takes max(0, 2500 - rtt/2 - v): a slow owner sends more than 2500; only a huge v overflows */
+    case 0x0E: if (u32(m + 4) > 60000) return "elapsed time out of range"; break;
     case 0x12: if (m[3] > 10) return "goal out of range"; break;
     }
     return NULL;
