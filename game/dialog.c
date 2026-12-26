@@ -1026,7 +1026,7 @@ static const char *shoulder(int right) {      /* the name on the controller in u
 static void draw_title_extras(uint32_t *px, int w, int h) {
     const float S = scale_of(w), em = 9.0f;
     const int top = METRO_TITLE_TEXT_TOPLEFT;
-    const float base = (top ? 26.0f : g_launcher_row ? 252.0f : 265.0f) * S;     /* the launcher line goes right below this one */
+    const float base = (top ? 26.0f : g_launcher_row ? 244.0f : 265.0f) * S;     /* the launcher line goes right below this one */
     const unsigned ink = top ? 0xFFFFFF : 0x2A2A2A, halo = top ? 0x000000 : 0xFFFFFF;
     const char *pre = "Press", *post = "for options";
     const float x0 = 6.0f * S, gap = 2.5f * S;
