@@ -1122,7 +1122,14 @@ class TouchControlsOverlay(
         }
         val ink = withAlpha(baseInk, alphaFactor)
 
-        when (ctrl.glyph) {
+        // With a keyboard the menus' keys are fixed (Enter, Esc), whatever the gameplay map says.
+        val menuKey = if (btnStyle != BTN_KEYBOARD) null else when (ctrl.subGlyph) {
+            GlyphKind.CONFIRM_SUB -> "Enter"
+            GlyphKind.BACK_SUB -> "Esc"
+            else -> null
+        }
+        if (menuKey != null) drawCenteredLabel(c, gcx, gcy, menuKey, u * 0.030f, ink)
+        else when (ctrl.glyph) {
             GlyphKind.ARROW_L -> drawArrow(c, gcx, gcy, sz, 0, ink)
             GlyphKind.ARROW_U -> drawArrow(c, gcx, gcy, sz, 1, ink)
             GlyphKind.ARROW_R -> drawArrow(c, gcx, gcy, sz, 2, ink)
