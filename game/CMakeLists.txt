@@ -82,6 +82,7 @@ set(_game_srcs
     buttons.c
     hfps.c
     hfps_calc.c
+    lane.c
     at3_dec.c
     hitch.c
     avc_dec.c

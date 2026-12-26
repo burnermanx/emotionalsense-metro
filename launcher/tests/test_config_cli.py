@@ -430,6 +430,31 @@ class TestEditionsCli(unittest.TestCase):
             exe.write_bytes(b"")
             self.assertEqual(metro_launcher.main(["--data", td, "--edition", "bs_kr", "--build-texpack"]), 1)
 
+    def test_texpack_commands_cover_every_prepared_game(self):
+        with tempfile.TemporaryDirectory() as td:
+            d, seen, rcs = Path(td), [], {}
+
+            def run(*argv):
+                seen.clear()
+                with mock.patch.object(metro_launcher, "_texpack", side_effect=lambda _d, a: seen.append(a.edition) or rcs.get(a.edition, 0)):
+                    return metro_launcher.main(["--data", td, *argv]), list(seen)
+
+            def ready(k):
+                exe = metro_config.game_binary(d, k)
+                exe.parent.mkdir(parents=True)
+                exe.write_bytes(b"")
+
+            ready("bs_kr")
+            self.assertEqual(run("--build-texpack"), (0, ["bs_kr"]))
+            ready("ce_kr")
+            for cmd in ("--build-texpack", "--process-texqueue"):
+                self.assertEqual(run(cmd), (0, ["ce_kr", "bs_kr"]))
+                self.assertEqual(run(cmd, "--edition", "ce_kr"), (0, ["ce_kr"]))
+            rcs["ce_kr"] = 1
+            self.assertEqual(run("--build-texpack"), (1, ["ce_kr", "bs_kr"]))     # the other game still gets its pack
+            rcs["ce_kr"] = 130
+            self.assertEqual(run("--build-texpack"), (130, ["ce_kr"]))            # cancelled
+
 
 if __name__ == "__main__":
     unittest.main()

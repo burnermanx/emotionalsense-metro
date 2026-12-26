@@ -69,7 +69,10 @@ no pre-generated masks.
 
 - **Quit the game?** Cancel (the game's own, so cross, or circle with `--confirm cross`) or **Esc** on the **title proper** opens it, **No**
   selected. Left/Right/Up/Down pick, confirm acts, cancel or Esc close. **Yes** ends the game cleanly: the host leaves its main
-  loop and exits with code 0, so a launcher waiting for it comes back.
+  loop and exits with code 0, and the launcher that started it (PC window, Android) closes too: no window comes back. It does come
+  back after a crash or an error (any other code), a new crash or renderer report, or a run started only to calibrate.
+- **L on the title proper** opens the launcher (code **75**, as the row "Open the launcher" below), only when a launcher started the
+  game. The press must start on the title; not on the game's own OPTION screen. The game never sees L there.
 - **The title proper** is told by the scene machine: scene `METRO_SCENE_TITLE` whose object has vtable `0x00137124` and
   byte `+0xB7` = 1 (`game/editions/ce_kr.h`). After START the same scene draws the mode list (byte 0): cancel there goes back to the
   title by itself and is left alone. (Measured by dumping the object every 10 vblanks across title, carousel and mode list; the only
@@ -90,6 +93,7 @@ no pre-generated masks.
   | Game (Black Square only) | Green notes (`green_notes`) | Original, Normal | live |
   | Controls | Button symbols (`buttons`) | PlayStation, Xbox, Nintendo, Keyboard | restart |
   | Controls | Confirm button (`confirm`) | Circle (original), Cross | restart |
+  | Controls (not on Android) | Keyboard (`keymap`, `key_*`), Controller (`padmap`, `pad_*`) | a list each: OK on an action, then the key or button; "Restore default" | yes |
   | Video and audio | High frame rate (`high_fps`) | Auto, Off, On, 75, 90, 120, 144, 240 Hz | restart |
   | Video and audio | AI texture pack (`tex_pack`) | Off, On | restart |
   | Video and audio | Texture filter (`tex_filter`) | Off, Lanczos 4x | restart |
@@ -98,8 +102,8 @@ no pre-generated masks.
   On the Black Square the Fever row is hidden (`METRO_HAS_FEVER=0`, Round 66): Score becomes the second Game row and the
   `bs_options_dialog` route exercises that layout, while the CE keeps `options_dialog`.
 
-  Not in the dialog: `audio_offset` (a number, the launcher keeps it as one and the host reads it from the command line), the
-  keyboard map (the Metro launcher has none), a custom texture pack path, the renderer and window options (launcher only).
+  Not in the dialog: `audio_offset` (a number, the launcher keeps it as one and the host reads it from the command line), a
+  custom texture pack path, the renderer and window options (launcher only).
 - **Closing with changes that need a restart (2026-12-14):** if a restart-only option differs from what the game started with and
   something can restart it (the shell, or a launcher that waits), SELECT/back/Esc asks "Restart to apply the changes?" with
   RESTART and CANCEL (the default). RESTART restarts as the row below does; CANCEL writes the old values back to launcher.json and
@@ -115,7 +119,8 @@ no pre-generated masks.
   editions read and write the launcher's root `launcher.json` (`--config <root>`, the host's `cfgdir`), not the edition folder's.
   Outside the shell (`--nowindow`, tools and routes; an old plain executable) nothing changes: code 76 for the launcher.
 - **On the title**, bottom left: "Press [SELECT] for options" (the symbol follows `--buttons`: the pill with the word, the View
-  button for Xbox, the minus for Nintendo), bottom right: the version. Both are drawn dark with a white halo: the game's title
+  button for Xbox, the minus for Nintendo); below it, when a launcher started the game, "Press [L] to go to launcher" (L1, LB or L);
+  above them the version (top left in the Black Square). All are drawn dark with a white halo: the game's title
   is a light picture.
 - **Language:** English only. The P3's strings exist in five languages, but the Metro's options and rows are different ones and
   the launcher has no translations; adding them is a table, not code.
@@ -135,6 +140,7 @@ caixa inteira para A/B ou rollback.
 
 ## Tests
 - `scripts/routes/exit_dialog.script`: title, cancel opens, cancel closes, opens again, Left, confirm: exit code 0.
+- `scripts/routes/title_launcher.script` (with `EMOTIONALSENSE_LAUNCHER_BACK=1`, CE and BS): L on the title exits with 75.
 - `scripts/routes/options_dialog.script`: SELECT, four changes in three tabs, close, quit; `check_scripts.sh` then reads
   `launcher.json` in the scratch copy and requires the four values.
 - `scripts/routes/options_restart.script` (with `EMOTIONALSENSE_LAUNCHER_BACK=1`): "Restart the game" exits with 76.
@@ -148,3 +154,12 @@ caixa inteira para A/B ou rollback.
 The game's own OPTION screen (the carousel entry before Link Disc: item 29 in the BS, 15 in the CE, `METRO_TITLE_ITEM_LINK - 3`) runs inside the title scene with the same object and the same `+0xEF`/`+0xB7` byte, and its levels (the list, DISPLAY, ...) leave no readable sign: nothing in the title object, the global data or the heap tells the carousel from the OPTION screen or its sub-levels (searched with `TRACE_SCENE=2` and memory diffs on the BS). The carousel item stays OPTION in every level, so a pad cancel with OPTION selected never opens the quit box (it is the game's back); Esc still asks. The other title extras (the "Press for options" hint, SELECT opening the port's options, R in shell mode, the update popup) are not gated and still act inside the OPTION screen: a known limit. Hand-tracking the level (enter on START, leave on cancel) was tried first and failed when going back from a sub-level. Route `bs_option_cancel` (a level in and back, then LEFT and cancel: one box). Measured on the BS and the CE (`METRO_APP_PTR` 0x134240 + 0xB0 reads 15 on OPTION in the CE).
 
 The title scene object of the BS has the same device (vtable `0x00143B1C`, byte `+0xEF`, in `bs_kr.h` since Round 30), so `METRO_HAS_DIALOG` is on and the box needs nothing else. Route `bs_exit_dialog` (quit box: cancel opens it, CIRCLE closes it, YES exits with code 0) and `bs_options_dialog` (four options in three tabs, `launcher.json` updated) are the CE routes run on the BS data. The `buttons` row is still shown in the BS box although `buttons` is compiled out there (Round 34); it saves its value and has no effect.
+
+## Keyboard: menu keys and song keys
+- Menus have fixed keys, whatever the map says (`psp_window_set_menu_keys`): arrows = d-pad, Enter = confirm, Esc = back, Left/Right Shift = L/R,
+  Tab = triangle, Ctrl = square, Backspace = SELECT. Enter is START too, except in the pause (START resumes).
+- In a song the configured map applies and Esc is START (pause). The key list names what each key does in a song.
+- In a calibration Space taps, Enter finishes and Esc cancels.
+- The Enter of Alt+Enter (full screen) is never a button.
+- With the keyboard as the last thing used, "Button symbols: Automatic" shows ENT, ESC, TAB, CTL, Backspace and the Shift arrows.
+- Test aid: `EMOTIONALSENSE_TEST_KEYS="600:Return,700:Escape"` (vblank:SDL key name, held 6 vblanks).

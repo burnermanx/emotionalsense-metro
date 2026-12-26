@@ -75,6 +75,10 @@ carregado em 0,02 s em 3 threads em segundo plano). Tempo até o primeiro quadro
   1259 px magenta da captura original para 2062). Correção no builder (`_bleed`): área de `#FF00FF` opaco >= 10 % da textura é tratada como preenchimento e sangrada a partir dos vizinhos (e desde 2026-12-23 fica com alfa 0: é a cor-chave do jogo, e com alfa 255 os cantos do gear viravam um retângulo cinza); magenta isolado na arte permanece. Captura de gameplay 1920x1088: pixels magenta
   **original 1259 / pack antes 2240 / pack depois 1** (região x 600-720: 378 / 815 / 0).
 
+- **`play_4b` tocava em 2B até a v0.1.1:** a rota apertava BAIXO na escolha do modo, e quem troca é DIREITA. Corrigida, chega ao Result no quadro
+  6723 (de 7600) e a união das rotas foi de 182 para 188 texturas: entram o rótulo, o disco, o fundo e a capa do 4B; saem um atlas de efeitos e
+  a nota "C" (vêm pela fila), e o resto da diferença são variações 8x8 da linha de julgamento. Um pack já feito continua valendo.
+
 ### Regras de sprite/texto e mips (Rodada 21b)
 Estudo (pack dat2 de 168 texturas, teste do usuário): (1) **nota longa escura**: a textura `e87186f1…` (atlas de nota, 256x32, alfa binário) tem o degradê cinza do corpo do hold afundado
 em 25 a 60 níveis de luminância pelos dois modelos; o Lanczos 4x com o mesmo bleed reproduz o original (não é `_bleed`, `bleed_rgb` nem o magenta). (2) **texto da seleção borrado**: as listas de títulos sozinhas saem legíveis;

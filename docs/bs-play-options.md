@@ -54,6 +54,10 @@ O código está em `game/bsplay.c`; os endereços, em `game/editions/bs_kr.h` (B
   (`0x00077420`) antes de casar; esse é o gancho: enquanto a nota é avaliada, o estado de entrada
   (`u16` em +2, botões recém-apertados, bit = índice da pista) mostra só o bit da própria coluna, e o próximo passo
   devolve os bits que não foram usados. Notas ocultas, a pista analógica e sons (código de pista >= 12) não mudam.
+- **Notas do analógico com a tecla de girar (0.1.1, sem opção).** Uma nota longa com direção (tipos 3 e 4) exige aquela direção em todos os quadros:
+  só girar dá BREAK. No mesmo gancho do Judge, com a tecla segurada, a nota avaliada recebe a direção que pede (`s5`; tipo 1 = direita, 2 = esquerda,
+  3 = cima, 4 = baixo) e só a partir da melhor janela dela; antes disso recebe o centro (`spin_direction`, `game/bsplay.c`). Medido em 2 músicas com a tecla
+  segurada do começo ao fim: todas as notas da pista na nota máxima. Rota: `bs_stick_spin`.
 
 ## Evidência
 

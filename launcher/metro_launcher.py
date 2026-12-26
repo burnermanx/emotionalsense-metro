@@ -173,20 +173,30 @@ def _t(key: str, **kw) -> str:
     return metro_i18n.t(key, **kw)
 
 
+def _new_reports(edata: Path, code: int, before: set, started: float) -> list:
+    """(kind, path) of what a game run left to tell: a new crash report (a freeze report from a run that then ended normally is
+    no crash) and a Vulkan that did not start."""
+    out = []
+    new = [p for p in crash_reports(edata) if p not in before]
+    if new and not (code == 0 and crash_summary(new[-1]).get("kind") == "hang"):
+        out.append(("crash", new[-1]))
+    found = renderer_report(edata, started)
+    if found:
+        out.append(("renderer", found[0]))
+    return out
+
+
+def has_report(edata: Path, code: int, before: set, started: float) -> bool:
+    return bool(_new_reports(edata, code, before, started))
+
+
 def report_dialogs(edata: Path, code: int, before: set, started: float, dialog=None, opener=None) -> int:
-    """After a game run: one dialog for a new crash report (a freeze report from a run that then ended normally is no crash) and one for
-    a Vulkan that did not start. "Open folder" opens the report's folder. Returns how many dialogs were shown."""
+    """After a game run: one dialog for each of `_new_reports`. "Open folder" opens the report's folder. Returns how many dialogs were shown."""
     dialog = dialog or report_dialog
     if opener is None:
         import metro_gui
         opener = metro_gui.open_folder
-    shown = []
-    new = [p for p in crash_reports(edata) if p not in before]
-    if new and not (code == 0 and crash_summary(new[-1]).get("kind") == "hang"):
-        shown.append(("crash", new[-1]))
-    found = renderer_report(edata, started)
-    if found:
-        shown.append(("renderer", found[0]))
+    shown = _new_reports(edata, code, before, started)
     for kind, path in shown:
         folder = path.parent
         body = _t("crash.body" if kind == "crash" else "renderer.body", file=path.name, folder=str(folder))
@@ -456,6 +466,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Menu confirm button outside active song (default: original)")
     p.add_argument("--high-fps", default=None,
                    help="High-FPS lane extrapolation: auto, off, on, or Hz > 60 (default: auto)")
+    p.add_argument("--video-upscale", choices=metro_config.VIDEO_UPSCALE_VALUES, default=None,
+                   help="Upscale the background video with FSR 1.0 and sharpening (Vulkan, internal resolution 2x or more): on, off (default: on)")
     p.add_argument("--vrr", choices=metro_config.VRR_VALUES, default=None,
                    help="Variable refresh rate (G-Sync, FreeSync): auto (detected where the system says; not on Windows), on, off (default: auto)")
     p.add_argument("--tex-pack", default=None,
@@ -476,9 +488,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Launch directly into the in-engine Audio/Video calibration flow")
     p.add_argument("--build-texpack", action="store_true",
                    help="Build the AI texture pack from your disc (downloads the --tex-model tools and model, runs the game "
-                        "headless along scripts/dump/, upscales, compresses to BC7; resumable, Ctrl-C cancels)")
+                        "headless along scripts/dump/, upscales, compresses to BC7; resumable, Ctrl-C cancels). "
+                        "Every prepared game, or only the one of --edition")
     p.add_argument("--process-texqueue", action="store_true",
-                   help="Upscale the textures the game queued in <data>/texqueue/ into <data>/texpack/ (resumable)")
+                   help="Upscale the textures the game queued in <data>/texqueue/ into <data>/texpack/ (resumable). "
+                        "Every prepared game, or only the one of --edition")
     p.add_argument("--theme", choices=metro_config.THEME_VALUES, default=None,
                    help="Launcher look: system (the OS's light/dark), light (Clazziquai) or dark (Black Square); saved in launcher.json")
     p.add_argument("--language", choices=metro_config.LANGUAGE_VALUES, default=None,
@@ -499,7 +513,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     if args.edition is not None:
         merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
-                *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "link_charts", "buttons", "confirm", "high_fps", "vrr",
+                *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "link_charts", "buttons", "confirm", "high_fps", "video_upscale", "vrr",
                 "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "video_offset", "theme", "language", "app_update_check"):
         val = getattr(args, key)
         if val is not None:
@@ -535,6 +549,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 1
     _kit = args.kit or metro_kit.default_kit_dir()
     metro_chd.set_libchdr_dir(_kit if _kit.exists() else None)
+    every = args.edition is None                         # the texture pack commands then cover every prepared game
     if args.edition is None and not args.prepare:        # the default edition: the saved one, if it is ready
         args.edition = metro_config.settle_edition(data_dir, metro_config.load_config(data_dir))["edition"]
 
@@ -570,7 +585,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
 
     if (args.process_texqueue or args.build_texpack) and not args.prepare:    # with --prepare it runs after it
-        return _texpack(data_dir, args)
+        rc = 0
+        for args.edition in (every and metro_config.ready_editions(data_dir)) or [args.edition]:
+            print(f"-- {metro_edition.short_name(args.edition)}", flush=True)
+            rc = _texpack(data_dir, args) or rc          # one game's failure does not keep the other from its pack
+            if rc == 130:                                # Ctrl-C cancels them all
+                break
+        return rc
 
     if args.prepare:
         import metro_i18n
@@ -688,14 +709,14 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"{len(files)} screenshots in {args.shots}")
         return 0
 
-    # Default: the window. A theme or language given here is kept, like the options.
+    # Default: the game when it is prepared, else the window. A theme or language given here is kept, like the options.
     if args.theme is not None or args.language is not None:
         metro_config.save_config(data_dir, _apply_cli_overrides(metro_config.load_config(data_dir), args))
     try:
         import metro_gui
         if args.smoke:
             return metro_gui.smoke(data_dir)
-        return metro_gui.run_gui(data_dir, args.jobs, args.iso)
+        return metro_gui.run_gui(data_dir, args.jobs, args.iso, auto=True)
     except ImportError as e:        # tkinter or Pillow missing
         print(f"The window needs Tk and Pillow ({e}). Use the command line (--help).", file=sys.stderr)
         return 1

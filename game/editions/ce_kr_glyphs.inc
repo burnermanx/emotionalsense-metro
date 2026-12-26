@@ -17,3 +17,5 @@
 { 0x715f0a6a82cf075cULL, 128,  64,  43,  2, 18, 18, 'o', 0 }, /* Club Tour map footer: Circle */
 { 0xd53a62765d6ac16fULL, 128,  64,   1, 45, 18, 18, 'x', 0 }, /* Club Tour popups: Cross (Cancel) */
 { 0xd53a62765d6ac16fULL, 128,  64,  21, 45, 18, 18, 'o', 0 }, /* Club Tour popups: Circle (OK) */
+{ 0xb6ed6ecae2d248ecULL, 128,  64,   1, 45, 18, 18, 'x', 0 }, /* Club Tour popups, English: Cross (Cancel) */
+{ 0xb6ed6ecae2d248ecULL, 128,  64,  21, 45, 18, 18, 'o', 0 }, /* Club Tour popups, English: Circle (OK) */

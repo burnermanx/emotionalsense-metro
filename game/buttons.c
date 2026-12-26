@@ -13,6 +13,7 @@
 #include <psprecomp/window.h>
 
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -72,9 +73,19 @@ int metro_buttons_effective_style(void) {
     case 2: metro_buttons_auto = METRO_BTN_PLAYSTATION; break;
     case 3: metro_buttons_auto = METRO_BTN_NINTENDO; break;
     case 4: metro_buttons_auto = METRO_BTN_STEAMDECK; break;
-    default: break;                  /* keyboard only, or no pad yet: keep the current one */
+    case PSP_PAD_KIND_KEYBOARD: metro_buttons_auto = METRO_BTN_KEYBOARD; break;
+    default: break;                  /* nothing pressed yet: keep the current one */
     }
     return metro_buttons_auto;
+}
+
+/* 1 while a song runs (the calibration's too): its pause and its game over are menus. */
+static int in_song(void) {
+    const int calib = metro_calibrate_active();
+    if (calib >= 2) return calib == 2;     /* the audio and video stages take taps: a menu to the keyboard */
+    if (psp_read32(METRO_SCENE_WORD) != METRO_SCENE_MAINGAME) return 0;
+    const uint32_t app = psp_read32(METRO_APP_PTR);
+    return app >= 0x08000000u && app < 0x0A000000u && psp_read32(app + METRO_MG_OFF_SP_STATE) == 1u;
 }
 
 int metro_buttons_swap_now(void) {
@@ -97,7 +108,15 @@ static psp_glyph_look resolve_face_look(int style, int swap, int sym) {
     psp_glyph_look r;
     memset(&r, 0, sizeof r);
 
+    if (style == METRO_BTN_KEYBOARD) {      /* the menu keys are fixed: the prompt's action names them, no swap and no controller map */
+        r.shows = SYM[sym & 3];
+        snprintf(r.label, sizeof r.label, "%s", sym == 2 ? "CTL" : sym == 3 ? "TAB" : sym == (METRO_NATIVE_CONFIRM_CROSS ? 0 : 1) ? "ENT" : "ESC");
+        return r;
+    }
+
     int phys = (swap && sym < 2) ? (1 - sym) : sym;
+    const int f = psp_window_pad_face(phys);    /* the player's controller map; an action on a button that is not a face one keeps its symbol */
+    if (f >= 0) phys = f;
 
     if (style == METRO_BTN_XBOX || style == METRO_BTN_STEAMDECK) {
         static const char XB[4] = { 'A', 'B', 'x', 'Y' };
@@ -112,15 +131,6 @@ static psp_glyph_look resolve_face_look(int style, int swap, int sym) {
         r.rgb = 0xFFFFFFu;
         return r;
     }
-    if (style == METRO_BTN_KEYBOARD) {
-        /* psprecomp 3cd2487 rasterizes A, B, X, Y; map circle->X and square->A, keep cross/triangle. */
-        /* shortcut: only A B X Y can be drawn, so a remapped key shows the PSP symbol; needs a glyph font to show any key */
-        char key[16] = "";
-        if (phys == 1) { psp_window_key_name("circle", key, sizeof key); if (!strcmp(key, "x")) { r.letter = 'x'; r.rgb = 0xE8E8E8u; return r; } }
-        if (phys == 2) { psp_window_key_name("square", key, sizeof key); if (!strcmp(key, "a")) { r.letter = 'A'; r.rgb = 0xE8E8E8u; return r; } }
-        r.shows = SYM[phys];
-        return r;
-    }
     r.shows = SYM[phys];
     return r;
 }
@@ -131,7 +141,7 @@ static psp_glyph_look resolve_pill_look(int style, int which) {
     static const char *const PS[4] = { "", "", "L",  "R"  };
     static const char *const XB[4] = { "M", "V", "LB", "RB" };
     static const char *const NW[4] = { "+", "-", "L",  "R"  };
-    static const char *const KB[4] = { "", "", "L",  "R"  };
+    static const char *const KB[4] = { "", "<", "^L", "^R" };      /* Backspace and the Shifts: the renderer draws the arrows */
     static const char *const SD[4] = { "M", "V", "L1", "R1" };
     const char *const *tbl = PS;
     if (style == METRO_BTN_XBOX) tbl = XB;
@@ -148,11 +158,18 @@ static psp_glyph_look resolve_pill_look(int style, int which) {
 void metro_buttons_shoulder_label(int right, char out[4]) {
     const psp_glyph_look l = resolve_pill_look(metro_buttons_effective_style(), 2 + (right ? 1 : 0));
     memcpy(out, l.label, 4);
+    if (out[0] == '^') memmove(out, out + 1, 3);    /* the host's own fonts have no Shift arrow */
     if (!out[0]) { out[0] = right ? 'R' : 'L'; out[1] = 0; }
 }
 
 char metro_buttons_cancel_face(int *shape) {
     const psp_glyph_look l = resolve_face_look(metro_buttons_effective_style(), metro_buttons_swap_now(), METRO_NATIVE_CONFIRM_CROSS);
+    *shape = !l.letter;
+    return l.letter ? (char)l.letter : (char)l.shows;
+}
+
+char metro_buttons_confirm_face(int *shape) {
+    const psp_glyph_look l = resolve_face_look(metro_buttons_effective_style(), metro_buttons_swap_now(), !METRO_NATIVE_CONFIRM_CROSS);
     *shape = !l.letter;
     return l.letter ? (char)l.letter : (char)l.shows;
 }
@@ -168,8 +185,16 @@ void metro_buttons_init(void) {
 void metro_buttons_tick(void) {
     int style = metro_buttons_effective_style();
     int swap = metro_buttons_swap_now();
+    /* Fixed keys in menus, the player's map in a song. Enter is START too, except in the menus inside a song, where they
+     * differ (START resumes). In a calibration Space taps, so Enter is free to be its START (finish). */
+    const int calib = metro_calibrate_active();
+    const int extra = calib ? 0x0008 | PSP_MENU_CALIBRATING : psp_read32(METRO_SCENE_WORD) == METRO_SCENE_MAINGAME ? 0 : 0x0008;
+    psp_window_set_menu_keys(in_song() ? 0 : (metro_confirm_cross ? 0x4000 : 0x2000) | extra);
     /* Keep id=0 for untouched PlayStation original so default path has zero overhead. */
     int id = (style == METRO_BTN_PLAYSTATION && !swap) ? 0 : (style * 2 + swap + 1);
+    int faces = 0, moved = 0;
+    for (int i = 0; i < 4; i++) { const int f = psp_window_pad_face(i); faces |= (f + 1) << (8 + 3 * i); moved |= f != i; }
+    if (moved) id |= faces;
     if (id == g_cur_map_id) return;
 
     psp_glyph_map m;

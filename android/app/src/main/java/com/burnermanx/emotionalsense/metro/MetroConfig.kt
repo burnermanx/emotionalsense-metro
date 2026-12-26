@@ -37,12 +37,15 @@ object MetroConfig {
         "link_charts" to "on",
         "buttons" to "auto",
         "keymap" to "",
+        "padmap" to "",
         "confirm" to "auto",
         "high_fps" to "auto",
+        "video_upscale" to "on",
         "vrr" to "auto",
         "tex_pack" to "auto",
         "internal_scale_migrated" to true,
         "tex_pack_migrated" to true,
+        "high_fps_migrated" to true,
         "tex_filter" to "off",
         "tex_model" to "avideo4",
         "texpack_auto" to "on",
@@ -69,13 +72,14 @@ object MetroConfig {
     val CONFIRM_VALUES = listOf("auto", "cross", "circle")
     val HIGH_FPS_VALUES = listOf("auto", "off", "on", "75", "90", "120", "144", "240")
     val TEX_PACK_VALUES = listOf("auto", "on", "off")
+    val VIDEO_UPSCALE_VALUES = listOf("on", "off")
     val TEX_FILTER_VALUES = listOf("off", "lanczos")
     val TEX_MODEL_VALUES = listOf("avideo4", "dat2")
     val THEME_VALUES = listOf("system", "light", "dark")
     val LANGUAGE_VALUES = listOf("auto", "en", "pt-BR", "es", "ja", "ko")
     val AUDIO_BUF_VALUES = listOf("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
     val FPS_CHOICES = listOf("0", "30", "60", "75", "90", "120", "144", "165", "240")
-    val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated")
+    val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "high_fps_migrated", "internal_scale_migrated")
     // Options that only one edition has (metro_edition.EDITION_ONLY).
     val EDITION_ONLY: Map<String, String> = mapOf("key_match" to "bs_kr", "green_notes" to "bs_kr")
 
@@ -87,6 +91,7 @@ object MetroConfig {
         "fullscreen" to FULLSCREEN_VALUES,
         "fps" to FPS_CHOICES,
         "high_fps" to HIGH_FPS_VALUES,
+        "video_upscale" to VIDEO_UPSCALE_VALUES,
         "tex_pack" to TEX_PACK_VALUES,
         "tex_filter" to TEX_FILTER_VALUES,
         "tex_model" to TEX_MODEL_VALUES,
@@ -113,9 +118,9 @@ object MetroConfig {
     // What the Android launcher shows: the PC tabs and keys minus the ones that make no sense on a phone
     // (scale/fullscreen), the AI texture pack (not built on Android yet) and the open-data action.
     val UI_TABS: List<Pair<String, List<String>>> = listOf(
-        "video" to listOf("renderer", "internal_scale", "high_fps"),
+        "video" to listOf("renderer", "internal_scale", "high_fps", "video_upscale"),
         "textures" to listOf("tex_filter"),
-        "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_haptics"),
+        "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_position", "touch_haptics"),
         "rules" to listOf("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts"),
         "audio" to listOf("audio_buf", "audio_offset", "video_offset", "calibrate_av"),
         "general" to listOf("edition", "language", "theme", "app_update_check", "verbose", "perf", "trace_audio", "export_logs"),
@@ -213,11 +218,13 @@ object MetroConfig {
             textOf(raw.opt(k))?.let { v -> onOff(v)?.let { cfg[k] = it } }
         }
         textOf(raw.opt("buttons"))?.let { if (it in BUTTONS_VALUES) cfg["buttons"] = it }
-        textOf(raw.opt("keymap"))?.let { cfg["keymap"] = it }   // no keyboard screen here: kept as written
+        textOf(raw.opt("keymap"))?.let { cfg["keymap"] = it }   // no keyboard or controller screen here: kept as written
+        textOf(raw.opt("padmap"))?.let { cfg["padmap"] = it }
         textOf(raw.opt("confirm"))?.let { if (it in CONFIRM_VALUES) cfg["confirm"] = it }
         if (raw.has("high_fps") && isValidHighFps(raw.opt("high_fps"))) {
             cfg["high_fps"] = raw.opt("high_fps").toString().trim().lowercase()
         }
+        textOf(raw.opt("video_upscale"))?.let { if (it in VIDEO_UPSCALE_VALUES) cfg["video_upscale"] = it }
         textOf(raw.opt("tex_pack"))?.let {
             val v = it.trim()
             if (v.isNotEmpty()) cfg["tex_pack"] = v
@@ -247,6 +254,12 @@ object MetroConfig {
             }
             if (raw.opt("internal_scale") == 1 && !raw.has("internal_scale_migrated")) {
                 raw.put("internal_scale", 0)
+            }
+            // 0.2.0: once, so that updating shows the smoother notes; written back, the game reads the file too
+            if (!raw.has("high_fps_migrated")) {
+                if (raw.optString("high_fps") == "off") raw.put("high_fps", "auto")
+                raw.put("high_fps_migrated", true)
+                try { writeAtomic(f, (raw.toString(2) + "\n").toByteArray(Charsets.UTF_8)) } catch (_: Exception) {}
             }
             return validate(raw)
         } catch (_: Exception) {

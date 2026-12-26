@@ -50,6 +50,7 @@ static char     g_path[1300];
 static uint32_t g_song_app = 0;
 static int      g_song_applied = 0;
 static uint32_t g_last_sp_state = 0;
+static uint32_t g_last_tick = 0;    /* song time: it only goes back when the song is restarted in place */
 
 static int ram_ptr(uint32_t a) {
     return a >= 0x08000000u && a < 0x0A000000u;
@@ -250,7 +251,10 @@ void metro_speed_tick(void) {
     if (!ram_ptr(app)) return;
 
     uint32_t sp_state = psp_read32(app + METRO_MG_OFF_SP_STATE);
-    if (app != g_song_app || (g_last_sp_state == 0 && sp_state == 1)) {
+    const uint32_t tick = psp_read32(app + METRO_MG_OFF_SP + METRO_SP_OFF_TICK);
+    const int restarted = tick < g_last_tick;           /* "Retry" in the pause menu: state 2 -> 1, the game puts its own speed back */
+    g_last_tick = tick;
+    if (app != g_song_app || restarted || (g_last_sp_state == 0 && sp_state == 1)) {
         g_song_app = app;
         g_song_applied = 0;
         g_fever_boost = 0;

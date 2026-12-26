@@ -4,6 +4,7 @@
  * tools already decode with lk_lzo1x_decompress), plus AES and copies. Replacing these changes no game state: same
  * arguments, same return value, same bytes. Ranges that are not plain guest memory fall back to the guest routine. */
 #include "edition.h"
+#include "lane.h"
 
 #if defined(METRO_FN_MEMSET) || defined(METRO_FN_LZO_DECOMPRESS)
 #include <psprecomp/cpu.h>
@@ -116,6 +117,10 @@ static int call_guest_checked(psp_fn_t fn, uint32_t ra) {
 }
 
 static int guest_call_hook(psp_fn_t fn, uint32_t ra) {
+#ifdef METRO_RA_LANE_SHORT
+    if (ra == METRO_RA_LANE_SHORT) { metro_lane_note(); return 0; }
+    if (ra == METRO_RA_LANE_BARS) { metro_lane_bars(); return 0; }
+#endif
     static int trace = -1;
     if (trace < 0) trace = getenv("EMOTIONALSENSE_METRO_TRACE_GUEST_CALL") != NULL;
     const uint32_t a0 = psp_cpu.r[PSP_REG_A0], a1 = psp_cpu.r[PSP_REG_A1];

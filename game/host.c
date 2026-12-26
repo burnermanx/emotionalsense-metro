@@ -729,6 +729,8 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     const char *keymatch_arg = getenv("EMOTIONALSENSE_METRO_KEY_MATCH");
     const char *green_arg = getenv("EMOTIONALSENSE_METRO_GREEN_NOTES");
     const char *hfps_arg = getenv("EMOTIONALSENSE_METRO_HIGH_FPS");
+    const char *exact_arg = getenv("EMOTIONALSENSE_METRO_EXACT_NOTES");
+    const char *video_up_arg = getenv("EMOTIONALSENSE_METRO_VIDEO_UPSCALE");
     const char *vrr_arg = getenv("EMOTIONALSENSE_METRO_VRR");
     if (!vrr_arg || !*vrr_arg) vrr_arg = getenv("EMOTIONALSENSE_VRR");
     const char *tex_pack_arg = getenv("EMOTIONALSENSE_METRO_TEX_PACK");
@@ -775,6 +777,8 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         else if (!strcmp(argv[i], "--key-match") && i + 1 < argc)      keymatch_arg = argv[++i];
         else if (!strcmp(argv[i], "--green-notes") && i + 1 < argc)    green_arg = argv[++i];
         else if (!strcmp(argv[i], "--high-fps") && i + 1 < argc)       hfps_arg = argv[++i];
+        else if (!strcmp(argv[i], "--exact-notes") && i + 1 < argc)    exact_arg = argv[++i];
+        else if (!strcmp(argv[i], "--video-upscale") && i + 1 < argc)    video_up_arg = argv[++i];
         else if (!strcmp(argv[i], "--vrr") && i + 1 < argc)            vrr_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-pack") && i + 1 < argc)       tex_pack_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-dump") && i + 1 < argc)       tex_dump_arg = argv[++i];
@@ -797,7 +801,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
                    "[--score original|respect] [--judgment original|portable3|respect] [--unlock-all on|off] "
                    "[--buttons auto|playstation|xbox|steamdeck|nintendo|keyboard] [--confirm auto|cross|circle] "
                    "[--analog-intro original|skip] [--key-match original|strict] [--green-notes original|normal] (Black Square) "
-                   "[--high-fps auto|off|on|75|90|120|144|...] [--vrr auto|on|off] "
+                   "[--high-fps auto|off|on|75|90|120|144|...] [--exact-notes on|off] [--video-upscale on|off] [--vrr auto|on|off] "
                    "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] [--compress-textures <dir>] "
                    "[--audio-buf auto|low|normal|high|ms] [--audio-offset -200..300] [--video-offset -200..200] [--calibrate] [--verbose] [--version]\n",
                    argv[0], METRO_EDITION_KEY);
@@ -820,10 +824,14 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     }
 
     snprintf(cfgdir, sizeof cfgdir, "%s", cfg_arg ? cfg_arg : data);
+    /* opening the program again comes back to the game last played; a Link Disc visit does not count */
+    if (shell && shell->switch_enabled && !shell->link_from && cfg_arg) es_json_set(cfgdir, "edition", METRO_EDITION_KEY);
 
     /* Optional Respect features: default original; precedence CLI > env > launcher.json > original. */
     const char *tex_model = "avideo4";
     int hfps_mode = -1, hfps_rate = 0; /* default: auto */
+    int exact_notes = 1;
+    int video_upscale = 1;
     int tex_filter = 0;
     static char hfps_str[32];       /* the high_fps text the game started with, for the options dialog */
     static char tex_pack_val[1024] = "off";
@@ -853,6 +861,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         if (es_json_get(cfgdir, "high_fps", jval, (int)sizeof jval) && !metro_hfps_parse(jval, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid launcher.json:high_fps value '%s'\n", jval);
         } else if (jval[0]) snprintf(hfps_str, sizeof hfps_str, "%s", jval);
+        if (es_json_get(cfgdir, "video_upscale", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:video_upscale", &video_upscale);
         if (es_json_get(cfgdir, "vrr", jval, (int)sizeof jval) && jval[0]) snprintf(vrr_val, sizeof vrr_val, "%s", jval);
         if (es_json_get(cfgdir, "tex_pack", jval, (int)sizeof jval) && jval[0]) {
             snprintf(tex_pack_val, sizeof tex_pack_val, "%s", jval);
@@ -879,6 +888,8 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         if (hfps_arg && *hfps_arg && !metro_hfps_parse(hfps_arg, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid --high-fps value '%s'\n", hfps_arg);
         } else if (hfps_arg && *hfps_arg) snprintf(hfps_str, sizeof hfps_str, "%s", hfps_arg);
+        parse_on_off(exact_arg, "--exact-notes", &exact_notes);
+        parse_on_off(video_up_arg, "--video-upscale", &video_upscale);
         if (vrr_arg && *vrr_arg) snprintf(vrr_val, sizeof vrr_val, "%s", vrr_arg);
         if (tex_pack_arg && *tex_pack_arg) {
             snprintf(tex_pack_val, sizeof tex_pack_val, "%s", tex_pack_arg);
@@ -938,6 +949,8 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     {
         const int had_hfps_rate = getenv("EMOTIONALSENSE_HIGH_FPS_RATE") != NULL;
         metro_hfps_apply(hfps_mode, hfps_rate);
+        metro_hfps_exact_notes(exact_notes);
+        psp_render_video_fsr = video_upscale;
         /* variable refresh (G-Sync, FreeSync): before the window exists, high fps "auto" depends on it */
         if (!strcmp(vrr_val, "on")) psp_render_vrr = 1;
         else if (!strcmp(vrr_val, "off")) psp_render_vrr = 0;
@@ -984,6 +997,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         host_mkdir(pd);
         snprintf(pp, sizeof pp, "%s/perf.log", pd);
         psp_perf_start(pp, verbose_flag);
+        metro_sync_log_dir(pd);
     }
     es_crash_init(data, shell != NULL);
 
@@ -1082,19 +1096,25 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
 
     psp_out("render: %s, internal scale %d\n", psp_render_current()->name, psp_render_scale);
     {   /* after the window: a key's name is read with the player's layout. Always set, so a reused library starts clean */
-        char keys[1100];
-        es_json_get(cfgdir, "keymap", keys, (int)sizeof keys);
-        const int bad = psp_window_set_keymap(keys);
-        if (keys[0]) psp_log("keymap: '%s' (%d refused)\n", keys, bad);
+        char keys[1100], pad[400] = "";
+        metro_inputmap_load(cfgdir);
+        psp_window_get_keymap(keys, sizeof keys);
+        for (int i = 0; i < PSP_PAD_ACTIONS; i++) {
+            char nm[32];
+            psp_window_pad_button_name(psp_window_action_name(i), nm, sizeof nm);
+            const size_t o = strlen(pad);
+            snprintf(pad + o, sizeof pad - o, "%s%s", o ? "," : "", nm);
+        }
+        psp_log("maps: keyboard '%s', controller '%s'\n", keys, pad);
     }
-    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s audio_buf=%s audio_offset=%d video_offset=%d analog_intro=%s key_match=%s green_notes=%s\n",
+    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s exact_notes=%s tex_pack=%s tex_filter=%s audio_buf=%s audio_offset=%d video_offset=%d analog_intro=%s key_match=%s green_notes=%s\n",
             metro_speed_respect ? "respect" : "original",
             metro_fever_respect ? "respect" : "original",
             metro_score_respect ? "respect" : "original",
             metro_unlock_all ? "on" : "off",
             metro_buttons_style_name(metro_buttons_style),
             metro_confirm_mode == 2 ? "auto" : metro_confirm_mode ? "cross" : "circle",
-            psp_render_high_fps > 0 ? "on" : "off",
+            psp_render_high_fps > 0 ? "on" : "off", exact_notes ? "on" : "off",
             (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : tex_pack_val,
             psp_render_tex_upscale ? "lanczos" : "off",
             audio_buf_val, metro_audio_offset_ms, metro_video_offset_ms,
@@ -1126,6 +1146,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_dialog_seed("key_match", metro_bs_key_strict ? "strict" : "original");
     metro_dialog_seed("green_notes", metro_bs_green_normal ? "normal" : "original");
     metro_dialog_seed("high_fps", hfps_str);
+    metro_dialog_seed("video_upscale", video_upscale ? "on" : "off");
     metro_dialog_seed("vrr", vrr_val);
     metro_dialog_seed("tex_pack", tex_pack_json[0] ? tex_pack_json : (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : "on");
     metro_dialog_seed("tex_model", tex_model);
@@ -1142,6 +1163,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         if (vb_now != last_opt_vb) {
             last_opt_vb = vb_now;
             metro_speed_tick();
+            metro_sync_tick();
             metro_fever_tick();
             metro_score_tick();
             metro_judge_tick();
@@ -1194,6 +1216,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
 #ifdef __ANDROID__
         {
             const int code = metro_dialog_exit_code();
+            if (code == 0 && !ended_by_frames) metro_android_leave("quitFromGame");
             if (code >= 75 && code <= 77)
                 metro_android_leave(code == 76 ? "restartFromGame" : code == 77 ? "updateFromGame" : "openLauncherFromGame");
         }

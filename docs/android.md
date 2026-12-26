@@ -88,6 +88,9 @@ nova instância. O `EMOTIONALSENSE_LAUNCHER_BACK=1` faz o diálogo oferecer essa
 
 - Sem CHD (libchdr não está no kit Android), sem pacote IA, sem update do app, sem gestos/teclado de toque do P3.
 - O overlay do jogo (`TouchControlsOverlay.kt`, desde a Rodada 69) adapta-se por cena e padrão (`2B`/`4B`/`4B FX`/`5B`/`6B`/`6B FX` em leque aberto C3-A, `FX` e `FEVER` curvos no leque direito, analógico 360° flutuante à esquerda, tema branco/dourado no CE e preto/rubi no BS, glifos dinâmicos e feedback tátil), com opção `Clássico` e `touch_mode` (`auto`/`on`/`off`).
+- `touch_height` (0 a 25 % da altura da tela, em `metro_prefs`; padrão 0) sobe o que fica preso à borda de baixo (`raise`); os botões do topo e os tamanhos
+  não mudam. `touch_side` (-8 a 16 % da largura; padrão 0, negativo = mais perto da borda) move os dois lados espelhados, sempre à mesma distância da
+  borda e sem passar do meio (`placeSides`); a pausa e o par do topo central ficam. `TouchPositionActivity` (Opções, Controles) mostra o próprio overlay do jogo sob dois controles deslizantes, em cada padrão e nos menus.
 - O launcher desenha em Canvas: não usa widgets Android (acessibilidade de leitor de tela limitada); o foco é o visual
   do PC.
 - Não medido em aparelho nesta rodada; `adb devices` estava vazio. O caminho completo preparo/instalação/jogo no

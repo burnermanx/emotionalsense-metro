@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 import metro_edition
+import metro_i18n
 import metro_keymap
 import metro_env
 import metro_texpack
@@ -37,6 +38,7 @@ BUTTONS_VALUES = ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keybo
 CONFIRM_VALUES = ("auto", "cross", "circle")
 HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
 VRR_VALUES = ("auto", "on", "off")
+VIDEO_UPSCALE_VALUES = ("on", "off")
 TEX_PACK_VALUES = ("auto", "on", "off")
 TEX_FILTER_VALUES = ("off", "lanczos")
 TEX_MODEL_VALUES = ("avideo4", "dat2")
@@ -109,8 +111,11 @@ CONFIG_DEFAULTS: dict = {
     "link_charts": "on",         # on | off: Link Disc charts on the Clazziquai Edition (needs the Black Square disc prepared)
     "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard
     "keymap": "",             # keyboard keys that differ from the default: "cross=z,circle=x" (metro_keymap)
+    "padmap": "",             # the same for the controller: "cross=B,circle=A"
     "confirm": "auto",        # auto (cross; circle on a Nintendo pad) | cross | circle. An old "original" reads as auto
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
+    "video_upscale": "on",    # on | off: the background video upscaled (FSR 1.0 + sharpening) at internal resolution 2x and up
+    "high_fps_migrated": True,  # absent before 0.2.0: an "off" of high_fps goes back to the default once
     "vrr": "auto",            # variable refresh (G-Sync, FreeSync): auto (detected where the system says) | on | off
     "tex_pack": "auto",       # auto (on when there is a pack) | on | off | <custom path>
     "internal_scale_migrated": True,   # absent in a launcher.json from before `auto`: its 1 was only the old default
@@ -232,10 +237,12 @@ def validate_config(raw: Mapping) -> dict:
         cfg["buttons"] = str(raw["buttons"])
     if "confirm" in raw and str(raw["confirm"]) in CONFIRM_VALUES:
         cfg["confirm"] = str(raw["confirm"])
-    if "keymap" in raw:
-        cfg["keymap"] = metro_keymap.normalize(str(raw["keymap"]))
+    # a config in memory says "keymap"; the file says "kbmap" (load_config drops the file's old "keymap")
+    cfg["keymap"], cfg["padmap"] = metro_keymap.from_file(raw if "kbmap" in raw else {**raw, "kbmap": raw.get("keymap", "")})
     if "high_fps" in raw and is_valid_high_fps(raw["high_fps"]):
         cfg["high_fps"] = str(raw["high_fps"]).strip().lower()
+    if str(raw.get("video_upscale")) in VIDEO_UPSCALE_VALUES:
+        cfg["video_upscale"] = str(raw["video_upscale"])
     if str(raw.get("vrr")) in VRR_VALUES:
         cfg["vrr"] = str(raw["vrr"])
     if "tex_pack" in raw:
@@ -262,7 +269,8 @@ def validate_config(raw: Mapping) -> dict:
         cfg["theme"] = str(raw["theme"])
     if "language" in raw and str(raw["language"]) in LANGUAGE_VALUES:
         cfg["language"] = str(raw["language"])
-    for bkey in ("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated"):
+    for bkey in ("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated",
+                 "high_fps_migrated"):
         if bkey in raw:
             cfg[bkey] = bool(raw[bkey])
     return cfg
@@ -284,12 +292,20 @@ def load_config(data_dir: Path) -> dict:
                 old.update(tex_pack="auto", tex_pack_migrated=True)
             if raw.get("internal_scale") == 1 and "internal_scale_migrated" not in raw:
                 old.update(internal_scale=0, internal_scale_migrated=True)
+            if "high_fps_migrated" not in raw:     # 0.2.0: once, so that updating shows the smoother notes
+                old["high_fps_migrated"] = True
+                old.update({"high_fps": "auto"} if raw.get("high_fps") == "off" else {})
+            if any(k in raw for k in metro_keymap.to_file("", "")):
+                # RecompLauncher writes only the action the player changed: write the swap back, so it shows it too
+                maps = metro_keymap.to_file(*metro_keymap.from_file(raw))
+                old.update({k: v for k, v in maps.items() if raw.get(k) != v})
             if old:
                 raw = {**raw, **old}
                 try:        # written back once: the in-game menu reads this file
                     write_atomic(path, json.dumps(raw, indent=2, sort_keys=True) + "\n")
                 except OSError:
                     pass
+            raw.pop("keymap", None)      # saved before the menus had fixed keys: the keyboard starts over
             return validate_config(raw)
     except (OSError, ValueError):
         pass
@@ -331,6 +347,7 @@ def prepared_editions(data_dir: Path) -> list:
 def save_config(data_dir: Path, cfg: Mapping) -> Path:
     norm = validate_config(cfg)
     path = Path(data_dir) / "launcher.json"
+    norm.update(metro_keymap.to_file(norm["keymap"], norm["padmap"]))
     write_atomic(path, json.dumps(norm, indent=2, sort_keys=True) + "\n")
     return path
 
@@ -481,6 +498,8 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
         cmd += ["--confirm", norm["confirm"]]
     if norm["high_fps"] != "auto":
         cmd += ["--high-fps", norm["high_fps"]]
+    if norm["video_upscale"] != "on":
+        cmd += ["--video-upscale", norm["video_upscale"]]
     if norm["vrr"] != "auto":
         cmd += ["--vrr", norm["vrr"]]
     pack = _pack_arg(edata, norm, norm["edition"]) if edata is not None else "off"
@@ -504,6 +523,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
     norm = validate_config(cfg)
     env = metro_env.game_env(base)
     env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the in-game options then offer "Restart the game" and "Open the launcher"
+    # the calibration speaks the launcher's language ("auto" also follows the Steam client's, which the game cannot see)
+    env["EMOTIONALSENSE_LANG"] = metro_i18n.language() if norm["language"] == "auto" else norm["language"]
     if restarted:
         env["EMOTIONALSENSE_UPDATE_SHOWN"] = "1"   # not a new opening: the update dialog does not come up again
     for rkey in RESPECT_KEYS + ("judgment",):
@@ -522,6 +543,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
         env["EMOTIONALSENSE_METRO_CONFIRM"] = norm["confirm"]
     if norm["high_fps"] != "auto":
         env["EMOTIONALSENSE_METRO_HIGH_FPS"] = norm["high_fps"]
+    if norm["video_upscale"] != "on":
+        env["EMOTIONALSENSE_METRO_VIDEO_UPSCALE"] = norm["video_upscale"]
     if norm["vrr"] != "auto":
         env["EMOTIONALSENSE_METRO_VRR"] = norm["vrr"]
     if norm["tex_pack"] != "off":

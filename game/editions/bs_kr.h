@@ -206,6 +206,19 @@
 #define METRO_FN_MEMSET                0010660C     /* guest memset(dst, val, n): CE 000FA700 */
 #define METRO_FN_LZO_DECOMPRESS        000F4178     /* guest lzo1x decompress(in, in_len, out, out_len*): CE 000E8048 */
 #define METRO_PANEL_OFF_CUR_TICK       0x00001A48u  /* u32 visual tick read by Panel::Render (6728) */
+/* Exact notes (lane.c): the note loop's draw, the two rectangle routines and the display list allocator */
+/* the note loop's draw (0x69F74) shares its caller's file, out of --wrap's reach: the rectangle calls name the note through the saved registers */
+#define METRO_LANE_RA_TAP(ra)          ((ra) == 0x00069E64u || (ra) == 0x00069F48u)
+#define METRO_LANE_RA_HOLD(ra)         ((ra) == 0x0006992Cu || (ra) == 0x00069A60u ? 1 : (ra) == 0x00069B24u ? 2 : (ra) == 0x00069BE0u ? 3 : 0)
+#define METRO_RA_LANE_SHORT            0x0006A044u   /* the note loop's call to its short note routine */
+#define METRO_RA_LANE_BARS             0x0006F5C8u   /* the bar line routine's last call before its loop */
+#define METRO_FN_RECT_4COL             0000D43C
+#define METRO_FN_RECT_1COL             0000D3F0
+#define METRO_FN_GU_GETMEM             00115BC4
+#define METRO_PANEL_OFF_TPB            6736u      /* ticks per beat */
+#define METRO_PANEL_OFF_LINE_Y         3960u      /* f32 */
+#define METRO_RA_BAR_SPRITE            0x00068F50u   /* the sprite routine calling RECT_1COL */
+#define METRO_RA_BAR_LOOP              0x0006F6D4u   /* the bar line loop calling that routine */
 #define METRO_FN_PANEL_RENDER          000704A8     /* Panel::Render(panel): cross-TU from metro_funcs_047.c */
 
 /* ---- Supersonic tribute (Round 33; docs/tribute.md). Supersonic is in the 4B list of the BS (CE: 5B only), song byte 27 (the CE has 28).
@@ -252,6 +265,8 @@
 #define METRO_EVENT_TYPE_GREEN     10u
 #define METRO_EVENT_TYPE_ANALOG    5u           /* the ordinary analog note, any direction */
 #define METRO_MUTE_ATTENUATION     (-5000)      /* Judge+412 / ScorePlayer+9596 at the start; 0 = full volume */
+#define METRO_JUDGE_OFF_WINDOW_ANY   60u       /* i32: how early or late an "any direction" note counts, in ticks, before the scale */
+#define METRO_JUDGE_OFF_WINDOW_SCALE 516u      /* f32 */
 #define METRO_JUDGE_OFF_VOLUME     412u         /* the Judge here is the object 0x00067ABC takes in a0 (not MainGame + 0x343F8) */
 #define METRO_JUDGE_OFF_HP         0x0000015Cu  /* f32 current HP/life (+0x160 is max_hp = 100.0f) */
 #define METRO_JUDGE_OFF_SP         160u
@@ -259,6 +274,7 @@
 #define METRO_SP_OFF_VOLUME        9596u
 #define METRO_LANE_SLOTS           9u
 #define METRO_INPUT_OFF_PRESSED    2u           /* u16 of the frame's input state (s0 of the Judge's per-note step 0x00066E8C): buttons newly pressed, bit = lane index */
+#define METRO_INPUT_OFF_TURNS      6u           /* u8 of the same state: how many times the stick has just changed direction */
 #define METRO_FN_SP_TICK           00077420     /* ScorePlayer tick getter (a0 = ScorePlayer): the hook of the strict key, see bsplay.c */
 #define METRO_RA_NOTE_STEP         0x00066ED8u  /* its return site in the Judge's per-note step 0x00066E8C (BS-JP 0x0005C924 is its holds half) */
 #define METRO_FN_JUDGE_RESET       00067ABC

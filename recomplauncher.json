@@ -164,6 +164,82 @@
       "defaults": { "buttons": "\"auto\"" }
     },
     {
+      "id": "keys", "label": "Keyboard", "group": "Controls",
+      "help": "The keys that play the songs. Menus always use the arrows, Enter, Esc, Shift, Tab, Ctrl and Backspace. Esc, F9, F11, F12 and the mouse cannot be used.",
+      "bindings": {
+        "max": 1,
+        "actions": [
+          { "label": "Track 1", "key": "kb_left" },
+          { "label": "Track 2", "key": "kb_up" },
+          { "label": "Track 3", "key": "kb_right" },
+          { "label": "Track 4", "key": "kb_square" },
+          { "label": "Track 5", "key": "kb_triangle" },
+          { "label": "Track 6", "key": "kb_circle" },
+          { "label": "Fever", "key": "kb_cross" },
+          { "label": "Speed Down / Track L", "key": "kb_l" },
+          { "label": "Speed Up / Track R", "key": "kb_r" },
+          { "label": "Pause", "key": "kb_start" },
+          { "label": "Turntable or stick left", "key": "kb_stick_left" },
+          { "label": "Turntable or stick right", "key": "kb_stick_right" },
+          { "label": "Analog trigger L", "key": "kb_trigger_left" },
+          { "label": "Analog trigger R", "key": "kb_trigger_right" },
+          { "label": "Spin the stick", "key": "kb_stick_spin" }
+        ]
+      },
+      "defaults": {
+        "kb_up": "Up",
+        "kb_left": "Left",
+        "kb_right": "Right",
+        "kb_cross": "Z",
+        "kb_circle": "X",
+        "kb_square": "A",
+        "kb_triangle": "S",
+        "kb_l": "Q",
+        "kb_r": "W",
+        "kb_start": "Return",
+        "kb_stick_left": "E",
+        "kb_stick_right": "R",
+        "kb_trigger_left": "",
+        "kb_trigger_right": "",
+        "kb_stick_spin": "Left Shift"
+      }
+    },
+    {
+      "id": "pad", "label": "Controller", "group": "Controls",
+      "help": "The controller button of each PSP button, by position (A is the bottom one). Press a button of the controller, not a key.",
+      "bindings": {
+        "max": 1,
+        "actions": [
+          { "label": "Up", "key": "pad_up", "pad": true },
+          { "label": "Down", "key": "pad_down", "pad": true },
+          { "label": "Left", "key": "pad_left", "pad": true },
+          { "label": "Right", "key": "pad_right", "pad": true },
+          { "label": "Cross", "key": "pad_cross", "pad": true },
+          { "label": "Circle", "key": "pad_circle", "pad": true },
+          { "label": "Square", "key": "pad_square", "pad": true },
+          { "label": "Triangle", "key": "pad_triangle", "pad": true },
+          { "label": "L", "key": "pad_l", "pad": true },
+          { "label": "R", "key": "pad_r", "pad": true },
+          { "label": "START", "key": "pad_start", "pad": true },
+          { "label": "SELECT", "key": "pad_select", "pad": true }
+        ]
+      },
+      "defaults": {
+        "pad_up": "D-Pad Up",
+        "pad_down": "D-Pad Down",
+        "pad_left": "D-Pad Left",
+        "pad_right": "D-Pad Right",
+        "pad_cross": "A",
+        "pad_circle": "B",
+        "pad_square": "X",
+        "pad_triangle": "Y",
+        "pad_l": "LB",
+        "pad_r": "RB",
+        "pad_start": "Start",
+        "pad_select": "Back"
+      }
+    },
+    {
       "id": "internal_scale", "label": "Internal resolution", "group": "Video",
       "help": "What the game draws at. 1x is the PSP's 480x272; Automatic follows the screen's resolution.",
       "choices": [
@@ -203,7 +279,7 @@
     },
     {
       "id": "high_fps", "label": "Frame rate limit", "group": "Video",
-      "help": "Automatic follows the screen (Vulkan) and smooths the notes when possible. Fixed keeps the original 60 fps. Timing and score do not change. On Windows, Automatic keeps 60 fps for now, and higher limits can slow the game down.",
+      "help": "Automatic follows the screen (Vulkan) and smooths the notes when possible. Fixed keeps the original 60 fps. Timing and score do not change.",
       "choices": [
         { "label": "Automatic", "set": { "high_fps": "\"auto\"" } },
         { "label": "Fixed", "set": { "high_fps": "\"off\"" } },
@@ -215,6 +291,15 @@
         { "label": "240 Hz", "set": { "high_fps": "\"240\"" } }
       ],
       "defaults": { "high_fps": "\"auto\"" }
+    },
+    {
+      "id": "video_upscale", "label": "Video upscaling", "group": "Video",
+      "help": "Upscales the background video with AMD FSR 1.0 and sharpening. Needs Vulkan and an internal resolution of 2x or more.",
+      "choices": [
+        { "label": "On", "set": { "video_upscale": "\"on\"" } },
+        { "label": "Off", "set": { "video_upscale": "\"off\"" } }
+      ],
+      "defaults": { "video_upscale": "\"on\"" }
     },
     {
       "id": "vrr", "label": "Variable refresh rate (VRR)", "group": "Video",

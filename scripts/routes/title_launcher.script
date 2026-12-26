@@ -1,0 +1,11 @@
+# Route: title_launcher (existing SD.BIN, EMOTIONALSENSE_LAUNCHER_BACK=1 -> Title -> L: the game closes by itself with exit code 75,
+# "open the launcher"). L is also held while the title comes up: that press must not count.
+# Button masks (PSP): 0008=START, 0100=L, 2000=CIRCLE
+
+# Skip opening 1.pmf
+120:0008:6
+160:2000:6
+200:0100:120
+
+# Title, steady by frame ~280
+380:0100:6

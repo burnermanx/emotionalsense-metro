@@ -1,5 +1,6 @@
 package com.burnermanx.emotionalsense.metro
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -35,6 +36,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_TOUCH_MODE = "touch_mode"
         const val EXTRA_TOUCH_LAYOUT = "touch_layout"
         const val EXTRA_TOUCH_HAPTICS = "touch_haptics"
+        const val EXTRA_TOUCH_HEIGHT = "touch_height"
+        const val EXTRA_TOUCH_SIDE = "touch_side"
         const val EXTRA_SKIP_OPENING = "skip_opening"
         const val EXTRA_CALIBRATE = "calibrate"
 
@@ -198,6 +201,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                     initialConfirmSwap = initialSwap,
                 )
                 overlay = ov
+                ov.raise = intent?.getIntExtra(EXTRA_TOUCH_HEIGHT, 0) ?: 0
+                ov.side = intent?.getIntExtra(EXTRA_TOUCH_SIDE, 0) ?: 0
                 mLayout.addView(ov, RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 layoutBuilt = true
             }
@@ -455,6 +460,12 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    /** Called from the game (JNI): the player quit it. The launcher behind it closes too. */
+    @Suppress("unused")
+    fun quitFromGame() {
+        runOnUiThread { getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() } }
+    }
+
     /** Called from the game (JNI): the options dialog's "Restart the game". */
     @Suppress("unused")
     fun restartFromGame() {
@@ -486,6 +497,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         safeSetTouchState(0, 128, 128, 0)
         val i = Intent(this, LauncherActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(LauncherActivity.EXTRA_OPEN_LAUNCHER, true)
         }
         startActivity(i)
         finishAndRemoveTask()

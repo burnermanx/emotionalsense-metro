@@ -61,17 +61,17 @@ AUDIO_OFFSET_STEP = 5
 
 # The option tabs: name, rows. Each row is a launcher.json key, or an action (texpack_build, texpack_queue, open_data).
 OPTION_TABS = (
-    ("video", ("renderer", "scale", "internal_scale", "fullscreen", "high_fps", "vrr")),
+    ("video", ("renderer", "scale", "internal_scale", "fullscreen", "high_fps", "video_upscale", "vrr")),
     ("textures", ("tex_pack", "tex_filter", "tex_model", "texpack_auto", "texpack_build", "texpack_queue")),
-    ("controls", ("buttons", "confirm", "keymap")),
+    ("controls", ("buttons", "confirm", "keymap", "padmap")),
     ("rules", ("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts")),
     ("audio", ("audio_buf", "audio_offset", "video_offset", "calibrate_av")),
     ("general", ("edition", "language", "theme", "app_update_check", "verbose", "perf", "trace_audio", "open_data")),
 )
-ACTIONS = ("keymap", "texpack_build", "texpack_queue", "open_data", "calibrate_av")
+ACTIONS = ("keymap", "padmap", "texpack_build", "texpack_queue", "open_data", "calibrate_av")
 CHOICES = {   # launcher.json key -> the values the left/right keys go through
     "renderer": metro_config.RENDERER_VALUES, "scale": tuple(range(0, 9)), "internal_scale": tuple(range(0, 9)),
-    "fullscreen": metro_config.FULLSCREEN_VALUES, "high_fps": metro_config.HIGH_FPS_VALUES, "vrr": metro_config.VRR_VALUES,
+    "fullscreen": metro_config.FULLSCREEN_VALUES, "high_fps": metro_config.HIGH_FPS_VALUES, "video_upscale": metro_config.VIDEO_UPSCALE_VALUES, "vrr": metro_config.VRR_VALUES,
     "tex_pack": metro_config.TEX_PACK_VALUES, "tex_filter": metro_config.TEX_FILTER_VALUES,
     "tex_model": metro_config.TEX_MODEL_VALUES, "texpack_auto": metro_config.UNLOCK_VALUES, "buttons": metro_config.BUTTONS_VALUES,
     "confirm": metro_config.CONFIRM_VALUES, "speed": metro_config.RESPECT_VALUES, "fever": metro_config.RESPECT_VALUES,
@@ -184,7 +184,8 @@ class Ui:
         self.screen = "play" if self.game_ready() else "setup"
         self.loading_note = "prepare.first_run"
         self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "calib_prompt": 0, "browse": 0, "keymap": 0}
-        self.km_capture = False                     # keymap screen: the next key pressed is the answer
+        self.km_capture = False                     # keymap screen: the next key (or button) pressed is the answer
+        self.km_pad = False                         # that screen shows the controller's map
         self.tab = 0
         self.iso: Optional[Path] = None
         self.iso_edition = metro_edition.DEFAULT    # the edition of the chosen disc (set_iso)
@@ -529,7 +530,7 @@ class Ui:
         return [(k, t("opt." + k), self.value_label(k)) for k in OPTION_TABS[self.tab][1] if (k != "edition" or two) and metro_edition.EDITION_ONLY.get(k, self.cfg["edition"]) == self.cfg["edition"]]
 
     def value_label(self, key: str) -> str:
-        if key == "keymap":
+        if key in ("keymap", "padmap"):
             n = len(self.cfg[key].split(",")) if self.cfg[key] else 0
             return t("val.keymap.custom", count=n) if n else t("val.keymap.default")
         if key in ACTIONS:
@@ -615,13 +616,23 @@ class Ui:
 
     def km_rows(self) -> list:
         """(action, label, key shown) for each action, then the restore row."""
+        if self.km_pad:
+            m = metro_keymap.pad_parse(self.cfg["padmap"])
+            return [(a, t("keymap.action." + a), m[a]) for a in metro_keymap.PAD_ACTIONS] + [("reset", t("padmap.reset"), "")]
         m = metro_keymap.parse(self.cfg["keymap"])
-        rows = [(a, t("keymap.action." + a), t("keymap.none") if m[a] == "none" else m[a]) for a in metro_keymap.ACTIONS]
+        rows = [(a, t("keymap.play." + a), t("keymap.none") if m[a] == "none" else "Shift" if a == "stick_spin" and m[a].endswith(" Shift") else m[a])
+                for a in metro_keymap.SHOWN]
         return rows + [("reset", t("keymap.reset"), "")]
 
     def km_got(self, name: Optional[str]) -> None:
-        """The key pressed while the screen waits for one (an SDL name, None when it has none we know)."""
+        """The key or button pressed while the screen waits for one (its name, None when it has none we know)."""
         self.km_capture, self.dirty = False, True
+        if self.km_pad:
+            m = metro_keymap.pad_parse(self.cfg["padmap"])
+            if metro_keymap.set_pad(m, self.km_rows()[self.sel["keymap"]][0], name):
+                self.cfg["padmap"] = metro_keymap.pad_serialize(m)
+                self.save()
+            return
         m = metro_keymap.parse(self.cfg["keymap"])
         if name is None or metro_keymap.set_key(m, self.km_rows()[self.sel["keymap"]][0], name) != metro_keymap.OK:
             self.message = t("keymap.reserved")
@@ -629,24 +640,41 @@ class Ui:
         self.cfg["keymap"], self.message = metro_keymap.serialize(m), ""
         self.save()
 
+    def draw_key_map(self, img, top, sel_act):
+        th_, d = self.theme, ImageDraw.Draw(img)
+        m = metro_keymap.parse(self.cfg["keymap"])
+        for act, cap, x, row, hw in metro_keymap.BOXES:
+            y = top + row * 48
+            on = act == sel_act
+            d.rounded_rectangle((x - hw, y, x + hw, y + 26), 5, fill=th_.on_band if on else None, outline=th_.dim)
+            for s, size, cy, col in ((cap, 13, y - 9, th_.dim), (metro_keymap.box_name(m[act]), 17, y + 13, th_.on_band if on else th_.text)):
+                v = self.text(s, size, col)
+                if v.width > 2 * hw - 6:
+                    v = v.resize((2 * hw - 6, v.height))
+                img.alpha_composite(v, (x - v.width // 2, cy - v.height // 2))
+
     def draw_keymap(self, img):
         th_ = self.theme
-        self._title(img, "OPTIONS", "KEY ", "MAP")
+        self._title(img, "OPTIONS", "PAD " if self.km_pad else "KEY ", "MAP")
         rows = self.km_rows()
         sel = self.sel["keymap"]
-        first, vis = self.item_window(len(rows), sel, 176, 34)
+        y0 = 176
+        if not self.km_pad:
+            self.draw_key_map(img, 166, rows[sel][0])
+            y0 = 264
+        first, vis = self.item_window(len(rows), sel, y0, 34)
         band = self.assets()["band"]
         for j, (_, label, key) in enumerate(rows[first:first + vis]):
-            i, y = first + j, 176 + j * 34
+            i, y = first + j, y0 + j * 34
             if i == sel:
                 img.alpha_composite(band.resize((848, band.height - 6)), (32, y - 14))
             col = th_.on_band if i == sel else th_.text
             img.alpha_composite(self.text(label, 22, col), (56, y - 2))
             if key:
-                v = self.text(t("keymap.press") if self.km_capture and i == sel else key, 22, th_.on_band if i == sel else th_.dim)
+                v = self.text(t("padmap.press" if self.km_pad else "keymap.press") if self.km_capture and i == sel else key, 22, th_.on_band if i == sel else th_.dim)
                 img.alpha_composite(v, (860 - v.width - 28, y - 2))
-        for j, ln in enumerate(self.wrap(self.message or t("keymap.hint"), 15, 860)[:2]):
-            img.alpha_composite(self.text(ln, 15, th_.dim), (56, 465 + j * 18))
+        for j, ln in enumerate(self.wrap(self.message or t("padmap.hint" if self.km_pad else "keymap.hint"), 15, 860)[:2]):
+            img.alpha_composite(self.text(ln, 15, th_.dim), (56, 452 + j * 18))
         self._footer(img)
 
     # -- textures -------------------------------------------------------------
@@ -836,7 +864,7 @@ class Ui:
                     host.quit()
         elif s == "keymap":
             rows = self.km_rows()
-            if self.km_capture:                     # only a pad gets here: the keyboard's keys go to km_got
+            if self.km_capture:                     # the key or button waited for goes to km_got
                 if k == "back":
                     self.km_capture = False
             elif k == "back":
@@ -845,7 +873,7 @@ class Ui:
                 self.sel[s], self.message = (self.sel[s] + (1 if k == "down" else -1)) % len(rows), ""
             elif k == "ok":
                 if rows[self.sel[s]][0] == "reset":
-                    self.cfg["keymap"], self.message = "", ""
+                    self.cfg["padmap" if self.km_pad else "keymap"], self.message = "", ""
                     self.save()
                 else:
                     self.km_capture, self.message = True, ""
@@ -889,8 +917,9 @@ class Ui:
         if key == "edition":
             self.set_edition(d)
             return
-        if key == "keymap":
+        if key in ("keymap", "padmap"):
             if d > 0:                               # OK or right
+                self.km_pad = key == "padmap"
                 self.goto("keymap")
                 self.sel["keymap"], self.km_capture = 0, False
             return
@@ -997,17 +1026,18 @@ class App:
         import metro_kit
         self.pad = metro_pad.Pad(metro_kit.default_kit_dir())     # on Windows the kit's SDL2.dll is the only one there is
         self.from_pad = False
+        self.pad_held = None                        # controller map: the buttons held at the last look
         self.pad.confirm, self.pad.style = ui.cfg["confirm"], ui.cfg["buttons"]
         self.tick()
         if self.pad.available:
             self.pad_tick()
 
     def press(self, k: str, from_pad: bool = False, ev=None):
-        if ev is not None and self.ui.screen == "keymap" and self.ui.km_capture:
+        if ev is not None and self.ui.screen == "keymap" and self.ui.km_capture and not self.ui.km_pad:
             if ev.keysym == "Escape":
                 self.ui.km_capture = False
             else:
-                self.ui.km_got(metro_keymap.from_tk(ev.keysym, ev.char))
+                self.ui.km_got(metro_keymap.from_tk(ev.keysym, ev.char, ev.keycode))
         elif not k:
             return
         else:
@@ -1039,6 +1069,15 @@ class App:
             self.pad.confirm, self.pad.style = options
             self.pad.rearm()            # what is held does not change meaning under the player's thumb
         keys = self.pad.poll()
+        if self.ui.screen == "keymap" and self.ui.km_pad and self.ui.km_capture:
+            down = self.pad.down()                  # the raw buttons: the first one newly pressed is the answer
+            if self.pad_held is not None and down - self.pad_held:
+                self.ui.km_got(sorted(down - self.pad_held)[0])
+                self.pad.rearm()
+                self.redraw()
+            self.pad_held, keys = down, []
+        else:
+            self.pad_held = None
         if self.pad.kind != self.ui.pad_kind:
             self.ui.pad_kind, self.ui.dirty = self.pad.kind, True
         if not self.ui.running and not self.modal:
@@ -1169,8 +1208,17 @@ class App:
                 self.q.put(("au_fail", t("appupdate.failed", error=str(e))))
         threading.Thread(target=work, daemon=True).start()
 
+    def auto_launch(self) -> bool:
+        """Opening the program opens the game, when it is prepared by this version; L on its title comes back to the window."""
+        ui = self.ui
+        opts = metro_pipeline.PipelineOptions(iso=Path("."), data_dir=ui.data, edition=ui.cfg["edition"])
+        if ui.screen == "play" and metro_pipeline.Pipeline(opts).is_prepared():
+            self.launch()
+        return ui.running is not None
+
     def launch(self, calibrate: bool = False, restarted: bool = False):
         ui = self.ui
+        self.calibrating = calibrate
         if not ui.game_ready():
             ui.message = t("main.game_missing")
             return
@@ -1253,6 +1301,11 @@ class App:
                 if ui.running:
                     self.root.after(60, self.tick)
                     return
+            # the player quit the game: everything closes, unless there is a report to show or the launcher only asked for a calibration
+            if code == 0 and not getattr(self, "calibrating", False) and not any(
+                    metro_launcher.has_report(e, code, self.crashes_before[e], self.game_started) for e in self.edatas):
+                self.quit()
+                return
             ui.message = t("main.game_ended", code=code) if code not in (0, metro_config.GAME_EXIT_OPEN_LAUNCHER, metro_config.GAME_EXIT_UPDATE) else ""
             ui.dirty = True
             self.pad.rearm()
@@ -1291,7 +1344,8 @@ def smoke(data: Path, steps: Optional[list] = None, show: bool = False) -> int:
     return 0
 
 
-def run_gui(data: Path, jobs: int, iso: Optional[Path] = None, update_error: str = "") -> int:
+def run_gui(data: Path, jobs: int, iso: Optional[Path] = None, update_error: str = "", auto: bool = False) -> int:
+    """`auto` (the program opened by the player, not a window the game or a frontend asked for): a prepared game starts at once."""
     ui = Ui(data, jobs)
     app = App(ui)
     if iso is not None:
@@ -1301,6 +1355,8 @@ def run_gui(data: Path, jobs: int, iso: Optional[Path] = None, update_error: str
         app.after_start()
         if update_error:
             ui.message, ui.dirty = t("appupdate.failed", error=update_error), True   # the first frame is already drawn
+        elif auto:
+            app.auto_launch()
     app.run()
     return 0
 
@@ -1324,9 +1380,9 @@ def shots(out: Path, data: Path, langs=None, themes=("light", "dark")) -> list:
                                                      "DJ Max Portable - Clazziquai Edition (Korea) (En,Ja,Ko).chd")]
             ui.browse_dir, ui.sel["browse"] = Path("/home/deck/Downloads"), 2
             screens = [("setup", None), ("browse", None), ("loading", None), ("play", None), ("texpack", "confirm"), ("texpack", "working"), ("texpack", "done")]
-            screens += [("options", i) for i in range(len(OPTION_TABS))] + [("keymap", None)]
+            screens += [("options", i) for i in range(len(OPTION_TABS))] + [("keymap", None), ("keymap", "pad")]
             for name, sub in screens:
-                ui.screen, ui.prev_img = name, None
+                ui.screen, ui.prev_img, ui.km_pad = name, None, sub == "pad"
                 ui.game_ready = lambda n=name: n == "play"      # the PLAY shot shows the Play row
                 if name == "texpack":
                     ui.tp_state, ui.progress = sub, 0.42

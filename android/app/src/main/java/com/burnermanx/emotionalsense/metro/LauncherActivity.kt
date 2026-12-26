@@ -40,10 +40,11 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         private const val REQ_NOTIF_PERM = 1003
         private const val STATE_ISO_URI = "iso_uri"
         private const val STATE_ISO_NAME = "iso_name"
-        private const val PREFS = "metro_prefs"
+        const val PREFS = "metro_prefs"
         const val EXTRA_RELAUNCH_EDITION = "relaunch_edition"
         const val EXTRA_SKIP_OPENING = "skip_opening"
         const val EXTRA_APP_UPDATE = "app_update"
+        const val EXTRA_OPEN_LAUNCHER = "open_launcher"
         /** Not exported alias of this activity (manifest): only the app itself may ask for a relaunch. */
         const val RELAUNCH_ALIAS = "com.burnermanx.emotionalsense.metro.Relaunch"
     }
@@ -56,6 +57,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     private var theme: MetroTheme = MetroThemes.LIGHT
     private var screen: Screen = Screen.SETUP
     private var setupBack = false
+    private var autoLaunchDone = false
     private var optionsTab = 0
     private var edition: String = Edition.DEFAULT
     private var manualEditionSelected = false
@@ -118,6 +120,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         assets = MetroAssets(this)
+        autoLaunchDone = savedInstanceState != null
         cfg = MetroConfig.load(filesDir)
         // the game reads this file, not the launcher's defaults: a config written before "judgment" existed is completed here
         val saved = runCatching { File(filesDir, "launcher.json").readText() }.getOrDefault("")
@@ -474,7 +477,17 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 screen = if (readyEditions.isNotEmpty() || snapshot?.preparedSoExists == true) Screen.PLAY else Screen.SETUP
                 syncUiState()
             }
+            autoLaunch()
         }
+    }
+
+    /** Opening the app opens the game when it is ready; only then, not when the launcher comes back. L on the title opens the launcher. */
+    private fun autoLaunch() {
+        if (autoLaunchDone) return
+        autoLaunchDone = true
+        if (intent?.getBooleanExtra(EXTRA_OPEN_LAUNCHER, false) == true || intent?.component?.className == RELAUNCH_ALIAS) return
+        if (switchingGame || showCalibPrompt || PrepareJob.busy || snapshot?.readiness != ReadinessState.READY) return
+        launchGame()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -803,6 +816,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             .putExtra(GameActivity.EXTRA_EDITION, edition)
             .putExtra(GameActivity.EXTRA_TOUCH_MODE, touchMode)
             .putExtra(GameActivity.EXTRA_TOUCH_LAYOUT, touchLayout)
+            .putExtra(GameActivity.EXTRA_TOUCH_HEIGHT, getSharedPreferences(PREFS, MODE_PRIVATE).getInt("touch_height", 0))
+            .putExtra(GameActivity.EXTRA_TOUCH_SIDE, getSharedPreferences(PREFS, MODE_PRIVATE).getInt("touch_side", 0))
             .putExtra(GameActivity.EXTRA_TOUCH_HAPTICS, touchHaptics)
             .putExtra(GameActivity.EXTRA_SKIP_OPENING, skipOpening || calibrate)
             .putExtra(GameActivity.EXTRA_CALIBRATE, calibrate)
@@ -840,6 +855,10 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     }
 
     private fun setOptionValue(key: String, value: Any) {
+        if (key == "touch_position") {
+            startActivity(Intent(this, TouchPositionActivity::class.java))
+            return
+        }
         if (key == "touch_mode") {
             val v = value.toString()
             if (v in MetroConfig.TOUCH_MODE_VALUES) {
@@ -881,6 +900,10 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     }
 
     private fun onOptionChanged(key: String, dir: Int) {
+        if (key == "touch_position") {
+            if (dir != 0) setOptionValue(key, dir)
+            return
+        }
         if (key == "touch_mode") {
             val i = MetroConfig.TOUCH_MODE_VALUES.indexOf(touchMode).let { if (it < 0) 0 else it }
             touchMode = MetroConfig.TOUCH_MODE_VALUES[(i + dir + MetroConfig.TOUCH_MODE_VALUES.size) % MetroConfig.TOUCH_MODE_VALUES.size]

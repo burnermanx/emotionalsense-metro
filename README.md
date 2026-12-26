@@ -78,14 +78,14 @@ launcher's options. Under RecompLauncher or Quiver it never runs: they update th
    decrypts `EBOOT.BIN`, recompiles the game to C and compiles it with the compiler
    it carries. This happens once (about a minute on a modern machine) and again when
    the launcher or the disc changes.
-2. Press **Play**. The language of the launcher follows the system (Portuguese of
+2. Press **Play**. From then on, opening the program opens the game; for the launcher, press L on the title screen. The language of the launcher follows the system (Portuguese of
    Brazil, English, Spanish, Japanese, Korean); the Spanish, Japanese and Korean
    texts are machine-written and need review by a native speaker.
 3. The first start of a new data folder asks for a player name, like the PSP game.
 4. Android: the same flow in the native Jetpack Compose launcher; the first preparation takes longer on a phone,
    and after preparation the launcher offers a one-time audio/video calibration prompt. With both discs
    prepared, switch editions in one tap in the launcher (or use the top-center title-screen buttons to swap
-   discs or open in-game options); PC changes editions from the title screen's L/R switch inside the same
+   discs or open in-game options); PC changes editions from the title screen's R switch inside the same
    window (when both saves exist). Android offers adaptive curved-fan touch controls (with a floating analog
    stick and configurable haptic feedback) or a classic pad, and automatically hides the overlay when a
    physical or built-in gamepad is connected; the AI texture pack is PC-only.
@@ -113,17 +113,19 @@ under `editions/bs_kr/`. Nothing is written to the registry, and nothing is sent
 | Z / X / A / S | A / B / X / Y | × / ○ / □ / △ |
 | Q / W | LB, LT / RB, RT | L / R |
 | E / R | LT / RT | analog stick left / right |
+| Shift (hold) | -- | spins the analog stick for Black Square's stick notes; the game picks the direction a note asks for |
 | Enter / Backspace | Start / Back | Start / Select |
 | Alt+Enter | | borderless full screen <-> window |
 | F11 | | full screen at the rate chosen in the launcher <-> window |
 | Esc | | on the title screen: quit the game (asks first) |
+| Q | LB, LT | on the title screen: open the launcher |
 
 On the computer each key can be changed: the launcher's **Options > Controls > Keyboard**, or **Keyboard** in the
 game's own options (SELECT on the title screen).
 
 In the menus **× (A on an Xbox pad) confirms and ○ (B) cancels**; on a Nintendo controller A confirms and B cancels.
 The launcher's **Confirm button** option can fix it to × or ○. It only applies to menus, never to the lanes (the
-Korean discs themselves confirm with ○). Quitting from the title screen returns to the launcher.
+Korean discs themselves confirm with ○). Quitting from the title screen closes everything; L there opens the launcher.
 
 Android supports **adaptive touch controls** (curved-fan gameplay layouts matching 2B/4B/5B/6B/FX with
 lane-color highlights, a floating drag-anywhere analog stick, and screen-aware menu buttons), a refreshed
@@ -142,7 +144,7 @@ a restart are applied by **Restart the game**.
 | Theme | the launcher's look: follow the system, the light Clazziquai Edition look or the dark Black Square look |
 | Internal resolution | **Automatic** (follows the screen's resolution, up to 4x) or 1x to 8x; 1x is the PSP's 480x272 |
 | Window scale / mode | window size and whether the game starts in a window or full screen |
-| Frame rate limit | **Auto** follows the screen and smooths the notes when possible (on Linux and Steam Deck, 60 Hz screens too); **Fixed** keeps the original 60 fps; **Unlimited** goes up to the screen's rate; timing and score do not change. On Windows, **Auto** stays at 60 fps for now, and **Unlimited** or a number can slow the game to half speed |
+| Frame rate limit | **Auto** follows the screen and smooths the notes when possible (60 Hz screens too); **Fixed** keeps the original 60 fps; **Unlimited** goes up to the screen's rate; timing and score do not change |
 | Speed system | **Original**: the PSP speeds. **Respect**: Auto Velocity, steps of 0.1 from 1.0 to 7.0, the same look at any BPM |
 | Fever mode | **Original**: the × button. **Respect**: the Fever starts by itself and the lane keeps your speed (on Black Square, pick a Fever effector with △ on song select: with OFF there is no Fever) |
 | Scoring system | **Original**: the PSP score. **Respect**: your judgment percentage out of 1,000,000 |

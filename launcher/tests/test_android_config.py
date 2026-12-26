@@ -83,7 +83,7 @@ class AndroidConfig(unittest.TestCase):
         self.assertIn("renderer", keys)
         self.assertIn("theme", keys)
         known = set(metro_config.CONFIG_DEFAULTS) | {
-            "touch_mode", "touch_layout", "touch_haptics", "export_logs", "calibrate_av",
+            "touch_mode", "touch_layout", "touch_position", "touch_haptics", "export_logs", "calibrate_av",
         }
         self.assertEqual(set(keys) - known, set())
 

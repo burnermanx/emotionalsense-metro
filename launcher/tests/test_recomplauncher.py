@@ -13,6 +13,7 @@ sys.path.insert(0, str(LAUNCHER_DIR))
 
 import metro_config  # noqa: E402
 import metro_edition  # noqa: E402
+import metro_keymap as km  # noqa: E402
 import metro_launcher  # noqa: E402
 import metro_pipeline  # noqa: E402
 
@@ -35,6 +36,7 @@ class Manifest(unittest.TestCase):
             "buttons": metro_config.BUTTONS_VALUES,
             "confirm": metro_config.CONFIRM_VALUES,
             "high_fps": metro_config.HIGH_FPS_VALUES,
+            "video_upscale": metro_config.VIDEO_UPSCALE_VALUES,
             "vrr": metro_config.VRR_VALUES,
             "tex_pack": metro_config.TEX_PACK_VALUES,
             "tex_filter": metro_config.TEX_FILTER_VALUES,
@@ -46,6 +48,8 @@ class Manifest(unittest.TestCase):
             values[key] = vals
         values["judgment"] = metro_config.JUDGMENT_VALUES
         for sid, s in self.by_id.items():
+            if "bindings" in s:         # test_key_and_controller_lists_match_the_launcher
+                continue
             self.assertIn(sid, metro_config.CONFIG_DEFAULTS, sid)
             self.assertEqual(json.loads(s["defaults"][sid]), metro_config.CONFIG_DEFAULTS[sid], sid)
             if "slider" in s:
@@ -62,11 +66,20 @@ class Manifest(unittest.TestCase):
     # launcher.json keys the frontend does not offer, on purpose: diagnostics, the AI pack's builder options, internal state
     # app_update_check: never used under RecompLauncher (it updates the program itself and forbids the check)
     NOT_OFFERED = {"edition",           # each game's tile starts its own (games[].args)
-                   "keymap",            # a key capture: the launcher's and the game's own screens
-                   "app_update_check", "fps", "verbose", "perf", "trace_audio", "tex_model", "texpack_auto", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated"}
+                   "keymap", "padmap",  # offered as the "keys" and "pad" lists, one entry per action
+                   "app_update_check", "fps", "verbose", "perf", "trace_audio", "tex_model", "texpack_auto", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated", "high_fps_migrated"}
 
     def test_every_metro_option_is_offered_or_left_out_on_purpose(self):
         self.assertEqual(set(metro_config.CONFIG_DEFAULTS) - set(self.by_id), self.NOT_OFFERED)
+
+    def test_key_and_controller_lists_match_the_launcher(self):
+        written = km.to_file("", "")
+        for sid, prefix, actions, pad in (("keys", "kb_", km.SHOWN, False), ("pad", "pad_", km.PAD_ACTIONS, True)):
+            b, d = self.by_id[sid]["bindings"], self.by_id[sid]["defaults"]
+            self.assertEqual([a["key"] for a in b["actions"]], [prefix + a for a in actions])
+            self.assertEqual([a.get("pad", False) for a in b["actions"]], [pad] * len(actions))
+            self.assertEqual(d, {prefix + a: written[prefix + a] for a in actions})
+            self.assertEqual(b["max"], 1)
 
     def test_sliders_cover_what_the_launcher_accepts(self):
         for key, ok in (("audio_offset", metro_config.valid_audio_offset), ("video_offset", metro_config.valid_video_offset)):

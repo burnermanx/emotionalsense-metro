@@ -3,12 +3,20 @@
 #include "av_offset.h"
 #include "bsplay.h"
 #include "calibrate.h"
+#include "lane.h"
 
+#include <psprecomp/audio_hist.h>
 #include <psprecomp/cpu.h>
+#include <psprecomp/hle.h>
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
 
+#include <stdio.h>
 #include <string.h>
+#include <time.h>
+#ifdef PSPRECOMP_SDL2
+#include <SDL_audio.h>
+#endif
 
 int metro_audio_offset_ms = 0;
 int metro_video_offset_ms = 0;
@@ -55,6 +63,7 @@ void METRO_WRAP(METRO_FN_PANEL_RENDER)(void) {
     if (off == 0 || psp_read32(METRO_SCENE_WORD) != METRO_SCENE_MAINGAME ||
         panel < 0x08000000u || panel >= 0x0A000000u ||
         !psp_mem_ptr(panel + METRO_PANEL_OFF_CUR_TICK, 4)) {
+        metro_lane_frame(0);
         METRO_REAL(METRO_FN_PANEL_RENDER)();
         return;
     }
@@ -67,7 +76,78 @@ void METRO_WRAP(METRO_FN_PANEL_RENDER)(void) {
     const uint32_t saved = psp_read32(panel + METRO_PANEL_OFF_CUR_TICK);
     const uint32_t shifted = metro_video_offset_shift_tick(saved, off, bpm);
     if (shifted != saved) psp_write32(panel + METRO_PANEL_OFF_CUR_TICK, shifted);
+    metro_lane_frame((int32_t)(shifted - saved));
     METRO_REAL(METRO_FN_PANEL_RENDER)();
     if (shifted != saved) psp_write32(panel + METRO_PANEL_OFF_CUR_TICK, saved);
 }
 #endif
+
+/* ---- sync.log ---------------------------------------------------------------
+ * The notes run on the system clock and the music is a stream started beside them; nothing ties the two afterwards. So this
+ * compares, song by song, the time the note clock ran (state "playing") with the sound each channel really played. "behind" is
+ * their difference: tens of ms on the music channel are the normal queue; a value that differs between starts is the bug. */
+static char g_sync_path[1300];
+
+void metro_sync_log_dir(const char *logs_dir) { snprintf(g_sync_path, sizeof g_sync_path, "%s/sync.log", logs_dir); }
+
+static uint64_t mono_us(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+}
+
+static void sync_line(const char *line) {
+    static int started;
+    FILE *f = g_sync_path[0] ? fopen(g_sync_path, started ? "a" : "w") : NULL;
+    if (f) { fprintf(f, "%s\n", line); fclose(f); started = 1; }
+    psp_log("sync: %s\n", line);
+}
+
+void metro_sync_tick(void) {
+    static uint32_t app0, last_tick, last_state;
+    static uint64_t prev_us, play_us, next_us, played0[16], silence0[16];
+    static int armed = 1;
+    if (psp_read32(METRO_SCENE_WORD) != METRO_SCENE_MAINGAME) { armed = 1; last_state = 0; return; }
+    const uint32_t app = psp_read32(METRO_APP_PTR);
+    if (app < 0x08000000u || app >= 0x0A000000u) return;
+    const uint32_t state = psp_read32(app + METRO_MG_OFF_SP_STATE), tick = psp_read32(app + METRO_MG_OFF_SP + METRO_SP_OFF_TICK);
+    const uint64_t now = mono_us();
+    if (app != app0 || tick < last_tick) armed = 1;     /* a new song, or "Retry" */
+    app0 = app;
+    last_tick = tick;
+    char line[512];
+    if (armed && state == 1) {
+        armed = 0;
+        play_us = 0;
+        next_us = 1000000u;
+        uint32_t q;
+        for (int c = 0; c < 16; c++)
+            if (!psp_audio_channel_stats(c, &played0[c], &silence0[c], &q)) played0[c] = silence0[c] = 0;
+        const char *drv = "none";
+#ifdef PSPRECOMP_SDL2
+        if (SDL_GetCurrentAudioDriver()) drv = SDL_GetCurrentAudioDriver();
+#endif
+        snprintf(line, sizeof line, "song start vblank=%llu driver=%s queue_target=%u ms", (unsigned long long)psp_display_vblanks(), drv,
+                 psp_audio_host_target_frames() * 10u / 441u);
+        sync_line(line);
+    } else if (state == 1 && last_state == 1) {
+        play_us += now - prev_us;
+    } else if (state == 1 && last_state == 2 && !armed) {
+        sync_line("resumed");
+        next_us = play_us + 2000000u;
+    }
+    prev_us = now;
+    last_state = state;
+    if (armed || state != 1 || play_us < next_us) return;
+    int n = snprintf(line, sizeof line, "  at %llu ms:", (unsigned long long)(play_us / 1000u));
+    for (int c = 0; c < 16 && n < (int)sizeof line - 80; c++) {
+        uint64_t played, silence;
+        uint32_t queued;
+        if (!psp_audio_channel_stats(c, &played, &silence, &queued) || played == played0[c]) continue;
+        const long long ms = (long long)((played - played0[c]) * 10u / 441u);
+        n += snprintf(line + n, sizeof line - (size_t)n, " ch%d played=%lld behind=%lld silence=%llu queued=%u;", c, ms,
+                      (long long)(play_us / 1000u) - ms, (unsigned long long)((silence - silence0[c]) * 10u / 441u), queued * 10u / 441u);
+    }
+    sync_line(line);
+    next_us = play_us < 32000000u ? play_us * 2u : ~(uint64_t)0;
+}

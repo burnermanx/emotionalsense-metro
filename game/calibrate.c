@@ -1,10 +1,15 @@
 /* calibrate.c -- In-engine Audio, Video and Input Calibration inside native MainGame (CE & BS). */
 #define _POSIX_C_SOURCE 200112L
 #include "calibrate.h"
+#include "buttons.h"
 #include "calib_song.h"
 
 #include <math.h>
 #include <stdlib.h>
+#ifdef PSPRECOMP_SDL2
+#include <SDL_locale.h>
+#include <SDL_stdinc.h>
+#endif
 
 /* Audio stage: the window is one beat wide and lopsided, latency only delays a tap, up to METRO_AUDIO_OFFSET_MAX (300 ms). */
 #define CAL_TAP_EARLY_MS 150
@@ -62,6 +67,7 @@ int metro_calib_compute_median_ms(const int *samples, int n, int *out_median_ms,
 
 #include "av_offset.h"
 #include "calib_song.h"
+#include "calib_text.h"
 #include "dialog.h"
 #include "edition.h"
 #include "mfont.h"
@@ -127,6 +133,7 @@ static int g_from_launcher;
 static int g_auto_req;
 static int g_exit_code;
 static char g_root[1100];
+static void pick_lang(void);
 
 static int g_flow_full;
 static int g_pending_stage;
@@ -364,6 +371,7 @@ void metro_calibrate_reset(void) {
 }
 
 void metro_calibrate_open(int from_launcher) {
+    pick_lang();
     g_pending_stage = 0;
     g_from_launcher = from_launcher;
     g_exit_code = 0;
@@ -924,6 +932,30 @@ static void draw_box(uint32_t *px, int w, int h, float x0, float y0, float x1, f
     fill_rect(px, w, h, x1 - 1.5f, y0, x1, y1, border, 1.0f);
 }
 
+/* The calibration's language: EMOTIONALSENSE_LANG (test aid), launcher.json "language" ("auto": none), then the system's. */
+static int g_lang;
+
+static int lang_of(const char *code) {
+    static const char *const k[CALIB_LANGS] = { "en", "pt", "es", "ja", "ko" };
+    for (int i = 0; code && i < CALIB_LANGS; i++)
+        if (!strncmp(code, k[i], 2)) return i;
+    return -1;
+}
+
+static void pick_lang(void) {
+    char v[16] = "";
+    int l = lang_of(getenv("EMOTIONALSENSE_LANG"));
+    if (l < 0 && g_root[0] && es_json_get(g_root, "language", v, (int)sizeof v)) l = lang_of(v);
+#ifdef PSPRECOMP_SDL2
+    SDL_Locale *loc = l < 0 ? SDL_GetPreferredLocales() : NULL;
+    for (int i = 0; loc && loc[i].language && l < 0; i++) l = lang_of(loc[i].language);
+    SDL_free(loc);
+#endif
+    g_lang = l < 0 ? 0 : l;
+}
+
+#define T(id) k_calib_text[CT_##id][g_lang]
+
 static void draw_text(uint32_t *px, int w, int h, const char *s, int bold, float em480, float x480, float y480, uint32_t rgb) {
     float sc = (float)h / 272.0f;
     mfont_draw(px, w, h, s, bold, em480 * sc, x480 * ((float)w / 480.0f), y480 * sc, rgb, 1.0f);
@@ -932,7 +964,47 @@ static void draw_text(uint32_t *px, int w, int h, const char *s, int bold, float
 static void draw_text_center(uint32_t *px, int w, int h, const char *s, int bold, float em480, float cx480, float y480, uint32_t rgb) {
     float sc = (float)h / 272.0f;
     float tw = mfont_width(s, bold, em480 * sc) / ((float)w / 480.0f);
+    const float room = cx480 > 300.0f ? 124.0f : 356.0f;    /* the side box of the video and test stages, or a panel */
+    if (tw > room) { em480 *= room / tw; tw = room; }
     draw_text(px, w, h, s, bold, em480, cx480 - tw * 0.5f, y480, rgb);
+}
+
+/* A line of hints, each a picture of the button or key and what it does, centred on (240, y). `key` draws a pill with that
+ * name; without it, `face` 1 is the confirm button and 2 the cancel button of the style in use. */
+typedef struct { const char *key; int face; const char *word; } cal_hint;
+
+static void draw_hints(uint32_t *px, int w, int h, float y, uint32_t rgb, const cal_hint *hint, int n) {
+    const float ux = (float)w / 480.0f, sc = (float)h / 272.0f, ry = 5.5f, gap = 3.0f, sep = 14.0f;
+    float width[4], total = 0.0f, em = 8.5f;
+again:
+    total = 0.0f;
+    for (int i = 0; i < n; i++) {
+        const float icon = hint[i].key ? mfont_width(hint[i].key, 1, 7.0f * sc) / ux + 8.0f : 2.0f * ry;
+        width[i] = icon + gap + mfont_width(hint[i].word, 0, em * sc) / ux;
+        total += width[i] + (i ? sep : 0.0f);
+    }
+    if (total > 372.0f && em > 6.0f) { em -= 0.5f; goto again; }
+    float x = 240.0f - total * 0.5f;
+    for (int i = 0; i < n; i++) {
+        const float icon = width[i] - gap - mfont_width(hint[i].word, 0, em * sc) / ux, cy = y - 3.0f;
+        int shape = 0;
+        char face = 0;
+        if (!hint[i].key) face = hint[i].face == 1 ? metro_buttons_confirm_face(&shape) : metro_buttons_cancel_face(&shape);
+        /* the chip: a rounded box in the dialog's dark grey */
+        for (int py = (int)((cy - ry) * sc); py <= (int)((cy + ry) * sc); py++)
+            for (int qx = (int)(x * ux); qx <= (int)((x + icon) * ux); qx++) {
+                const float r = (hint[i].key ? 2.5f : ry) * sc;
+                const float dx = fabsf((float)qx + 0.5f - (x + icon * 0.5f) * ux) - (icon * 0.5f * ux - r), dy = fabsf((float)py + 0.5f - cy * sc) - (ry * sc - r);
+                const float d = sqrtf((dx > 0 ? dx * dx : 0) + (dy > 0 ? dy * dy : 0)) - r;
+                if (d < 0.0f) fill_rect(px, w, h, (float)qx / ux, (float)py / sc, (float)(qx + 1) / ux, (float)(py + 1) / sc, 0x303030u, d < -1.0f ? 1.0f : -d);
+            }
+        const char letter[2] = { face == 'x' ? 'X' : face == 'o' ? 'O' : face == 's' ? 0 : face, 0 };
+        const char *t = hint[i].key ? hint[i].key : letter;
+        const float tem = hint[i].key ? 7.0f : 7.5f;
+        draw_text(px, w, h, t, 1, tem, x + (icon - mfont_width(t, 1, tem * sc) / ux) * 0.5f, cy + 0.357f * tem, 0xFFFFFFu);
+        draw_text(px, w, h, hint[i].word, 0, em, x + icon + gap, y, rgb);
+        x += width[i] + sep;
+    }
 }
 
 static uint64_t fnv_mix(uint64_t h, uint64_t v) {
@@ -992,32 +1064,26 @@ int metro_calibrate_draw(uint32_t *px, int w, int h) {
 
     if (ph == PHASE_LOADING || ph == PHASE_LEAVING) {
         fill_rect(px, w, h, 0, 0, 480, 272, 0x08090Eu, 0.96f);
-        draw_text_center(px, w, h, ph == PHASE_LEAVING ? "Returning..." : "Loading calibration stage...", 1, 12.0f, 240, 140, 0xFFFFFFu);
+        draw_text_center(px, w, h, ph == PHASE_LEAVING ? T(RETURNING) : T(LOADING), 1, 12.0f, 240, 140, 0xFFFFFFu);
         return 1;
     }
 
     if (st == CAL_HUB) {
         fill_rect(px, w, h, 0, 0, 480, 272, bg, 0.96f);
-        static const char *const k_items[7] = {
-            "Start full calibration (Audio + Video + 4B Test)",
-            "Audio calibration only",
-            "Video calibration only",
-            "Test current offsets on 4B song",
-            "Manual offset adjustment",
-            "Reset offsets to 0 ms",
-            "Exit"
-        };
+        const char *const k_items[7] = { T(FULL), T(AUDIO_ONLY), T(VIDEO_ONLY), T(TEST_CURRENT), T(MANUAL), T(RESET), T(EXIT) };
         draw_box(px, w, h, 46, 20, 434, 252, panel, border);
-        draw_text_center(px, w, h, "AUDIO / VIDEO CALIBRATION", 1, 13.0f, 240, 44, txt);
-        char info[96];
-        snprintf(info, sizeof info, "Current:  Audio %+d ms   |   Video %+d ms", g_cand_audio_ms, g_cand_video_ms);
+        draw_text_center(px, w, h, T(TITLE), 1, 13.0f, 240, 44, txt);
+        char info[128];
+        snprintf(info, sizeof info, T(CURRENT), g_cand_audio_ms, g_cand_video_ms);
         draw_text_center(px, w, h, info, 0, 10.0f, 240, 62, dim);
         for (int i = 0; i < 7; i++) {
             float ry = 76.0f + (float)i * 22.0f;
             if (i == g_row) fill_rect(px, w, h, 62, ry, 418, ry + 19, sel_bg, 1.0f);
             draw_text(px, w, h, k_items[i], i == g_row, 10.0f, 72, ry + 13.5f, i == g_row ? sel_txt : txt);
         }
-        draw_text_center(px, w, h, "D-Pad: Move   |   Confirm: Select   |   Cancel/Esc: Back", 0, 8.5f, 240, 242, dim);
+        const int kb = metro_buttons_effective_style() == METRO_BTN_KEYBOARD;
+        const cal_hint hub[3] = { { kb ? T(ARROWS) : "D-Pad", 0, T(MOVE) }, { kb ? "Enter" : NULL, 1, T(SELECT) }, { kb ? "Esc" : NULL, 2, T(BACK) } };
+        draw_hints(px, w, h, 242, dim, hub, 3);
         return 1;
     }
 
@@ -1030,36 +1096,42 @@ int metro_calibrate_draw(uint32_t *px, int w, int h) {
 
         fill_rect(px, w, h, 0, 0, 480, 272, bg, 0.96f);
         draw_box(px, w, h, 56, 34, 424, 238, panel, border);
-        draw_text_center(px, w, h, "STEP 1: AUDIO LATENCY", 1, 13.5f, 240, 60, txt);
-        draw_text_center(px, w, h, "Listen closely and tap on the beat.", 0, 10.0f, 240, 84, dim);
-        char stline[64];
-        if (beat < CAL_WARMUP_BEATS) snprintf(stline, sizeof stline, "Count-in: %d / 4", beat + 1);
-        else snprintf(stline, sizeof stline, "Measured taps: %d / %d", g_sample_n, CAL_MEASURE_BEATS);
+        draw_text_center(px, w, h, T(STEP_AUDIO), 1, 13.5f, 240, 60, txt);
+        draw_text_center(px, w, h, metro_buttons_effective_style() == METRO_BTN_KEYBOARD ? T(TAP_SPACE) : T(TAP), 0, 10.0f, 240, 84, dim);
+        char stline[96];
+        if (beat < CAL_WARMUP_BEATS) snprintf(stline, sizeof stline, T(COUNT_IN), beat + 1);
+        else snprintf(stline, sizeof stline, T(MEASURED), g_sample_n, CAL_MEASURE_BEATS);
         draw_text_center(px, w, h, stline, 1, 16.0f, 240, 134, accent);
         if (g_last_tap_valid) {
-            char last[48];
-            snprintf(last, sizeof last, "Last tap: %+d ms", g_last_tap_ms);
+            char last[64];
+            snprintf(last, sizeof last, T(LAST_TAP), g_last_tap_ms);
             draw_text_center(px, w, h, last, 0, 10.5f, 240, 164, txt);
         }
-        draw_text_center(px, w, h, "No moving visuals here so only your ears guide the beat.", 0, 8.5f, 240, 204, dim);
-        draw_text_center(px, w, h, "Start: Finish early   |   Esc: Cancel", 0, 8.5f, 240, 224, dim);
+        draw_text_center(px, w, h, T(NO_VISUALS), 0, 8.5f, 240, 204, dim);
+        {   /* a controller has no cancel here: finishing with too few taps is one */
+            const int st_btn = metro_buttons_effective_style();
+            const int kb = st_btn == METRO_BTN_KEYBOARD;
+            const cal_hint run[2] = { { kb ? "Enter" : st_btn == METRO_BTN_PLAYSTATION ? "START" : st_btn == METRO_BTN_NINTENDO ? "+" : "MENU", 0, T(FINISH) },
+                                      { "Esc", 0, T(CANCEL) } };
+            draw_hints(px, w, h, 224, dim, run, kb ? 2 : 1);
+        }
         return 1;
     }
 
     if (st == CAL_VIDEO) {
         /* Leave native MainGame & Panel 100% unobstructed; show compact status box on the right */
         draw_box(px, w, h, 342, 46, 472, 118, 0x0B0C12u, border);
-        draw_text_center(px, w, h, "STEP 2: VIDEO", 1, 9.0f, 407, 60, 0xFFFFFFu);
-        draw_text_center(px, w, h, "(MUTED)", 0, 8.0f, 407, 74, 0xA8D4FFu);
-        char taps[32];
-        snprintf(taps, sizeof taps, "Taps: %d / %d", g_sample_n, CAL_MEASURE_BEATS);
+        draw_text_center(px, w, h, T(STEP_VIDEO), 1, 9.0f, 407, 60, 0xFFFFFFu);
+        draw_text_center(px, w, h, T(MUTED), 0, 8.0f, 407, 74, 0xA8D4FFu);
+        char taps[64];
+        snprintf(taps, sizeof taps, T(TAPS), g_sample_n, CAL_MEASURE_BEATS);
         draw_text_center(px, w, h, taps, 1, 9.0f, 407, 92, 0xFFFFFFu);
         if (g_last_tap_valid) {
-            char last[32];
-            snprintf(last, sizeof last, "Last: %+d ms", g_last_tap_ms);
+            char last[64];
+            snprintf(last, sizeof last, T(LAST), g_last_tap_ms);
             draw_text_center(px, w, h, last, 0, 8.5f, 407, 108, 0x38D978u);
         } else {
-            draw_text_center(px, w, h, "Tap on the line", 0, 8.0f, 407, 108, 0xB8C0D0u);
+            draw_text_center(px, w, h, T(TAP_LINE), 0, 8.0f, 407, 108, 0xB8C0D0u);
         }
         return 1;
     }
@@ -1067,11 +1139,11 @@ int metro_calibrate_draw(uint32_t *px, int w, int h) {
     if (st == CAL_TEST) {
         /* Leave native MainGame, Panel, Holds, Judge & Combo 100% visible; show compact EARLY/LATE meter */
         draw_box(px, w, h, 342, 46, 472, 126, 0x0B0C12u, border);
-        draw_text_center(px, w, h, "4B CALIB TEST", 1, 9.0f, 407, 60, 0xFFFFFFu);
+        draw_text_center(px, w, h, T(TEST_TITLE), 1, 9.0f, 407, 60, 0xFFFFFFu);
         char cfg[48];
         snprintf(cfg, sizeof cfg, "A:%+d  V:%+d ms", g_cand_audio_ms, g_cand_video_ms);
         draw_text_center(px, w, h, cfg, 0, 8.0f, 407, 73, 0xA8D4FFu);
-        draw_text_center(px, w, h, "EARLY  |  LATE", 0, 7.5f, 407, 88, 0xB8C0D0u);
+        draw_text_center(px, w, h, T(EARLY_LATE), 0, 7.5f, 407, 88, 0xB8C0D0u);
         fill_rect(px, w, h, 354, 92, 460, 100, 0x222634u, 1.0f);
         fill_rect(px, w, h, 406, 90, 408, 102, 0xFFFFFFu, 0.85f);
         if (g_test_has_err) {
@@ -1088,48 +1160,57 @@ int metro_calibrate_draw(uint32_t *px, int w, int h) {
     if (st == CAL_RESULT) {
         fill_rect(px, w, h, 0, 0, 480, 272, bg, 0.96f);
         draw_box(px, w, h, 46, 20, 434, 252, panel, border);
-        draw_text_center(px, w, h, "CALIBRATION RESULT", 1, 13.0f, 240, 44, txt);
+        draw_text_center(px, w, h, T(RESULT), 1, 13.0f, 240, 44, txt);
 
-        char stats[110];
+        char stats[192];
         if (g_test_hits > 0 || g_test_breaks > 0) {
             int mean = g_test_hits > 0
                 ? ((g_test_sum_err >= 0) ? (g_test_sum_err + g_test_hits / 2) / g_test_hits
                                          : (g_test_sum_err - g_test_hits / 2) / g_test_hits)
                 : 0;
-            snprintf(stats, sizeof stats, "4B Test: %d hits (%d MAX100%%, %d BREAK) | Avg %+d ms",
+            snprintf(stats, sizeof stats, T(TEST_STATS),
                      g_test_hits, g_test_max100, g_test_breaks, mean);
         } else if (g_has_audio_res || g_has_video_res) {
-            snprintf(stats, sizeof stats, "Spread  Audio: %s%d ms   Video: %s%d ms",
+            snprintf(stats, sizeof stats, T(SPREAD),
                      g_has_audio_res ? "+-" : "-", g_has_audio_res ? g_audio_spread : 0,
                      g_has_video_res ? "+-" : "-", g_has_video_res ? g_video_spread : 0);
         } else {
-            snprintf(stats, sizeof stats, "Left/Right: +-5 ms   |   L/R: +-1 ms");
+            stats[0] = 0;                        /* the steps are in the hints at the bottom */
         }
         draw_text_center(px, w, h, stats, 0, 9.0f, 240, 62, dim);
 
         for (int i = 0; i < 6; i++) {
             float ry = 78.0f + (float)i * 23.0f;
             if (i == g_row) fill_rect(px, w, h, 62, ry, 418, ry + 20, sel_bg, 1.0f);
-            char lbl[64], val[32] = "";
+            char lbl[128], val[32] = "";
             if (i == 0) {
-                snprintf(lbl, sizeof lbl, "Audio offset (notes & Judge vs BGM)");
+                snprintf(lbl, sizeof lbl, "%s", T(ROW_AUDIO));
                 snprintf(val, sizeof val, "< %+d ms >", g_cand_audio_ms);
             } else if (i == 1) {
-                snprintf(lbl, sizeof lbl, "Video offset (visual note position)");
+                snprintf(lbl, sizeof lbl, "%s", T(ROW_VIDEO));
                 snprintf(val, sizeof val, "< %+d ms >", g_cand_video_ms);
-            } else if (i == 2) snprintf(lbl, sizeof lbl, "Test on 4B song");
-            else if (i == 3) snprintf(lbl, sizeof lbl, "Redo calibration");
-            else if (i == 4) snprintf(lbl, sizeof lbl, "Save & apply");
-            else snprintf(lbl, sizeof lbl, "Cancel (discard changes)");
+            } else if (i == 2) snprintf(lbl, sizeof lbl, "%s", T(TEST_SONG));
+            else if (i == 3) snprintf(lbl, sizeof lbl, "%s", T(REDO));
+            else if (i == 4) snprintf(lbl, sizeof lbl, "%s", T(SAVE));
+            else snprintf(lbl, sizeof lbl, "%s", T(DISCARD));
 
             uint32_t tc = (i == g_row) ? sel_txt : txt;
-            draw_text(px, w, h, lbl, i == g_row, 10.0f, 72, ry + 14.0f, tc);
+            {
+                const float lw = mfont_width(lbl, i == g_row, 10.0f * ((float)h / 272.0f)) / ((float)w / 480.0f), room = val[0] ? 280.0f : 340.0f;
+                draw_text(px, w, h, lbl, i == g_row, lw > room ? 10.0f * room / lw : 10.0f, 72, ry + 14.0f, tc);
+            }
             if (val[0]) {
                 float vw = mfont_width(val, 1, 10.0f * ((float)h / 272.0f)) / ((float)w / 480.0f);
                 draw_text(px, w, h, val, 1, 10.0f, 408.0f - vw, ry + 14.0f, tc);
             }
         }
-        draw_text_center(px, w, h, "Confirm: Select   |   Left/Right: +-5 ms   |   L/R: +-1 ms", 0, 8.5f, 240, 242, dim);
+        const int kb = metro_buttons_effective_style() == METRO_BTN_KEYBOARD;
+        char lb[4], rb[4], both[16];
+        metro_buttons_shoulder_label(0, lb);
+        metro_buttons_shoulder_label(1, rb);
+        snprintf(both, sizeof both, "%s %s", lb, rb);
+        const cal_hint res[3] = { { kb ? "Enter" : NULL, 1, T(SELECT) }, { "< >", 0, "+-5 ms" }, { kb ? "Shift" : both, 0, "+-1 ms" } };
+        draw_hints(px, w, h, 242, dim, res, 3);
         return 1;
     }
 

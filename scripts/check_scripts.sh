@@ -137,21 +137,21 @@ run_route() {
     fi
 
     echo "=== route: $name (frames=$frames, renderer=$renderer) ==="
+    rc=0
     if [ -n "$extra_trace" ]; then
         env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
             EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_METRO_TRACE_SCENE=1 \
             EMOTIONALSENSE_METRO_SCRIPT="@$script_file" \
             PSPRECOMP_TRACE_IO=1 \
-            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" $opt_args >"$log" 2>&1
+            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" $opt_args >"$log" 2>&1 || rc=$?
     else
         env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
             EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_METRO_TRACE_SCENE=1 \
             EMOTIONALSENSE_METRO_SCRIPT="@$script_file" \
-            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" $opt_args >"$log" 2>&1
+            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" $opt_args >"$log" 2>&1 || rc=$?
     fi
-    rc=$?
-    if [ "$rc" -ne 0 ]; then
-        echo "FAIL [$name]: non-zero exit code $rc" >&2
+    if [ "$rc" -ne "${want_rc:-0}" ]; then
+        echo "FAIL [$name]: exit code $rc, expected ${want_rc:-0}" >&2
         tail -n 25 "$log" >&2
         return 1
     fi
@@ -160,11 +160,30 @@ run_route() {
     return 0
 }
 
+# Keyboard and controller maps: a key captured in the game's own list is saved and still there in the next run, and so is a change
+# made as RecompLauncher makes it (only the changed entry), with the swap it needs.
+check_inputmap() {   # route name, scratch
+    export EMOTIONALSENSE_TEST_CAPTURE_KEY=k
+    run_route "$1" 860 "$2" "" inputmap
+    unset EMOTIONALSENSE_TEST_CAPTURE_KEY
+    grep -q "^options: keymap = 'left=k' (saved)" "$log" && grep -q '^options: controller list opened' "$log" && grep -q '"kb_left": *"K"' "$2/launcher.json" || {
+        echo "FAIL [$1]: the captured key was not saved, or the controller list did not open" >&2; grep '^options:' "$log" >&2; exit 1; }
+    python3 - "$2/launcher.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8")); d.update(kb_cross="X", pad_cross="B")
+json.dump(d, open(sys.argv[1], "w", encoding="utf-8"))
+PY
+    run_route "$1" 290 "$2" "" inputmap
+    grep -q "^maps: keyboard 'left=k,cross=x,circle=z', controller 'D-Pad Up,D-Pad Down,D-Pad Left,D-Pad Right,B,A,X,Y,LB,RB,Start,Back'" "$log" || {
+        echo "FAIL [$1]: the maps of launcher.json are not the ones in use" >&2; grep '^maps:' "$log" >&2; exit 1; }
+    echo "PASS [$1]: a key set in the game and a key and a button set by RecompLauncher hold in the next run"
+}
+
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_option_cancel bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
+    routes="boot_title unlock_off arcade_2b_play speed_pause speed_retry season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_option_cancel bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -252,6 +271,21 @@ for r in $routes; do
             grep "^speed: \(song start\|pause\)" "$LOG" | tail -n 5 | sed 's/.*AV \([0-9]*\)\.\([0-9]\).*/\1\2/' | awk 'NR>1{printf "%d ", $1-p} {p=$1}' | grep -q '^1 1 1 -1 $' || { echo "FAIL [speed_pause]: the pause slider did not step +0.1 +0.1 +0.1 -0.1 from the song's AV" >&2; grep "^speed:" "$LOG" >&2; exit 1; }
             echo "PASS [speed_pause]: pause slider in steps of 0.1 (R R R L = +0.1 +0.1 +0.1 -0.1)"
             ;;
+        speed_retry)
+            # "Retry" in the pause menu restarts the song in place: the AV chosen in the pause must be applied again
+            sc="$tmp/sc_$r"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            opt_args="--speed respect"; run_route speed_retry 1700 "$sc" ""; opt_args=""
+            LOG="$tmp/speed_retry.log"
+            chosen=$(grep '^speed: pause' "$LOG" | tail -n 1 | sed 's/.*AV \([0-9.]*\).*/\1/')
+            [ -n "$chosen" ] && sed -n '/^speed: pause/,$p' "$LOG" | grep -q "^speed: song start AV $chosen " || { echo "FAIL [speed_retry]: the restarted song did not get the AV chosen in the pause (${chosen:-none})" >&2; grep "^speed:" "$LOG" >&2; exit 1; }
+            echo "PASS [speed_retry]: the restarted song keeps AV $chosen"
+            ;;
         season2_smoke)
             if [ ! -f "$s2_src/DATA.TPA" ]; then
                 echo "FAIL [season2_smoke]: missing Season 2 DATA.TPA in $s2_src" >&2
@@ -320,12 +354,11 @@ for r in $routes; do
             echo "PASS [$r]: Arcade 2B gameplay with speed/fever/score=$mode"
             ;;
         respect_fever)
-            # Auto Fever without the CE discount: the debug autoplay plays the first 4B song and the host POKEs the Fever gain table
+            # Auto Fever without the CE discount: the debug autoplay plays the first song and the host POKEs the Fever gain table
             # (a measuring aid: x1 per hit is too slow for a short route) so the gauge fills at once; --fever respect must climb to x5
             # (level 4, gauge max 270) where the game's own Auto Fever (Fever+0x166) stops at x3. Addresses: CE-KR app 0x08003358 + 0x34824.
             sc="$tmp/sc_$r"
             mk_scratch "$sc"
-            # the save of the prepared data, not boot_title's: with that one the route's menu keys land on a Fever-disabled mode (dis=1)
             if [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
                 cp -a "$abs_data/ms/." "$sc/ms/"
             elif [ -d "$saved_ms/PSP/SAVEDATA" ]; then
@@ -334,6 +367,9 @@ for r in $routes; do
             fv=$((0x08003358 + 0x34824))
             poke=$(printf '%X:1E0000:760;%X:32001E:760;%X:3C001E:760;%X:41011E:760;%X:46021E:760;%X:46041E:760' \
                 $((fv + 0x28)) $((fv + 72)) $((fv + 0x5E)) $((fv + 0x74)) $((fv + 0x8A)) $((fv + 0xA0)))
+            # On CE too the Fever is a song-select EFFECTOR (0x19FFA0: 0 OFF = Fever disabled, 1 stops at x3, 2 reaches x5): choose x5
+            # here, so the route does not depend on what the save has equipped.
+            poke="$poke;19FFA0:2:560:*"
             opt_args="--fever respect --speed original"
             EMOTIONALSENSE_METRO_AUTOPLAY=1 EMOTIONALSENSE_METRO_TRACE_RESPECT=1 EMOTIONALSENSE_METRO_POKE="$poke" \
                 run_route "$r" 2300 "$sc" "" "$root/scripts/dump/play_4b.script"
@@ -459,6 +495,27 @@ for r in $routes; do
             }
             echo "PASS [hfps_120]: Arcade 2B gameplay with --high-fps 120"
             ;;
+        hfps_vulkan)     # a real window: high fps must not slow the game, and with the limit Windows uses (no present queued ahead) neither
+            if [ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+                echo "SKIP [hfps_vulkan]: no screen"
+            else
+                sc="$tmp/sc_hfps_vulkan"
+                mk_scratch "$sc"
+                [ -d "$abs_data/ms/PSP/SAVEDATA" ] && cp -a "$abs_data/ms/." "$sc/ms/"
+                for ahead in off 0; do
+                    log="$tmp/hfps_vulkan.log"
+                    echo "=== route: hfps_vulkan (presents ahead: $ahead) ==="
+                    env SDL_AUDIODRIVER=dummy EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_METRO_PERF=1 EMOTIONALSENSE_PRESENT_AHEAD=$ahead \
+                        EMOTIONALSENSE_METRO_SCRIPT="@$routes_dir/arcade_2b_play.script" \
+                        "$game" --data "$sc" --renderer vulkan --high-fps 75 --vrr off --frames 1300 >"$log" 2>&1 || {
+                        echo "FAIL [hfps_vulkan]: non-zero exit code" >&2; tail -n 25 "$log" >&2; exit 1; }
+                    grep -q 'vulkan: high fps on' "$log" || { echo "FAIL [hfps_vulkan]: high fps is not on" >&2; exit 1; }
+                    v=$(sed -n '/MainGame - Start/,$ s/^perf\[[0-9]*\]: vblank\/s=\([0-9.]*\) .*/\1/p' "$log" | sort -n | awk '{a[NR]=$1} END {if (NR > 4) print a[int((NR + 1) / 2)]; else print 0}')
+                    awk -v v="$v" 'BEGIN {exit !(v >= 59)}' || { echo "FAIL [hfps_vulkan]: the game ran at $v vblanks/s in the song (presents ahead: $ahead)" >&2; exit 1; }
+                    echo "PASS [hfps_vulkan]: $v vblanks/s in the song (presents ahead: $ahead)"
+                done
+            fi
+            ;;
         exit_dialog)
             sc="$tmp/sc_exit_dialog"
             mk_scratch "$sc"
@@ -481,6 +538,20 @@ for r in $routes; do
                 exit 1
             }
             echo "PASS [exit_dialog]: Quit the game? opened, cancelled, opened, confirmed: exit code 0"
+            ;;
+        title_launcher)
+            sc="$tmp/sc_title_launcher"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            want_rc=75; export EMOTIONALSENSE_LAUNCHER_BACK=1
+            run_route title_launcher 800 "$sc" ""
+            want_rc=0; unset EMOTIONALSENSE_LAUNCHER_BACK
+            [ "$(grep -c '^title: L, open the launcher' "$tmp/title_launcher.log")" -eq 1 ] || { echo "FAIL [title_launcher]: L did not ask for the launcher" >&2; exit 1; }
+            echo "PASS [title_launcher]: L on the title -> exit code 75"
             ;;
         options_dialog)
             sc="$tmp/sc_options_dialog"
@@ -505,6 +576,12 @@ for r in $routes; do
                 exit 1
             }
             echo "PASS [options_dialog]: four options changed in three tabs, launcher.json updated, exit code 0"
+            ;;
+        inputmap)
+            sc="$tmp/sc_inputmap"
+            mk_scratch "$sc"
+            if [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then cp -a "$abs_data/ms/." "$sc/ms/"; fi
+            check_inputmap inputmap "$sc"
             ;;
         options_restart)
             sc="$tmp/sc_options_restart"
@@ -598,7 +675,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc|bs_option_cancel)
+        bs_exit_dialog|bs_title_launcher|bs_options_dialog|bs_inputmap|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_stick_spin|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc|bs_option_cancel)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -633,6 +710,12 @@ for r in $routes; do
                 grep -q '^exit: yes, closing the game$' "$tmp/bs_exit_dialog.log" || { echo "FAIL [bs_exit_dialog]: the game did not close by itself" >&2; exit 1; }
                 echo "PASS [bs_exit_dialog]: Black Square title -> quit box -> exit code 0"
                 ;;
+            bs_title_launcher)
+                want_rc=75; export EMOTIONALSENSE_LAUNCHER_BACK=1
+                run_route bs_title_launcher 800 "$sc" "" title_launcher
+                want_rc=0; unset EMOTIONALSENSE_LAUNCHER_BACK
+                echo "PASS [bs_title_launcher]: L on the title -> exit code 75"
+                ;;
             bs_option_cancel)
                 # the game's own OPTION screen runs inside the title scene: its back must not open our quit box (one box only, from the carousel)
                 run_route bs_option_cancel 900 "$sc" "" bs_option_cancel
@@ -647,6 +730,7 @@ for r in $routes; do
                 grep -q '^options: speed = respect (live, saved)' "$tmp/bs_options_dialog.log" && grep -q '^exit: yes, closing the game$' "$tmp/bs_options_dialog.log" || { echo "FAIL [bs_options_dialog]: the live change was not applied, or the game did not close" >&2; exit 1; }
                 echo "PASS [bs_options_dialog]: options changed in the Black Square, launcher.json updated, exit code 0"
                 ;;
+            bs_inputmap) check_inputmap bs_inputmap "$sc" ;;
             bs_audio_offset)
                 # ScorePlayer tick (MainGame + 0x2E7B8 + 0x256C) at vblank 720 of the same song, offset 0 and 200 ms: 200 ms is 0.48 ticks/ms * 200 = 96 ticks at 150 BPM
                 export EMOTIONALSENSE_METRO_PEEK='*1403D8+2E7B8+256C'
@@ -701,6 +785,30 @@ for r in $routes; do
                     [ "$m0" = FFFFEC78 ] && [ "$m1" = 00000000 ] || { echo "FAIL [$r]: mid-song volume at vblank 1260: $m0 original (expected FFFFEC78), $m1 with $opt $alt (expected 0)" >&2; exit 1; }
                 fi
                 echo "PASS [$r]: original muted (BREAK $original_brk_810), with $opt $alt volume 0 and BREAK $option_brk_900${m0:+; mid-song green missed: $m0 -> $m1}${t1:+; score tick at vb 780: $t0 -> $t1}"
+                ;;
+            bs_stick_spin)
+                # 0.1.1: Fever Pitch Girl 4B (UP four times), its lanes played from its own chart, with the stick spinning key held (script mask 0x100000) and
+                # without. Its first long "stick up" note (vblanks ~2566 to ~2680) asks for up in every frame, so a stick that only turns breaks it: held, it
+                # counts MAX 100% (+0x194) once a frame.
+                sed 's/^650:2000:6$/620:0010:6\n650:0010:6\n740:2000:6/' "$routes_dir/bs_supersonic_select.script" > "$tmp/bs_spin_select.script"
+                export EMOTIONALSENSE_METRO_MEMDUMP="80036A8:38000:845:$tmp/bs_spin.bin"
+                run_route bs_stick_spin_dump 850 "$sc" "" "$tmp/bs_spin_select.script"
+                unset EMOTIONALSENSE_METRO_MEMDUMP
+                svb=$(sed -n 's/^scene: vb=\([0-9]*\) [0-9]* -> 25 (app 0x080036A8)$/\1/p' "$tmp/bs_stick_spin_dump.log" | head -n 1)
+                [ -n "$svb" ] && [ -s "$tmp/bs_spin.bin" ] || { echo "FAIL [bs_stick_spin]: the song did not start" >&2; exit 1; }
+                python3 "$routes_dir/gen_bs_hits.py" "$tmp/bs_spin.bin" "$svb" "$tmp/bs_spin_select.script" > "$tmp/bs_spin_none.script"
+                { cat "$tmp/bs_spin_none.script"; echo "760:100000:3000"; } > "$tmp/bs_spin_held.script"
+                export EMOTIONALSENSE_METRO_PEEK='*1403D8+343F8+194'
+                for n in none held; do
+                    run_route bs_stick_spin_$n 2730 "$sc" "" "$tmp/bs_spin_$n.script"
+                    c0=$(sed -n 's/^peek: vb=2550 .*=\([0-9A-F]*\)$/\1/p' "$tmp/bs_stick_spin_$n.log")
+                    c1=$(sed -n 's/^peek: vb=2700 .*=\([0-9A-F]*\)$/\1/p' "$tmp/bs_stick_spin_$n.log")
+                    [ -n "$c0" ] && [ -n "$c1" ] || { echo "FAIL [bs_stick_spin]: $n: no judgment counter at vb 2550 and 2700" >&2; exit 1; }
+                    eval "max_$n=$((0x$c1 - 0x$c0))"
+                done
+                unset EMOTIONALSENSE_METRO_PEEK
+                [ $((max_held - max_none)) -ge 60 ] || { echo "FAIL [bs_stick_spin]: MAX 100% during the long note: $max_none without the key, $max_held with it (expected 60 more)" >&2; exit 1; }
+                echo "PASS [bs_stick_spin]: a long stick-up note under the spinning key: MAX 100% $max_none -> $max_held in its frames"
                 ;;
             bs_opening_hit)
                 # R44: with green_notes=normal the opening note ("Try your ability") stays what the game made it: hit with the analog stick it plays the voice
@@ -997,7 +1105,7 @@ PY
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause speed_retry season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
             exit 2
             ;;
     esac

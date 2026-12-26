@@ -41,3 +41,4 @@ void metro_buttons_shoulder_label(int right, char out[4]);
 
 /* What the pad shows for the game's Cancel (O/X swap included): a letter, or with *shape a PlayStation shape ('x' or 'o'). */
 char metro_buttons_cancel_face(int *shape);
+char metro_buttons_confirm_face(int *shape);    /* the same for the confirm button */

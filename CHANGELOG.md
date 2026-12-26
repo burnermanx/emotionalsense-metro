@@ -14,6 +14,60 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **If a song starts with the notes out of time,** send `logs/sync.log` from the game's data folder: it records, for each song, how far the sound was from the notes.
+- **Retrying a song keeps your Auto Velocity.** After "Retry" in the pause menu the song came back at the game's own speed until the speed was touched again.
+- **The calibration speaks your language** (English, Portuguese, Spanish, Japanese, Korean: the launcher's choice, or the system's) and shows the keys and buttons as pictures.
+- **The keyboard no longer locks you out of the menus.** Menus always use the arrows, Enter, Esc, Shift, Tab, Ctrl and Backspace, shown on screen; the keys you set are only for the songs, and the number pad can be set too. Because of this, keyboard keys changed before this version go back to the default once (also those set in RecompLauncher).
+- **Sharper background videos.** The videos are now upscaled with AMD FSR 1.0 and sharpening instead of just stretched
+  (Vulkan, internal resolution 2x or more). "Video upscaling" in the options turns it off.
+- **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Auto" turns the smoother
+  notes on by itself when your graphics driver allows it.
+- **Exact note position, always.** Each note is drawn exactly where the song has it, so long notes and speed changes no
+  longer shake, and short notes and bar lines come in from the very top of the lane. It works whenever the high frame rate
+  is on.
+- **Variable refresh (VRR) screens get the smoother notes too**, without changing any option.
+- **The game comes back to the last one you played.** Change discs inside the game and it opens there next time.
+- **The game opens right away.** Once your game is prepared, opening the program goes straight to it. Quitting from the
+  title screen closes everything, and L on the title screen takes you to the launcher.
+- **Black Square: a key for the stick notes.** Hold Shift and the PSP's analog stick spins by itself; when a note asks for
+  a direction, the game picks the right one. You can change the key in the Keyboard list.
+- **Android: choose where the on-screen buttons sit.** Options, Controls, "Button position" sets their height and how far
+  they are from the sides of the screen, always the same on both. The buttons move as you drag the sliders.
+- **Smoother notes on 60 Hz phones.** What PCs already had on a 60 Hz screen now works on Android too.
+- **The AI texture pack command covers all your games.** With both games prepared, building the pack by command makes
+  one for each; before, only the default game got it.
+- **Choose your controller buttons, and set keys and buttons in RecompLauncher.** The game's options and the launcher have
+  a Controller list next to the Keyboard one, and RecompLauncher shows both. A change made in one place shows in the others
+  and holds in both games.
+
+### Added
+
+- Controller map (`padmap`, `pad_*` in `launcher.json`): the options dialog, the launcher and `recomplauncher.json`, which
+  also gets the keyboard list (`key_*`). The menus' button symbols follow it.
+
+- Exact note position is not an option; `--exact-notes off` / `EMOTIONALSENSE_METRO_EXACT_NOTES=off` for diagnosis.
+- Keyboard action `stick_spin` (Left Shift; as a Shift it takes both): the stick turns one direction per read while held, and in Black Square
+  the judge gets the direction each stick note asks for, from its best window on (`spin_direction`, `game/bsplay.c`).
+- Android: `touch_height` (0 to 25 %) and `touch_side` (-8 to 16 %, both sides alike), with a live preview (`TouchPositionActivity`).
+- Windows: the Sticky, Toggle and Filter Keys shortcuts are off while the game has the focus.
+
+- Title screen: "Press [L] to go to launcher" (exit code 75), when a launcher started the game.
+
+### Changed
+
+- **Updating turns the smoother notes on.** If High frame rate was off, the first run of
+  this version sets it back to the default. You can turn it off again in the options; it then stays off.
+- The program without arguments (PC) and the Android app start the prepared game; exit code 0 closes the launcher too, except
+  after a calibration run or when there is a new crash or renderer report. `--run` is unchanged.
+- Windows: high fps presents a frame only when the screen has shown the one before (`EMOTIONALSENSE_PRESENT_AHEAD`), and
+  `auto` is on again, also on 60 Hz screens, when the driver has `present_wait`.
+- Android: high fps also runs on a fixed 60 Hz screen (`psp_render_high_fps_60`), and `auto` turns it on there.
+- `--build-texpack` and `--process-texqueue` without `--edition` run for every prepared game; with it, only for that one.
+
+### Fixed
+
+- The AI pack's `play_4b` route played the 2B mode (Clazziquai Edition): it now picks 4B, so a new pack has the 4B art from the start.
+
 ## [0.1.0] - 2026-12-24
 
 - **A new way to play two DJMAX Portable classics on PC and Android.** Clazziquai Edition and Black Square
