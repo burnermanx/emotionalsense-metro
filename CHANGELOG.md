@@ -14,6 +14,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
 - **The in-game options speak your language** (English, Portuguese, Spanish, Japanese, Korean), with the quit box, the
   update check and the title screen hints.
 - **Smoother buttons in the launcher:** the circles, arrows and rounded boxes no longer have jagged edges.
