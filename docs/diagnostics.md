@@ -40,19 +40,29 @@ Two choices: **Open folder** (opens the report's folder in the file manager) and
 
 ## Network mode prototype (test only)
 
-`game/net_adhoc.c` and `game/net_link.c` stand in for the PSP's ad hoc libraries over UDP on 127.0.0.1, so two instances
-on one computer can play the Clazziquai Edition's Network mode. Not a feature: no launcher option, no Windows support,
-nothing leaves the computer.
+`game/net_adhoc.c` and `game/net_link.c` stand in for the PSP's ad hoc libraries over UDP, so two machines on the same
+local network (or two instances on one computer) can play the Clazziquai Edition's Network mode. Not a finished
+feature: off unless the variable is set, no launcher option, no warning to the player.
 
-- `EMOTIONALSENSE_METRO_NET_ID=1..4` turns it on and picks the instance (its MAC address and UDP port 47300+id). Each
-  instance needs its own data folder. Unset, the single-player stubs stay as before.
-- `EMOTIONALSENSE_METRO_TRACE_NET=1` logs `net: t=<ms> <what> peer=<id> len=<n> <hex>` for every datagram and matching
-  event. The logs hold the game's packets: keep them out of the repository and out of reports.
-- The transport refuses unknown kinds, wrong sizes and senders that are not on the loopback port of their own id
-  (`tests/test_net_link.c`). Every packet the game reads is checked first (`game/net_msg.c`,
-  `tests/test_net_msg.c`): channel, then messages with a fixed size per type, sent by the right side, with the player
-  byte and every field the game uses as an index, a count or a string in range. The room notice is checked too. A
-  refused packet is dropped and logged as `net: packet from peer N refused, type TT: why` (20 lines at most). CE-KR
-  only: an edition without the table leaves the network off. Still unchecked: info byte 41 of messages 04/05 (a
-  pointer table index of unknown size) and byte 11 of the room notice (its reader was not found). Do not expose this
-  to a real network.
+- `EMOTIONALSENSE_METRO_NET=lan` uses the private network the computer is on (IPv4); `=local` only 127.0.0.0/8, for
+  two instances on one computer (each needs its own data folder). Unset, the single-player stubs stay as before.
+- Sockets exist only while the game is in Network and are closed when it leaves. Each session draws a new random
+  address. No outside server, no typed IP, no IPv6.
+- **Ports:** UDP 47300 (room notices, shared by the instances) and the first free one of 47301 to 47309. A firewall
+  has to let UDP 47300-47309 in from the local network. With none free, the game goes back from Network to the title
+  without a message (the log says `net: no usable network or no free UDP port`).
+- **Limits:** datagrams from outside the computer's own subnets are dropped; 16 rooms or join requests, 2 per IP
+  address; a rival sending more than 300 packets a second ends the match, as does 15 s of silence; at most 20
+  `net: refused: ...` lines per run.
+- **Pairing secret:** every packet of a match carries 8 random bytes agreed when it was joined. It stops a machine that
+  does not see the match's traffic from interfering. It does **not** protect from one that does (a sniffer on the same
+  network can copy it, end the match or take a free room), and nothing is encrypted. Use it on a network you trust.
+- **Packets:** another protocol version or edition, unknown kinds and wrong sizes are dropped
+  (`tests/test_net_link.c`). Every packet the game reads is checked first (`game/net_msg.c`, `tests/test_net_msg.c`):
+  channel, then messages with a fixed size per type, sent by the right side, with the player byte, the sender's
+  address and every field the game uses as an index, a count or a string in range. The room notice is checked too.
+  CE-KR only: an edition without the table leaves the network off. Still unchecked: info byte 41 of messages 04/05 (a
+  pointer table index of unknown size) and byte 11 of the room notice (its reader was not found).
+- `EMOTIONALSENSE_METRO_TRACE_NET=1` logs `net: t=<ms> <what> peer=<last byte of the address> len=<n> <hex>` for every
+  packet and matching event. The logs hold the game's packets: keep them out of the repository and out of reports.
+- Without the variable, entering Network freezes the game (it did before this test mode too).
