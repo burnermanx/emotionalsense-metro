@@ -9,6 +9,8 @@ int metro_calib_tap_beat(double ms);
 
 /* Register the calibration overlay (call after metro_dialog_init so it draws on top). */
 void metro_calibrate_init(const char *root);
+/* 0..4 (en, pt, es, ja, ko): EMOTIONALSENSE_LANG, then launcher.json "language", then the system's. */
+int metro_ui_lang(const char *root);
 /* Reset static state between shell runs. */
 void metro_calibrate_reset(void);
 

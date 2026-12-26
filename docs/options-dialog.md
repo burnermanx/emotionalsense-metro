@@ -122,8 +122,9 @@ no pre-generated masks.
   button for Xbox, the minus for Nintendo); below it, when a launcher started the game, "Press [L] to go to launcher" (L1, LB or L);
   above them the version (top left in the Black Square). All are drawn dark with a white halo: the game's title
   is a light picture.
-- **Language:** English only. The P3's strings exist in five languages, but the Metro's options and rows are different ones and
-  the launcher has no translations; adding them is a table, not code.
+- **Language:** the launcher's five (English, Portuguese, Spanish, Japanese, Korean): the launcher's choice, else the system's,
+  as the calibration picks it. The texts are in `game/dialog_text.h`, keyed by the English string; `scripts/test_calib_text.py`
+  checks fields, glyphs and that the dialog's lists all have a row.
 - **Off switch:** `EMOTIONALSENSE_METRO_EXIT_DIALOG=0` (no dialog, no hint, the filter passes the pad through).
 
 ## The one overlay

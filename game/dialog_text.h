@@ -1,0 +1,114 @@
+/* dialog_text.h -- the host dialogs' texts (game/dialog.c) in the five languages of the launcher (en, pt-BR, es, ja, ko).
+ * The English text is the key: dialog.c draws it in the player's language, and leaves what has no row as it is.
+ * scripts/test_calib_text.py checks fields, characters and that dialog.c's own lists all have a row. */
+#ifndef METRO_DIALOG_TEXT_H
+#define METRO_DIALOG_TEXT_H
+
+#define DIALOG_TEXTS(X) \
+    X("Game", "Jogo", "Juego", "ゲーム", "게임") \
+    X("Controls", "Controles", "Controles", "操作", "조작") \
+    X("Video and audio", "Vídeo e áudio", "Vídeo y audio", "映像と音声", "화면과 소리") \
+    X("Auto velocity", "Velocidade automática", "Velocidad automática", "オートベロシティ", "자동 속도") \
+    X("Auto fever", "Fever automático", "Fever automático", "オートフィーバー", "자동 피버") \
+    X("Score (1,000,000 points)", "Pontuação (1.000.000 pontos)", "Puntuación (1.000.000 puntos)", "スコア（100万点）", "점수 (100만 점)") \
+    X("Judgment windows", "Janelas de julgamento", "Ventanas de juicio", "判定の幅", "판정 범위") \
+    X("Unlock everything", "Desbloquear tudo", "Desbloquear todo", "すべて解放", "모두 해금") \
+    X("Wrong key on a note", "Tecla errada na nota", "Tecla equivocada en la nota", "ノーツの押し間違い", "노트에서 다른 키") \
+    X("Green notes", "Notas verdes", "Notas verdes", "緑ノーツ", "초록 노트") \
+    X("Check for updates", "Procurar atualizações", "Buscar actualizaciones", "更新を確認", "업데이트 확인") \
+    X("Button symbols", "Símbolos dos botões", "Símbolos de los botones", "ボタンの表示", "버튼 표시") \
+    X("Confirm button", "Botão de confirmar", "Botón de confirmar", "決定ボタン", "확인 버튼") \
+    X("Keyboard", "Teclado", "Teclado", "キーボード", "키보드") \
+    X("Controller", "Controle", "Mando", "コントローラー", "컨트롤러") \
+    X("Touch haptics", "Vibração ao toque", "Vibración táctil", "タッチ振動", "터치 진동") \
+    X("Frame rate limit", "Limite de quadros", "Límite de fotogramas", "フレームレート上限", "프레임 제한") \
+    X("Video upscaling", "Upscaling dos vídeos", "Reescalado de vídeo", "映像の高画質化", "영상 업스케일") \
+    X("VRR (G-Sync/FreeSync)", "VRR (G-Sync/FreeSync)", "VRR (G-Sync/FreeSync)", "VRR (G-Sync/FreeSync)", "VRR (G-Sync/FreeSync)") \
+    X("AI texture pack", "Pacote de texturas por IA", "Pack de texturas por IA", "AIテクスチャパック", "AI 텍스처 팩") \
+    X("AI texture model", "Modelo de texturas por IA", "Modelo de texturas por IA", "AIテクスチャのモデル", "AI 텍스처 모델") \
+    X("Texture filter", "Filtro de texturas", "Filtro de texturas", "テクスチャフィルター", "텍스처 필터") \
+    X("Audio buffer", "Buffer de áudio", "Búfer de audio", "音声バッファ", "오디오 버퍼") \
+    X("Calibrate audio & video", "Calibrar áudio e vídeo", "Calibrar audio y vídeo", "音声と映像の調整", "오디오·비디오 보정") \
+    X("Original", "Original", "Original", "オリジナル", "원본") \
+    X("On", "Ligado", "Activado", "オン", "켜기") \
+    X("Off", "Desligado", "Desactivado", "オフ", "끄기") \
+    X("Normal", "Normal", "Normal", "通常", "보통") \
+    X("Low", "Baixo", "Bajo", "低", "낮음") \
+    X("Medium", "Médio", "Medio", "中", "중간") \
+    X("High", "Alto", "Alto", "高", "높음") \
+    X("Auto", "Automático", "Automático", "自動", "자동") \
+    X("Counts (original)", "Conta (original)", "Cuenta (original)", "有効（原作）", "인정 (원본)") \
+    X("Strict (BREAK)", "Rígido (BREAK)", "Estricto (BREAK)", "厳格（BREAK）", "엄격 (BREAK)") \
+    X("Fixed", "Fixo", "Fijo", "固定", "고정") \
+    X("Unlimited", "Sem limite", "Sin límite", "無制限", "제한 없음") \
+    X("Check >", "Procurar >", "Buscar >", "確認 >", "확인 >") \
+    X("Set keys >", "Definir teclas >", "Elegir teclas >", "キー設定 >", "키 설정 >") \
+    X("Set buttons >", "Definir botões >", "Elegir botones >", "ボタン設定 >", "버튼 설정 >") \
+    X("Open >", "Abrir >", "Abrir >", "開く >", "열기 >") \
+    X("D-pad up", "Direcional cima", "Cruceta arriba", "方向キー上", "방향키 위") \
+    X("D-pad down", "Direcional baixo", "Cruceta abajo", "方向キー下", "방향키 아래") \
+    X("D-pad left", "Direcional esquerda", "Cruceta izquierda", "方向キー左", "방향키 왼쪽") \
+    X("D-pad right", "Direcional direita", "Cruceta derecha", "方向キー右", "방향키 오른쪽") \
+    X("Cross", "Cruz", "Cruz", "×ボタン", "× 버튼") \
+    X("Circle", "Círculo", "Círculo", "丸ボタン", "동그라미 버튼") \
+    X("Square", "Quadrado", "Cuadrado", "四角ボタン", "네모 버튼") \
+    X("Triangle", "Triângulo", "Triángulo", "三角ボタン", "세모 버튼") \
+    X("Stick left", "Analógico esquerda", "Stick izquierda", "スティック左", "스틱 왼쪽") \
+    X("Stick right", "Analógico direita", "Stick derecha", "スティック右", "스틱 오른쪽") \
+    X("Trigger L (LT)", "Gatilho L (LT)", "Gatillo L (LT)", "トリガーL (LT)", "트리거 L (LT)") \
+    X("Trigger R (RT)", "Gatilho R (RT)", "Gatillo R (RT)", "トリガーR (RT)", "트리거 R (RT)") \
+    X("Spin the stick (hold)", "Girar analógico (segurar)", "Girar el analógico (mantener)", "スティック回転（長押し）", "스틱 돌리기 (누르고 있기)") \
+    X("Not used in songs", "Sem uso na música", "Sin uso en canciones", "曲中は未使用", "곡 중 미사용") \
+    X("Track 1", "Track 1", "Track 1", "Track 1", "Track 1") \
+    X("Turntable or stick left", "Vinil ou alavanca: esq.", "Vinilo o stick: izq.", "ターンテーブル/スティック左", "턴테이블/스틱 왼쪽") \
+    X("Turntable or stick right", "Vinil ou alavanca: dir.", "Vinilo o stick: der.", "ターンテーブル/スティック右", "턴테이블/스틱 오른쪽") \
+    X("Analog trigger L", "Gatilho analógico E", "Gatillo analógico I", "アナログトリガーL", "아날로그 트리거 L") \
+    X("Analog trigger R", "Gatilho analógico D", "Gatillo analógico D", "アナログトリガーR", "아날로그 트리거 R") \
+    X("Spin the stick", "Girar a alavanca", "Girar el stick", "スティック回転", "스틱 돌리기") \
+    X("Fever", "Fever", "Fever", "フィーバー", "피버") \
+    X("Pause", "Pausa", "Pausa", "ポーズ", "일시정지") \
+    X("Restore default buttons", "Restaurar os botões padrão", "Restaurar los botones", "初期設定に戻す", "기본 버튼으로 복원") \
+    X("Restore default keys", "Restaurar teclas padrão", "Restaurar teclas predeterminadas", "初期設定のキーに戻す", "기본 키로 복원") \
+    X("Press a button (Esc cancels).", "Aperte um botão (Esc cancela).", "Pulsa un botón (Esc cancela).", "ボタンを押してください（Escで取消）", "버튼을 누르세요 (Esc: 취소)") \
+    X("Press a key (Esc cancels).", "Pressione uma tecla (Esc cancela).", "Pulsa una tecla (Esc cancela).", "キーを押してください（Escで取消）", "키를 누르세요 (Esc: 취소)") \
+    X("That key cannot be used.", "Essa tecla não pode ser usada.", "Esa tecla no se puede usar.", "そのキーは使えません。", "사용할 수 없는 키입니다.") \
+    X("Restart the game", "Reiniciar o jogo", "Reiniciar el juego", "ゲームを再起動", "게임 다시 시작") \
+    X("Open the launcher", "Abrir o launcher", "Abrir el launcher", "ランチャーを開く", "런처 열기") \
+    X("The game closes and the launcher opens it again.", "O jogo fecha e o launcher o abre de novo.", "El juego se cierra y el launcher lo abre de nuevo.", "ゲームを終了し、ランチャーがもう一度起動します。", "게임이 종료되고 런처가 다시 실행합니다.") \
+    X("Takes effect after restarting the game.", "Vale depois de reiniciar o jogo.", "Se aplica al reiniciar el juego.", "ゲームの再起動後に反映されます。", "게임을 다시 시작하면 적용됩니다.") \
+    X("Quit the game?", "Sair do jogo?", "¿Salir del juego?", "ゲームを終了しますか？", "게임을 종료할까요?") \
+    X("Restart the game?", "Reiniciar o jogo?", "¿Reiniciar el juego?", "ゲームを再起動しますか？", "게임을 다시 시작할까요?") \
+    X("Restart to apply the changes?", "Reiniciar para aplicar as mudanças?", "¿Reiniciar para aplicar los cambios?", "変更を反映するため再起動しますか？", "변경 사항을 적용하려면 다시 시작할까요?") \
+    X("YES", "SIM", "SÍ", "はい", "예") \
+    X("NO", "NÃO", "NO", "いいえ", "아니요") \
+    X("RESTART", "REINICIAR", "REINICIAR", "再起動", "다시 시작") \
+    X("CANCEL", "CANCELAR", "CANCELAR", "キャンセル", "취소") \
+    X("UPDATE", "ATUALIZAR", "ACTUALIZAR", "更新", "업데이트") \
+    X("LATER", "DEPOIS", "DESPUÉS", "あとで", "나중에") \
+    X("OK", "OK", "OK", "OK", "OK") \
+    X("Version %s is available", "A versão %s está disponível", "La versión %s está disponible", "バージョン %s があります", "%s 버전이 있습니다") \
+    X("Checking for updates...", "Procurando atualizações...", "Buscando actualizaciones...", "更新を確認しています...", "업데이트 확인 중...") \
+    X("You have the latest version.", "Você já tem a versão mais recente.", "Ya tienes la versión más reciente.", "最新バージョンです。", "최신 버전입니다.") \
+    X("Could not check for updates.", "Não foi possível procurar atualizações.", "No se pudieron buscar actualizaciones.", "更新を確認できませんでした。", "업데이트를 확인하지 못했습니다.") \
+    X("Downloads it, then recompiles the game (a few minutes).", "Baixa e recompila o jogo (alguns minutos).", "La descarga y recompila el juego (unos minutos).", "ダウンロードしてゲームを再コンパイルします（数分）。", "내려받은 뒤 게임을 다시 컴파일합니다 (몇 분).") \
+    X("Check the internet connection.", "Verifique a conexão com a internet.", "Comprueba la conexión a internet.", "インターネット接続を確認してください。", "인터넷 연결을 확인하세요.") \
+    X("Press", "Aperte", "Pulsa", "", "") \
+    X("for options", "para opções", "para opciones", "でオプション", "으로 옵션 열기") \
+    X("to go to launcher", "para o launcher", "para el launcher", "でランチャーへ", "으로 런처 열기") \
+    X("to go back", "para voltar", "para volver", "で戻る", "으로 돌아가기") \
+    X("To play Link Disc, open the Black Square", "Para jogar o Link Disc, abra o Black Square", "Para jugar Link Disc, abre Black Square", "Link Discで遊ぶには、Black Squareを開いて", "Link Disc를 하려면 Black Square를 열고") \
+    X("and choose Link Disc in its menu.", "e escolha Link Disc no menu dele.", "y elige Link Disc en su menú.", "メニューでLink Discを選んでください。", "메뉴에서 Link Disc를 선택하세요.") \
+    X("Link Disc needs both games.", "O Link Disc precisa dos dois jogos.", "Link Disc necesita los dos juegos.", "Link Discには両方のゲームが必要です。", "Link Disc에는 두 게임이 모두 필요합니다.") \
+    X("Linking discs...", "Conectando os discos...", "Enlazando los discos...", "ディスクを接続中...", "디스크 연결 중...") \
+    X("Track 2", "Track 2", "Track 2", "Track 2", "Track 2") \
+    X("Track 3", "Track 3", "Track 3", "Track 3", "Track 3") \
+    X("Track 4", "Track 4", "Track 4", "Track 4", "Track 4") \
+    X("Track 5", "Track 5", "Track 5", "Track 5", "Track 5") \
+    X("Track 6", "Track 6", "Track 6", "Track 6", "Track 6") \
+    X("Speed Down / Track L", "Speed Down / Track L", "Speed Down / Track L", "Speed Down / Track L", "Speed Down / Track L") \
+    X("Speed Up / Track R", "Speed Up / Track R", "Speed Up / Track R", "Speed Up / Track R", "Speed Up / Track R")
+
+#define DIALOG_ROW(en, pt, es, ja, ko) { en, pt, es, ja, ko },
+static const char *const k_dialog_text[][5] = { DIALOG_TEXTS(DIALOG_ROW) };
+
+#endif

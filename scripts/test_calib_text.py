@@ -20,5 +20,25 @@ for name, body in rows:
         bad.append(f"{name}: no glyph for {''.join(missing)}")
 if not rows or not cmap:
     bad.append("nothing read")
-print("\n".join(bad) or f"OK: {len(rows)} calibration texts in 5 languages")
+# the host dialogs' texts (game/dialog_text.h)
+table = [re.findall(r'"((?:[^"\\]|\\.)*)"', m) for m in re.findall(r'^    X\((.*)\)', (root / "game/dialog_text.h").read_text(), re.M)]
+for t in table:
+    if len(t) != 5 or len({x.count("%s") for x in t}) != 1:
+        bad.append(f"dialog {t[0]}: not 5 texts with the same fields")
+    missing = sorted({c for x in t for c in x if ord(c) not in cmap})
+    if missing:
+        bad.append(f"dialog {t[0]}: no glyph for {''.join(missing)}")
+keys = [t[0] for t in table]
+src = (root / "game/dialog.c").read_text()
+names = {"Respect", "Portable 3", "PlayStation", "Xbox", "Steam Deck", "Nintendo", "avideo4", "DAT2", "Lanczos 4x",
+         "L", "R", "START", "SELECT"} | {f"{n} Hz" for n in (75, 90, 120, 144, 240)}
+shown = []
+for head in ("k_tabs", "k_kb_act", "k_kb_play"):
+    shown += re.findall(r'"([^"]*)"', re.search(head + r"\[\] = \{(.*?)\};", src, re.S)[1])
+for label, strs in re.findall(r'\{ "\w+", "([^"]*)", \d, LIVE_\w+, \d,\s*\{[^}]*\},\s*\{([^}]*)\}', src):
+    shown += [label] + [x for x in re.findall(r'"([^"]*)"', strs) if not x.startswith("\\x")]
+bad += [f"dialog: no row for {x!r}" for x in sorted(set(shown) - names - set(keys))]
+bad += [f"dialog: row {k!r} is not in dialog.c" for k in keys if f'"{k}"' not in src]
+bad += [f"dialog: two rows for {k!r}" for k in sorted(set(keys)) if keys.count(k) > 1]
+print("\n".join(bad) or f"OK: {len(rows)} calibration and {len(table)} dialog texts in 5 languages")
 sys.exit(bool(bad))
