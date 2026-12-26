@@ -133,7 +133,7 @@ static int g_from_launcher;
 static int g_auto_req;
 static int g_exit_code;
 static char g_root[1100];
-static void pick_lang(void);
+static int g_lang;
 
 static int g_flow_full;
 static int g_pending_stage;
@@ -371,7 +371,7 @@ void metro_calibrate_reset(void) {
 }
 
 void metro_calibrate_open(int from_launcher) {
-    pick_lang();
+    g_lang = metro_ui_lang(g_root);
     g_pending_stage = 0;
     g_from_launcher = from_launcher;
     g_exit_code = 0;
@@ -933,7 +933,6 @@ static void draw_box(uint32_t *px, int w, int h, float x0, float y0, float x1, f
 }
 
 /* The calibration's language: EMOTIONALSENSE_LANG (test aid), launcher.json "language" ("auto": none), then the system's. */
-static int g_lang;
 
 static int lang_of(const char *code) {
     static const char *const k[CALIB_LANGS] = { "en", "pt", "es", "ja", "ko" };
@@ -942,16 +941,16 @@ static int lang_of(const char *code) {
     return -1;
 }
 
-static void pick_lang(void) {
+int metro_ui_lang(const char *root) {
     char v[16] = "";
     int l = lang_of(getenv("EMOTIONALSENSE_LANG"));
-    if (l < 0 && g_root[0] && es_json_get(g_root, "language", v, (int)sizeof v)) l = lang_of(v);
+    if (l < 0 && root[0] && es_json_get(root, "language", v, (int)sizeof v)) l = lang_of(v);
 #ifdef PSPRECOMP_SDL2
     SDL_Locale *loc = l < 0 ? SDL_GetPreferredLocales() : NULL;
     for (int i = 0; loc && loc[i].language && l < 0; i++) l = lang_of(loc[i].language);
     SDL_free(loc);
 #endif
-    g_lang = l < 0 ? 0 : l;
+    return l < 0 ? 0 : l;
 }
 
 #define T(id) k_calib_text[CT_##id][g_lang]

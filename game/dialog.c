@@ -32,6 +32,7 @@ int metro_switch_request(void) { return g_switch_req; }
 #include "edition.h"
 #include "fever.h"
 #include "bsplay.h"
+#include "dialog_text.h"
 #include "mfont.h"
 #include "opt_json.h"
 #include "overlay.h"
@@ -784,13 +785,21 @@ static void draw_panel(uint32_t *px, int w, int h, float cx, float cy, float hx,
         }
 }
 
+static int g_lang;                  /* set in metro_dialog_init, as the calibration picks it */
+static const char *tr(const char *en) {
+    for (size_t i = 0; g_lang && i < sizeof k_dialog_text / sizeof k_dialog_text[0]; i++)
+        if (!strcmp(k_dialog_text[i][0], en)) return k_dialog_text[i][g_lang];
+    return en;
+}
+static float text_width(const char *s, int bold, float em) { return mfont_width(tr(s), bold, em); }
+
 /* text: `em_u` is the em height in units; left edge x or centre cx, baseline y, in pixels */
 static void text_at(uint32_t *px, int w, int h, const char *s, int bold, float em_u, float S, float x, float y, unsigned rgb, float a) {
-    mfont_draw(px, w, h, s, bold, em_u * S, x, y, rgb, a);
+    mfont_draw(px, w, h, tr(s), bold, em_u * S, x, y, rgb, a);
 }
 static void text_c(uint32_t *px, int w, int h, const char *s, int bold, float em_u, float S, float cx, float cy, unsigned rgb, float a) {
     const float em = em_u * S;
-    text_at(px, w, h, s, bold, em_u, S, cx - mfont_width(s, bold, em) * 0.5f, cy + 0.357f * em, rgb, a);   /* cy is the middle of the capitals */
+    text_at(px, w, h, s, bold, em_u, S, cx - text_width(s, bold, em) * 0.5f, cy + 0.357f * em, rgb, a);   /* cy is the middle of the capitals */
 }
 
 /* the red bar: solid #990000, the ends fade out over `f` units (23 on the answers of the game's box) */
@@ -831,8 +840,8 @@ static void draw_yesno(uint32_t *px, int w, int h) {
 static void draw_update(uint32_t *px, int w, int h) {
     const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, top = cy - 70.5f * S;
     const int st = atomic_load(&g_upd), sel = atomic_load(&g_sel), two = st == UPD_AVAILABLE;
-    char title[64];
-    snprintf(title, sizeof title, "Version %s is available", g_new);
+    char title[128];
+    snprintf(title, sizeof title, tr("Version %s is available"), g_new);
     const char *line = st == UPD_CHECKING ? "Checking for updates..." : st == UPD_LATEST ? "You have the latest version."
                      : st == UPD_FAILED ? "Could not check for updates." : title;
     const char *note = st == UPD_AVAILABLE ? "Downloads it, then recompiles the game (a few minutes)."
@@ -1027,7 +1036,7 @@ static void draw_title_extras(uint32_t *px, int w, int h) {
         const float a = pass ? 1.0f : 0.85f;
         float x = x0 + o;
         text_at(px, w, h, pre, 0, em, S, x, base + o, col, a);
-        x += mfont_width(pre, 0, em * S) + gap;
+        x += text_width(pre, 0, em * S) + gap;
         const float sw = pass ? draw_select_symbol(px, w, h, x - o, base - 3.2f * S, S) : symbol_width(S);
         x += sw + gap;
         text_at(px, w, h, post, 0, em, S, x, base + o, col, a);
@@ -1036,7 +1045,7 @@ static void draw_title_extras(uint32_t *px, int w, int h) {
             const char *l = shoulder(0);
             x = x0 + o;
             text_at(px, w, h, pre, 0, em, S, x, lb + o, col, a);
-            x += mfont_width(pre, 0, em * S) + gap;
+            x += text_width(pre, 0, em * S) + gap;
             if (pass) draw_pill(px, w, h, x, lb - 3.2f * S, l, S);
             text_at(px, w, h, "to go to launcher", 0, em, S, x + pill_width(l, S) + gap, lb + o, col, a);
         }
@@ -1067,7 +1076,7 @@ static void draw_switch_hint(uint32_t *px, int w, int h) {
     const char *name = self_ce ? "Black Square" : "Clazziquai Edition";
     const char *r = shoulder(1);
     const float base = (top ? 13.0f : 265.0f) * S, gap = 2.5f * S;
-    const float x0 = (float)w - 6.0f * S - mfont_width(name, 0, em * S) - gap - pill_width(r, S);
+    const float x0 = (float)w - 6.0f * S - text_width(name, 0, em * S) - gap - pill_width(r, S);
     for (int pass = 0; pass < 2; pass++) {
         const float o = pass ? 0.0f : S * 0.6f, a = pass ? 1.0f : 0.85f;
         const unsigned col = pass ? ink : halo;
@@ -1089,7 +1098,7 @@ static void draw_back_hint(uint32_t *px, int w, int h) {
         const float a = pass ? 1.0f : 0.85f;
         float x = x0 + o;
         text_at(px, w, h, "Press", 0, em, S, x, base + o, col, a);
-        x += mfont_width("Press", 0, em * S) + gap;
+        x += text_width("Press", 0, em * S) + gap;
         if (pass) {
             fill_rrect(px, w, h, x - o + r, cy, r, r, r, 0x303030, 1.0f);
             ring_rrect(px, w, h, x - o + r, cy, r, r, r, 0.6f * S, 0xB0B0B0);
@@ -1195,6 +1204,7 @@ void metro_dialog_init(const char *root) {
     g_new[0] = 0; atomic_store(&g_upd, UPD_NONE);
     title_reads = 0; prev_cancel = 0; prev_dir = 0; prev_confirm = 0; prev_select = 0; prev_lr = 0; hold_mask = 0; prev_sw = 0; prev_l = 1;
     snprintf(g_root, sizeof g_root, "%s", root ? root : "");
+    g_lang = metro_ui_lang(g_root);
 #ifdef __ANDROID__
     {
         char hbuf[64] = "";
