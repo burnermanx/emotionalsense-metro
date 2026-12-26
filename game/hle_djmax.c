@@ -1772,6 +1772,7 @@ static void hle_MpegAtracDecode(void) {
 
 /* Library mode: close the decoders the module left open (FFmpeg keeps worker threads per codec context). */
 void metro_hle_shutdown(void) {
+    metro_net_shutdown();
     pf_stop();
     if (g_avc) { avc_close(g_avc); g_avc = NULL; }
     if (g_mpeg_at3) { at3_close(g_mpeg_at3); g_mpeg_at3 = NULL; }
@@ -1906,7 +1907,7 @@ void metro_hle_register(void) {
     psp_hle_register(0xEA3C6108, "sceNetAdhocMatching", "sceNetAdhocMatchingCancelTarget", hle_ok);
     psp_hle_register(0xB58E61B7, "sceNetAdhocMatching", "sceNetAdhocMatchingSetHelloOpt",  hle_ok);
     psp_hle_register(0xC58BCD9E, "sceNetAdhocMatching", "sceNetAdhocMatchingGetMembers",   hle_ok);
-    metro_net_register();   /* test only: replaces the stubs above when EMOTIONALSENSE_METRO_NET_ID is set */
+    metro_net_register();   /* replaces the stubs above when EMOTIONALSENSE_METRO_NET is set */
 
     /* sceLibFont */
     psp_hle_register(0x67F17ED7, "sceLibFont", "sceFontNewLib",            hle_FontNewLib);

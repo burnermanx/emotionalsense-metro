@@ -1,30 +1,47 @@
-/* net_link.c -- the wire under the network mode prototype: UDP between instances on this machine (127.0.0.1). Every packet goes through
- * metro_net_parse(), which has no side effects and drops anything with an unknown kind or an unexpected size. */
+/* net_link.c -- the wire under the network mode: UDP on the local network (or 127.0.0.0/8 only, for tests). Every datagram goes through
+ * metro_net_parse(), which has no side effects and drops another version or edition, an unknown kind or an unexpected size. Who may say
+ * what (rooms, pairing, secrets) is net_adhoc.c's. */
 #ifndef METRO_NET_LINK_H
 #define METRO_NET_LINK_H
 
 #include <stddef.h>
 #include <stdint.h>
 
-#define NET_PLAYERS  4
-#define NET_OPT_MAX  15     /* the room's matching hello data */
-#define NET_DATA_MAX 127    /* the game's receive buffer is 128 bytes and it asks for at most 127 */
-#define NET_HEADER   8      /* "MTRN", kind, sender, payload length (LE) */
-#define NET_PKT_MAX  (NET_HEADER + 4 + NET_DATA_MAX)
+#define NET_VERSION   1
+#define NET_OPT_MAX   15     /* the room's matching hello data */
+#define NET_DATA_MAX  127    /* the game's receive buffer is 128 bytes and it asks for at most 127 */
+#define NET_SECRET    8
+#define NET_HEADER    23     /* "MTRN", version, edition, kind, payload length (LE), sender's address (6), secret (8) */
+#define NET_PKT_MAX   (NET_HEADER + 4 + NET_DATA_MAX)
+
+#define NET_FIND_PORT  47300   /* room notices only, shared between instances */
+#define NET_DATA_FIRST 47301   /* each instance takes the first free one */
+#define NET_DATA_LAST  47309
 
 enum { NL_HELLO = 1, NL_JOIN, NL_ACCEPT, NL_CANCEL, NL_BYE, NL_PING, NL_PDP };
 
 typedef struct {
-    uint8_t kind, from;       /* NL_*, instance 1..NET_PLAYERS */
+    uint8_t kind;
     uint16_t len;
-    const uint8_t *data;      /* NL_HELLO: the room data; NL_PDP: source port, destination port (LE), game bytes */
+    const uint8_t *mac, *secret;
+    const uint8_t *data;   /* NL_HELLO: the room data; NL_JOIN, NL_ACCEPT: a new secret; NL_PDP: source port, destination port (LE), game bytes */
 } net_msg;
 
-int metro_net_parse(const uint8_t *pkt, size_t n, net_msg *out);                        /* 1 when well formed */
-int metro_net_build(uint8_t *pkt, uint8_t kind, uint8_t from, const void *data, int len); /* packet size, 0 when refused */
+typedef struct { uint32_t ip; uint16_t port; } net_addr;   /* host order */
 
-int  metro_net_link_open(int id);                                        /* 1 on success */
-void metro_net_link_send(int to, uint8_t kind, const void *data, int len); /* to 0: every other instance */
-int  metro_net_link_recv(net_msg *out, uint8_t pkt[NET_PKT_MAX + 1]);      /* 1: a message; 0: nothing left */
+int metro_net_parse(const uint8_t *pkt, size_t n, uint8_t edition, net_msg *out);   /* 1 when well formed */
+int metro_net_build(uint8_t *pkt, uint8_t edition, uint8_t kind, const uint8_t mac[6], const uint8_t secret[NET_SECRET],
+                    const void *data, int len);                                     /* packet size, 0 when refused */
+
+/* 1 on success. local: loopback addresses only. Draws this session's address. */
+int  metro_net_link_open(int local, uint8_t edition);
+void metro_net_link_close(void);
+int  metro_net_link_random(uint8_t *p, size_t n);                        /* 1 on success */
+const uint8_t *metro_net_link_mac(void);
+int  metro_net_link_port(void);                                          /* the data port */
+/* to NULL: broadcast to the finding port of every interface */
+void metro_net_link_send(const net_addr *to, uint8_t kind, const uint8_t secret[NET_SECRET], const void *data, int len);
+/* 1: a message; 0: nothing left; -1: a datagram was dropped (*why: what to log, NULL for our own broadcast) */
+int  metro_net_link_recv(net_msg *out, net_addr *from, uint8_t pkt[NET_PKT_MAX + 1], const char **why);
 
 #endif

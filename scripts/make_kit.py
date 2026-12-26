@@ -36,7 +36,7 @@ GLIBC = "2.35"       # the shell uses mallinfo2 (glibc 2.33+); matches the AppIm
 # xinput9_1_0 keeps Windows 7 working on x86-64.
 WIN_SYSLIBS = ["-fuse-ld=lld", "-lxinput9_1_0", "-lwinmm", "-lkernel32", "-luser32", "-lgdi32",
                "-lwinspool", "-lshell32", "-lole32", "-loleaut32", "-luuid",
-               "-lcomdlg32", "-ladvapi32", "-lpthread"]
+               "-lcomdlg32", "-ladvapi32", "-lws2_32", "-lpthread"]
 
 
 TARGETS = {

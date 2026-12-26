@@ -2,6 +2,7 @@
 #include "../game/net_msg.h"
 
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const net_limits lim = { 20, 30, 4 };
@@ -15,6 +16,13 @@ static size_t msg(uint8_t *p, int type, int size, int player) {
     if (size > 2) p[4] = (uint8_t)player;
     if (type == 0x04 || type == 0x05) memcpy(p + 6, mac, 6);
     return 2u + (size_t)size;
+}
+
+/* xorshift: a fixed seed, so a failure repeats */
+static uint32_t rnd(void) {
+    static uint32_t x = 0x96969696u;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    return x;
 }
 
 #define IS(why, expr) do { const char *w = (expr); assert(w && !strcmp(w, why)); } while (0)
@@ -94,5 +102,19 @@ int main(void) {
     IS("bad size", metro_net_hello_check(hello, NET_HELLO_LEN - 1));
     memset(hello, 'a', 10); hello[10] = 0; assert(!metro_net_hello_check(hello, NET_HELLO_LEN));
     hello[10] = 'a'; IS("name without end", metro_net_hello_check(hello, NET_HELLO_LEN));
+
+    /* a million random and mutated packets, each in a buffer of its exact size (ASan sees a read past it) */
+    for (int k = 0; k < 1000000; k++) {
+        unsigned r = rnd() % (sizeof t / sizeof *t);
+        size_t whole = msg(p, t[r][0], t[r][1], t[r][3]), size = rnd() % 3 ? whole : rnd() % 140;
+        if (size > whole) memset(p + whole, 0, size - whole);
+        for (unsigned j = rnd() % 4; j && size; j--) p[rnd() % size] = (uint8_t)rnd();
+        uint8_t *q = malloc(size ? size : 1);
+        assert(q);
+        for (size_t j = 0; j < size; j++) q[j] = k % 4 ? p[j] : (uint8_t)rnd();
+        (void)check(q, size, (int)(rnd() % 2));
+        (void)metro_net_hello_check(q, size);
+        free(q);
+    }
     return 0;
 }

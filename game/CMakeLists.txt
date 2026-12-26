@@ -113,6 +113,9 @@ else()
 endif()
 
 add_dependencies(emotionalsense-metro version_header)
+if(WIN32)
+    target_link_libraries(emotionalsense-metro PRIVATE ws2_32)   # net_link.c (also scripts/make_kit.py WIN_SYSLIBS)
+endif()
 set_source_files_properties(stb_impl.c PROPERTIES COMPILE_OPTIONS "-w")
 
 if(NOT CMAKE_CROSSCOMPILING)
