@@ -305,7 +305,7 @@ class Ui:
         return mode == "cross" or (mode != "circle" and self.pad_style() != "nintendo")
 
     def _footer(self, img, back=True, ok=True, move=True):
-        d = ImageDraw.Draw(img)
+        d = th.SmoothDraw(img)
         x, y = 56, H - 40
         col = tuple(self.theme.text)
         label = lambda s: self.text(s, 17, col)  # noqa: E731
@@ -475,7 +475,7 @@ class Ui:
     def draw_loading(self, img):
         th_ = self.theme
         self._title(img, "LOADING", "BUILD ", "%d%%" % int(self.progress * 100))
-        d = ImageDraw.Draw(img)
+        d = th.SmoothDraw(img)
         x0, x1, y = 56, 904, 330
         d.rectangle([x0, y, x1, y + 8], fill=th_.bar_bg)
         fx = x0 + int((x1 - x0) * self.progress)
@@ -562,7 +562,7 @@ class Ui:
 
     def _tab_bar(self, img, y=148):
         th_ = self.theme
-        d = ImageDraw.Draw(img)
+        d = th.SmoothDraw(img)
         x = 32
         for lab in ("LB",):
             im = self.text(lab, 15, th_.text, kind="title", slant=0.0, shadow=False)
@@ -593,7 +593,7 @@ class Ui:
         sel = self.sel["options"]
         band = self.assets()["band"]
         c_lang = self.cfg["language"] if self.cfg["language"] in metro_i18n.LANGS else None
-        d = ImageDraw.Draw(img)
+        d = th.SmoothDraw(img)
         for i, (key, label, val) in enumerate(rows):
             y = y0 + i * step
             if i == sel:
@@ -641,7 +641,7 @@ class Ui:
         self.save()
 
     def draw_key_map(self, img, top, sel_act):
-        th_, d = self.theme, ImageDraw.Draw(img)
+        th_, d = self.theme, th.SmoothDraw(img)
         m = metro_keymap.parse(self.cfg["keymap"])
         for act, cap, x, row, hw in metro_keymap.BOXES:
             y = top + row * 48
@@ -694,7 +694,7 @@ class Ui:
             self._items(img, [(t("texpack.go"), True), (no, True)], self.sel["texpack"], y0=190 + 24 + len(lines) * 28 + 34, step=46)
             self._footer(img)
         elif self.tp_state == "working":
-            d = ImageDraw.Draw(img)
+            d = th.SmoothDraw(img)
             x0, x1, y = 56, 904, 330
             d.rectangle([x0, y, x1, y + 8], fill=th_.bar_bg)
             fx = x0 + int((x1 - x0) * self.progress)
