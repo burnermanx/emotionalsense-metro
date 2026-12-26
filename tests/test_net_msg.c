@@ -5,13 +5,15 @@
 #include <string.h>
 
 static const net_limits lim = { 20, 30, 4 };
-static const char *check(const uint8_t *p, size_t n, int sender) { int t; return metro_net_msg_check(p, n, sender, &lim, &t); }
+static const uint8_t mac[6] = { 0x02, 0, 0, 0x46, 0, 0 };   /* has zeros, as a real one may */
+static const char *check(const uint8_t *p, size_t n, int sender) { int t; return metro_net_msg_check(p, n, sender, mac, &lim, &t); }
 
 /* channel 200 and one message of zeros; returns the packet's size */
 static size_t msg(uint8_t *p, int type, int size, int player) {
     memset(p, 0, 80);
     p[0] = 200; p[2] = (uint8_t)type;
     if (size > 2) p[4] = (uint8_t)player;
+    if (type == 0x04 || type == 0x05) memcpy(p + 6, mac, 6);
     return 2u + (size_t)size;
 }
 
@@ -59,11 +61,14 @@ int main(void) {
     p[6] = 2500 & 255; p[7] = 2500 >> 8; assert(!check(p, n, 0));
     p[6]++; IS("elapsed time out of range", check(p, n, 0));
     n = msg(p, 0x04, 56, 1);
-    memset(p + 6, 'a', 52); IS("name without end", check(p, n, 1));
+    memset(p + 14, 'a', 56 - 12); IS("name without end", check(p, n, 1));   /* the zeros of the address do not end it */
+    p[57] = 0; assert(!check(p, n, 1));
+    n = msg(p, 0x05, 56, 0);
+    p[7] = 1; IS("not the sender's address", check(p, n, 0));
     n = msg(p, 0x06, 12, 0);                      /* the list is not built yet */
     const net_limits none = { 0, 30, 0 };
     int type;
-    IS("song list cursor out of range", metro_net_msg_check(p, n, 0, &none, &type));
+    IS("song list cursor out of range", metro_net_msg_check(p, n, 0, mac, &none, &type));
     assert(type == 6);
 
     /* two messages: the second one decides too */

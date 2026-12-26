@@ -15,8 +15,9 @@ typedef struct {
     uint32_t icon_count;   /* info byte 41 of 04/05; 0: not known, not checked */
 } net_limits;
 
-/* NULL when every message of the packet (channel u16, then messages) is acceptable, else why; *type: the message refused (-1: none). */
-const char *metro_net_msg_check(const uint8_t *p, size_t n, int sender, const net_limits *lim, int *type);
+/* `mac` is the sender's address: messages 04/05 carry it and must not name another.
+ * NULL when every message of the packet (channel u16, then messages) is acceptable, else why; *type: the message refused (-1: none). */
+const char *metro_net_msg_check(const uint8_t *p, size_t n, int sender, const uint8_t mac[6], const net_limits *lim, int *type);
 const char *metro_net_hello_check(const uint8_t *opt, size_t n);
 
 #endif

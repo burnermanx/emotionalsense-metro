@@ -22,10 +22,11 @@ static const struct { uint8_t size, from, player; } k_msg[] = {
 static uint32_t u32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
 /* one message whose size is already known to fit */
-static const char *fields(const uint8_t *m, int type, const net_limits *lim) {
+static const char *fields(const uint8_t *m, int type, const uint8_t *mac, const net_limits *lim) {
     switch (type) {
     case 0x04: case 0x05:
-        if (!memchr(m + 4, 0, 52)) return "name without end";
+        if (memcmp(m + 4, mac, 6)) return "not the sender's address";   /* info: MAC, port, then the name */
+        if (!memchr(m + 12, 0, 56 - 12)) return "name without end";
         if (m[47] > 8) return "info 43 out of range";
         if (lim->icon_count && m[45] >= lim->icon_count) return "info 41 out of range";
         break;
@@ -45,7 +46,7 @@ static const char *fields(const uint8_t *m, int type, const net_limits *lim) {
     return NULL;
 }
 
-const char *metro_net_msg_check(const uint8_t *p, size_t n, int sender, const net_limits *lim, int *type) {
+const char *metro_net_msg_check(const uint8_t *p, size_t n, int sender, const uint8_t mac[6], const net_limits *lim, int *type) {
     *type = -1;
     if (n < 4) return "too short";
     if (!p[0] && !p[1]) {   /* channel 0, control and clock: one command (u32) and one or two u32 */
@@ -68,7 +69,7 @@ const char *metro_net_msg_check(const uint8_t *p, size_t n, int sender, const ne
         case P_EITHER: if (m[2] > 1) return "wrong player"; break;
         case P_WINNER: if (m[2] > 2) return "winner out of range"; break;
         }
-        const char *why = fields(m, t, lim);
+        const char *why = fields(m, t, mac, lim);
         if (why) return why;
         at += k_msg[t].size;
     }

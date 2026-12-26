@@ -88,7 +88,8 @@ static const char *check_head(int *type) {
     *type = -1;
 #ifdef METRO_NET_LIST_COUNT
     const net_limits lim = { psp_read32(METRO_NET_LIST_COUNT), psp_read32(METRO_NET_SONG_COUNT), 0 };
-    return metro_net_msg_check(g_pdp[g_pdp_head].data, g_pdp[g_pdp_head].len, g_match.mode == 1 ? NET_GUEST : NET_OWNER, &lim, type);
+    uint8_t mac[6] = { 0x02, 0x00, 0x00, 0x46, 0x19, g_pdp[g_pdp_head].from };
+    return metro_net_msg_check(g_pdp[g_pdp_head].data, g_pdp[g_pdp_head].len, g_match.mode == 1 ? NET_GUEST : NET_OWNER, mac, &lim, type);
 #else
     return "no table";
 #endif
