@@ -1211,8 +1211,8 @@ class TouchControlsOverlay(
             drawCenteredLabel(c, cx, cy, faceText(sym), r * 1.45f, col)
             return
         }
-        if (btnStyle == BTN_KEYBOARD && (sym == 1 || sym == 2)) {
-            drawCenteredLabel(c, cx, cy, if (sym == 1) "X" else "A", r * 1.45f, defaultInk)
+        if (btnStyle == BTN_KEYBOARD) { // the default keys of the songs
+            drawCenteredLabel(c, cx, cy, "ZXAS"[sym].toString(), r * 1.45f, defaultInk) // i18n-ok
             return
         }
         glyphStrokePaint.color = defaultInk
