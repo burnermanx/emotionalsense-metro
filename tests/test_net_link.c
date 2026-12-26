@@ -1,6 +1,7 @@
 /* The packet reader refuses another version or edition, unknown kinds and unexpected sizes, and never reads past the packet. */
 #include "../game/net_link.h"
 
+#undef NDEBUG   /* the release build keeps these asserts */
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>

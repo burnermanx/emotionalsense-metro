@@ -1,6 +1,7 @@
 /* Every message of the network mode is accepted only with its size, its direction, its player and its fields in range. */
 #include "../game/net_msg.h"
 
+#undef NDEBUG   /* the release build keeps these asserts */
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -70,7 +71,8 @@ int main(void) {
     p[6]++; IS("elapsed time out of range", check(p, n, 0));
     n = msg(p, 0x04, 56, 1);
     memset(p + 14, 'a', 56 - 12); IS("name without end", check(p, n, 1));   /* the zeros of the address do not end it */
-    p[57] = 0; assert(!check(p, n, 1));
+    n = msg(p, 0x04, 56, 1);
+    memset(p + 14, 'a', 31); assert(!check(p, n, 1));   /* ends before info 41 and 43 */
     n = msg(p, 0x05, 56, 0);
     p[7] = 1; IS("not the sender's address", check(p, n, 0));
     n = msg(p, 0x06, 12, 0);                      /* the list is not built yet */
