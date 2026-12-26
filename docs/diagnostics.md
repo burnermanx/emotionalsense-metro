@@ -37,3 +37,16 @@ Two choices: **Open folder** (opens the report's folder in the file manager) and
 ## sync.log
 
 `<data>/logs/sync.log`, always written, truncated at each run: for every song, at 1, 2, 4... 32 s (and 2 s after a pause), how long the note clock ran against what each audio channel played (`behind`, ms), the silence the channel got because it ran dry, and what was queued. Compare a good start with a bad one.
+
+## Network mode prototype (test only)
+
+`game/net_adhoc.c` and `game/net_link.c` stand in for the PSP's ad hoc libraries over UDP on 127.0.0.1, so two instances
+on one computer can play the Clazziquai Edition's Network mode. Not a feature: no launcher option, no Windows support,
+nothing leaves the computer.
+
+- `EMOTIONALSENSE_METRO_NET_ID=1..4` turns it on and picks the instance (its MAC address and UDP port 47300+id). Each
+  instance needs its own data folder. Unset, the single-player stubs stay as before.
+- `EMOTIONALSENSE_METRO_TRACE_NET=1` logs `net: t=<ms> <what> peer=<id> len=<n> <hex>` for every datagram and matching
+  event. The logs hold the game's packets: keep them out of the repository and out of reports.
+- The transport refuses unknown kinds, wrong sizes and senders that are not on the loopback port of their own id
+  (`tests/test_net_link.c`). The contents of the game's packets are not validated: do not expose this to a real network.

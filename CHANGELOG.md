@@ -14,6 +14,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- Test aid, off by default: `EMOTIONALSENSE_METRO_NET_ID=1..4` joins two instances on the same computer in the Network mode (`docs/diagnostics.md`). Not a multiplayer feature yet.
+
 ## [0.2.0] - 2026-12-26
 
 - **The in-game options speak your language** (English, Portuguese, Spanish, Japanese, Korean), with the quit box, the

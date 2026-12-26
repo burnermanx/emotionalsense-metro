@@ -82,6 +82,10 @@ add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
     target_compile_definitions(test_hfps PRIVATE "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\"")
     add_test(NAME hfps COMMAND test_hfps)
 
+    add_executable(test_net_link tests/test_net_link.c game/net_link.c)
+    target_compile_definitions(test_net_link PRIVATE NET_LINK_PARSER_ONLY=1)
+    add_test(NAME net_link COMMAND test_net_link)
+
     add_executable(test_linktpk tests/test_linktpk.c game/linktpk.c)
     add_test(NAME linktpk COMMAND test_linktpk)
 

@@ -20,6 +20,7 @@
 #include "calibrate.h"
 #include "avc_dec.h"
 #include "mfont.h"
+#include "net_adhoc.h"
 
 #include <limits.h>
 #include <math.h>
@@ -164,6 +165,7 @@ static void hle_DisplayGetFramePerSec(void) {
 static void hle_DisplayWaitVblankStart(void) {
     /* Delegate to psprecomp's sceDisplayWaitVblank (0x36CDFADE). */
     psp_hle_call(0x36CDFADEu);
+    metro_net_tick();
 }
 
 /* ---- sceRtc -------------------------------------------------------------- */
@@ -1904,6 +1906,7 @@ void metro_hle_register(void) {
     psp_hle_register(0xEA3C6108, "sceNetAdhocMatching", "sceNetAdhocMatchingCancelTarget", hle_ok);
     psp_hle_register(0xB58E61B7, "sceNetAdhocMatching", "sceNetAdhocMatchingSetHelloOpt",  hle_ok);
     psp_hle_register(0xC58BCD9E, "sceNetAdhocMatching", "sceNetAdhocMatchingGetMembers",   hle_ok);
+    metro_net_register();   /* test only: replaces the stubs above when EMOTIONALSENSE_METRO_NET_ID is set */
 
     /* sceLibFont */
     psp_hle_register(0x67F17ED7, "sceLibFont", "sceFontNewLib",            hle_FontNewLib);

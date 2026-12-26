@@ -63,6 +63,8 @@ set(_game_srcs
     crash.c
     opt_json.c
     hle_djmax.c
+    net_adhoc.c
+    net_link.c
     speed.c
     respect_calc.c
     fever.c
