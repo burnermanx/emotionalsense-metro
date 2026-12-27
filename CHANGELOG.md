@@ -22,7 +22,7 @@ numbers): they become the release notes on GitHub. The technical list under
 - The Network test mode resends what the network loses, so a bad connection no longer leaves the two players with different results. Both need this version.
 - In the Network test mode two players only meet if they have the same notes (Link Charts and Season 2) and the same version; if something differs, a box says what.
 - Autoplay does nothing in the Network, and leaving the app on Android during a match ends it and says so.
-- In a Network match the rival's score panel is now tall and on the right, on both machines (Clazziquai Edition only for now).
+- In a Network match the rival's score panel is now tall and on the right, on both machines.
 
 ## [0.2.0] - 2026-12-26
 
