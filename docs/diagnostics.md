@@ -65,6 +65,15 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   `0F` and stop one second after its last; from a `13`, `14` or `15` (GAME OVER, winner, end) until the next `0D` or
   `0E`, none is sent and a `0F` or `10` that arrives late is discarded, so the result cannot change. The combo reaches
   the other game but is not drawn on screen.
+- **Combo bonus:** in a match each bonus goes to one player, the one whose combo reached the goal earlier in the song
+  (an exact tie goes to the room's owner). The game would give it to itself at once, so `game/net_fair.c` holds it: at a
+  goal each side sends message `1A` (channel, `1A 00`, player, goal 0 to 10, song time as u32 little-endian;
+  `FFFFFFFF`: "I did not get there first"), confirmed and resent like the game's own guaranteed ones. A side that has
+  not reached the goal answers once its song is past the other's time, or after 1 s of waiting. With both answers both
+  sides pick the same winner, and only the winner's game is shown the goal's combo: it gives the bonus as usual and sends
+  its `12`. `1A` never reaches the game. A goal still without both answers when the winner message (`14`) goes out is
+  given to nobody. Everything starts over at each song (`0C`). The wait for a bonus is at most about the round trip of
+  the network plus how far apart the two songs are.
 - **Joining and leaving:** the guest repeats its request every 0.5 s for up to 60 s, the owner answers a repeat from
   its member with the same acceptance, and a cancel or goodbye goes out three times.
 - **Limits:** datagrams from outside the computer's own subnets are dropped; 16 rooms or join requests, 2 per IP
@@ -75,7 +84,7 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   does not see the match's traffic from interfering. It does **not** protect from one that does (a sniffer on the same
   network can copy it, end the match or take a free room), and nothing is encrypted. Use it on a network you trust.
 - **Packets:** another protocol version or edition, unknown kinds and wrong sizes are dropped
-  (`tests/test_net_link.c`). The protocol is version 3; it does not talk to 1 or 2. The first 7 bytes of the header
+  (`tests/test_net_link.c`). The protocol is version 4; it does not talk to older ones. The first 7 bytes of the header
   never change, so a room notice of another version is still recognised and reported. Every packet the game reads is checked first (`game/net_msg.c`, `tests/test_net_msg.c`):
   channel, then messages with a fixed size per type, sent by the right side, with the player byte, the sender's
   address and every field the game uses as an index, a count or a string in range. The room notice is checked too.
