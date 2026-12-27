@@ -50,14 +50,20 @@ feature: off unless the variable is set, no launcher option, no warning to the p
 - `EMOTIONALSENSE_METRO_NET=menu` shows a window when the game opens its network dialog: **Local network** (the same as
   `lan`) or **Online**, through our server (`server/`). The server's address comes from
   `EMOTIONALSENSE_METRO_SERVER=<IPv4>:<port>`; there is no default server, so without it Online only says that none is
-  configured. Online, both players must reach the same server; neither sends anything to the other's address. There are
-  no room codes or private rooms yet: everyone on a server sees every room of the same edition and version.
+  configured. Online, both players must reach the same server; neither sends anything to the other's address. Online, a
+  room is public (everyone on the server with the same edition and version sees it) or private: the owner sees its code
+  in the lobby, and only who picks **Enter with code** in the window and types it (6 or 10 letters; controller or
+  keyboard) sees the room. Without the code it is not listed. The code is for one room: if the owner leaves the lobby
+  and creates another, there is a new one.
 - A local server for tests: `cd server && go build -o metro-server . && METRO_MESH=off METRO_ROUTER=off
   METRO_LISTEN=:47310 ./metro-server` (`./metro-server status`, with the same variables, prints the counts). With `off`
   in both it talks to no router and to no other server.
 - Log lines of the window: `net: open (menu), ...`, `net: window, scene <n>, vblank <n>`, `net: local network`,
   `net: online`, `net: window cancelled`, `net: no session with the server (<state>)`, `net: the server is gone
-  (<state>)`, `net: the server is full`, `net: room refused: <why>` (the states are those of `game/net_mtrs.h`).
+  (<state>)`, `net: the server is full`, `net: room refused: <why>`, `net: private room`, `net: room code <code>`,
+  `net: online, room found by its code`, `net: no room by this code (<n>)` (`MTRS_FIND` in `game/net_mtrs.h`: 3 no
+  such room, 4 busy, 5 too many wrong codes, 6 another game, 7 on another server); the states are those of
+  `game/net_mtrs.h`.
 - The Network plays by the disc's rules on both ends, whatever the Respect options say (`docs/respect-options.md`).
 - Sockets exist only while the game is in Network and are closed when it leaves. Each session draws a new random
   address. No outside server, no typed IP, no IPv6.
