@@ -238,6 +238,10 @@ const (
 	fzList
 	fzEnter
 	fzServers
+	fzCheck
+	fzIntro
+	fzKnock
+	fzMeet
 	fzKinds
 )
 
@@ -247,6 +251,7 @@ func meshFlow() []byte {
 		{0xb0, fzChallenge, 0}, {0, fzPeerOK, 0}, {0, fzAnnounce, 3},
 		{1, fzHello, 0}, {1, fzPeer, 0}, {1, fzAnnounce, 20}, {0xb1, fzPeers, 0xff},
 		{3, fzOpen, 0}, {3, fzHost, 0}, {3, fzList, 0}, {3, fzServers, 0}, {3, fzEnter, 0},
+		{1, fzCheck, 1}, {1, fzCheck, 0x10}, {1, fzIntro, 0}, {1, fzIntro, 1}, {3, fzMeet, 0}, {0, fzKnock, 0},
 	} {
 		b = append(b, o[:]...)
 	}
@@ -300,12 +305,15 @@ func runMeshFuzz(t *testing.T, in []byte) *server {
 			if len(x.p) > 1200 {
 				t.Fatalf("%d bytes sent", len(x.p))
 			}
-			mesh := x.p[5] == kindHello || x.p[5] >= kindPeer && x.p[5] <= kindPeers
+			mesh := x.p[5] == kindHello || x.p[5] >= kindPeer && x.p[5] <= kindPeers ||
+				x.p[5] == kindCheck || x.p[5] == kindIntro || x.p[5] == kindKnock
 			if mesh && !allowed(x.to, false) {
 				t.Fatalf("%#x to %v", x.p[5], x.to)
 			}
 		}
 	}
+	// KNOCK goes where there may be nobody: a small packet, 5 a second at most.
+	started, knocks := now, 0
 	tick := func() {
 		log = nil
 		s.tick(now)
@@ -366,6 +374,15 @@ func runMeshFuzz(t *testing.T, in []byte) *server {
 				}
 				return signedPacket(kind, use, numbers[i], list, keys[i], s.mesh.pub)
 			}
+			ref := func() []byte { // the first room, by id or by code
+				if len(s.rooms) == 0 {
+					return byID([8]byte{})
+				}
+				if arg&0x20 != 0 {
+					return append([]byte{1}, s.rooms[0].code...)
+				}
+				return byID(s.rooms[0].id)
+			}
 			switch kind {
 			case fzHello:
 				p = packet(kindHello, nonce, make([]byte, 16))
@@ -395,7 +412,11 @@ func runMeshFuzz(t *testing.T, in []byte) *server {
 			case fzOpen:
 				p = packet(kindOpen, nonce, append(cookie, 1))
 			case fzHost:
-				p = packet(kindHost, token, []byte{arg & 1, 'h'})
+				body := []byte{arg & 1, 'h'}
+				if arg&4 != 0 {
+					body = append([]byte{optID}, bytes.Repeat([]byte{arg & 8}, 8)...)
+				}
+				p = packet(kindHost, token, body)
 			case fzList:
 				p = packet(kindList, token, []byte{arg % 3})
 			case fzEnter:
@@ -406,23 +427,50 @@ func runMeshFuzz(t *testing.T, in []byte) *server {
 				p = packet(kindEnter, token, append([]byte{1}, code...))
 			case fzServers:
 				p = packet(kindServers, token, nil)
+			case fzCheck: // bits 0-2 the address, bit 4 the step
+				list := appendAddr([]byte{arg >> 4 & 1}, meshFuzzTargets[arg&7])
+				p = signed(kindCheck, append(list, s.mesh.reach.nonce[:]...))
+			case fzIntro:
+				p = signed(kindIntro, meetBody(meshFuzzTargets[arg&7], bytes.Repeat([]byte{arg & 8}, ticketLen), ref()))
+			case fzKnock:
+				p = packet(kindKnock, s.mesh.reach.nonce[:], nil)
+			case fzMeet:
+				p = packet(kindMeet, token, meetBody(meshFuzzAddrs[arg&3], bytes.Repeat([]byte{arg & 8}, ticketLen), ref()))
 			}
 			if spoil != 0 {
 				p[int(spoilAt)%len(p)] ^= spoil
 			}
 		}
-		request := len(p)
+		request, kind5 := len(p), byte(0)
+		if len(p) > 5 {
+			kind5 = p[5]
+		}
 		log = nil
 		s.handle(p, from, now)
 		invariants()
 		replies := 0
+		now5 := 0
 		for _, x := range log {
+			if x.p[5] == kindKnock {
+				now5++
+				knocks++
+				if len(x.p) != headerLen || request > 5 && kind5 == kindKnock {
+					t.Fatalf("KNOCK of %d bytes, answering %#x", len(x.p), kind5)
+				}
+				continue
+			}
 			if !proven(x.to) {
 				replies++
 				if x.to != from || len(x.p) > request {
 					t.Fatalf("unproven %v got %d bytes for %d from %v", x.to, len(x.p), request, from)
 				}
 			}
+		}
+		if now5 > 5 || knocks > 5+5*int(now.Sub(started)/time.Second+1) {
+			t.Fatal(now5, knocks, "KNOCKs")
+		}
+		if now5 > 5 || knocks > 5+5*int(now.Sub(started)/time.Second+1) {
+			t.Fatal(now5, knocks, "KNOCKs")
 		}
 		if replies > 1 {
 			t.Fatalf("%d replies to an unproven address", replies)

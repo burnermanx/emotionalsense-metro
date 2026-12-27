@@ -56,6 +56,8 @@ type node struct {
 	closed bool           // it says nobody can reach it
 	rate   bucket
 	checks bucket           // CHECKs passed on for it
+	intros bucket           // INTROs sent to it
+	wrong  bucket           // codes it may still get wrong in an INTRO
 	peers  []netip.AddrPort // its last PEERS
 
 	nextAnnounce, nextPeers, peersAt time.Time
@@ -234,7 +236,7 @@ func (s *server) meshPacket(kind byte, key, body, p []byte, from netip.AddrPort,
 		}
 	case kindKnock:
 		s.knocked(key, from)
-	case kindAnnounce, kindPeers, kindCheck:
+	case kindAnnounce, kindPeers, kindCheck, kindIntro:
 		s.meshSigned(kind, key, body, p, from, now)
 	default:
 		return false
@@ -307,7 +309,7 @@ func (s *server) meshRegister(from netip.AddrPort, key []byte, nonce [keyLen]byt
 	return n
 }
 
-// meshSigned takes an ANNOUNCE, PEERS or CHECK. The cheap checks come first: whoever does not see the traffic
+// meshSigned takes an ANNOUNCE, PEERS, CHECK or INTRO. The cheap checks come first: whoever does not see the traffic
 // cannot make the server verify signatures.
 func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPort, now time.Time) {
 	m := s.mesh
@@ -369,6 +371,8 @@ func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPor
 		}
 	case kindCheck:
 		s.meshCheck(n, list, now)
+	case kindIntro:
+		s.meshIntro(n, list, now)
 	}
 	if first {
 		s.meshSendPeers(n, now)

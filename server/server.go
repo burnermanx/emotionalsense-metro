@@ -72,6 +72,7 @@ type room struct {
 	owner, guest *session
 	slot         uint16 // of the guest, or of the last one
 	banned       map[netip.Addr]time.Time
+	asked        bool // the owner chose the id, to move here: ENTER by it works even when private
 }
 
 type drops struct{ source, malformed, rate, auth, nopeer, panics uint64 }
@@ -174,8 +175,11 @@ func (s *server) handle(p []byte, from netip.AddrPort, now time.Time) {
 		return
 	}
 	cost := 1.0
-	if kind == kindList || kind == kindServers {
+	switch kind {
+	case kindList, kindServers:
 		cost = 5
+	case kindMeet:
+		cost = 2
 	}
 	if !c.control.take(now, 10, 20, cost) {
 		s.drops.rate++
@@ -192,6 +196,8 @@ func (s *server) handle(p []byte, from netip.AddrPort, now time.Time) {
 		s.host(c, body, now)
 	case kindEnter:
 		s.enter(c, body, now)
+	case kindMeet:
+		s.meet(c, body, now)
 	case kindKick:
 		s.kick(c, binary.LittleEndian.Uint16(body), now)
 	case kindLeave:
@@ -395,7 +401,8 @@ func (s *server) host(c *session, body []byte, now time.Time) {
 		s.fail(c, kindHost, errYourAddress)
 	default:
 		r := &room{private: body[0]&optPrivate != 0, edition: c.edition, notice: bytes.Clone(notice), owner: c, code: s.newCode()}
-		if r.id = wanted; body[0]&optID == 0 {
+		r.asked = body[0]&optID != 0
+		if r.id = wanted; !r.asked {
 			rand.Read(r.id[:])
 		}
 		s.rooms = append(s.rooms, r)
@@ -431,7 +438,7 @@ func (s *server) enter(c *session, body []byte, now time.Time) {
 		if byCode {
 			return r.code == string(body[1:])
 		}
-		return r.id == [8]byte(body[1:]) && (!r.private || r == c.room)
+		return r.id == [8]byte(body[1:]) && (!r.private || r == c.room || r.asked)
 	})
 	if c.room != nil {
 		if r == c.room {

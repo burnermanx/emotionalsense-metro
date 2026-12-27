@@ -258,3 +258,53 @@ func (s *server) explain() {
 		log.Printf("port %d %s", s.port, text)
 	}
 }
+
+// meet asks a neighbour to knock on this player's address, so that the player can reach it.
+func (s *server) meet(c *session, body []byte, now time.Time) {
+	var h *node
+	if s.mesh != nil {
+		h = s.mesh.node(readAddr(body))
+	}
+	if h == nil || !h.active {
+		s.fail(c, kindMeet, errNoRoom)
+		return
+	}
+	if !h.intros.take(now, 5, 5, 1) {
+		s.drops.rate++
+		return
+	}
+	m := s.mesh
+	m.number++
+	list := append(appendAddr(nil, c.addr), body[addrLen:]...) // the player, the ticket, the room
+	s.out(signedPacket(kindIntro, h.nonces[h.latest][:], m.number, list, m.priv, h.key), h.addr)
+}
+
+// meshIntro opens this server's router to a player of a neighbour. With a ticket, the player could
+// not get in: unless the port is known to be open, the room's owner is told to take it to the
+// neighbour, and only to one of the list's entries, or any server could pull players to itself.
+func (s *server) meshIntro(n *node, list []byte, now time.Time) {
+	m := s.mesh
+	player, ticket, ref := readAddr(list), list[addrLen:addrLen+ticketLen], list[addrLen+ticketLen:]
+	if !m.usable(player) {
+		return
+	}
+	var r *room
+	if ref[0] == 1 {
+		n.wrong.refill(now, 1, 5)
+		if n.wrong.tokens < 1 { // silence even for a right code, so that guessing learns nothing
+			return
+		}
+		if r = s.find(func(r *room) bool { return r.code == string(ref[1:]) }); r == nil {
+			n.wrong.tokens--
+		}
+	} else {
+		r = s.find(func(r *room) bool { return r.id == [8]byte(ref[1:]) && !r.private })
+	}
+	if r == nil || r.guest != nil || now.Before(r.banned[player.Addr()]) {
+		return
+	}
+	s.sendKnock(s.send, make([]byte, keyLen), player, now) // from the main port: the player writes to it
+	if [ticketLen]byte(ticket) != ([ticketLen]byte{}) && m.reach.port != portOpen && n.entry {
+		s.out(packet(kindMoved, r.owner.token[:], append(appendAddr(nil, n.addr), ticket...)), r.owner.addr)
+	}
+}
