@@ -52,7 +52,7 @@ does not carry its nonce or token.
 ## Rules
 1. **Proof of address, keeping nothing:** HELLO gets a CHALLENGE of the same size (40 bytes). The cookie is the first 16 bytes of HMAC-SHA256(key drawn at start, IP + port + nonce + 30 s period). The current period and the one before are accepted. Only an OPEN with a right cookie makes the server remember the player.
 2. **No reply to an unproven address is larger than the request.** VERSION only answers a HELLO type of another version, and only if the packet has at least 26 bytes. Types `0x81` to `0x86` received by the server are dropped silently, so two servers never answer each other.
-3. **A repeated OPEN** (same address and nonce) gets the same WELCOME. With a new nonce, the old session of that address ends and another starts.
+3. **A repeated OPEN** (same address and nonce) gets the same WELCOME. With a new nonce, the old session of that address ends and another starts. A late copy of the OPEN of the session just replaced is dropped.
 4. **A session is bound to its address.** The right token from another address is dropped silently. A player whose address changes opens another session.
 5. **Everything may be repeated.** The server never resends: the client repeats a request until STATE shows what it wants.
    - HOST creates the room; from its owner it only replaces the notice (the private option stays).

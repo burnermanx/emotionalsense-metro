@@ -52,6 +52,7 @@ func (b *bucket) take(now time.Time, rate, burst, cost float64) bool {
 type session struct {
 	addr         netip.AddrPort
 	nonce, token [keyLen]byte
+	previous     [keyLen]byte // the nonce of the session this one replaced; zero if none
 	edition      byte
 	seen         time.Time
 	room         *room
@@ -208,7 +209,15 @@ func (s *server) open(from netip.AddrPort, nonce, body []byte, now time.Time) {
 		s.out(packet(kindWelcome, nonce, c.token[:]), from)
 		return
 	}
+	var previous [keyLen]byte
 	if c != nil {
+		// shortcut: only the last session is remembered; after two replacements within 60 s, a
+		// late copy of the first OPEN still ends the current one.
+		if c.previous != ([keyLen]byte{}) && c.previous == [keyLen]byte(nonce) {
+			s.drops.auth++
+			return
+		}
+		previous = c.nonce
 		peer := s.leave(c, whyYouLeft)
 		delete(s.sessions, from)
 		s.state(peer)
@@ -225,7 +234,7 @@ func (s *server) open(from netip.AddrPort, nonce, body []byte, now time.Time) {
 	case same >= maxSessionsPerIP:
 		s.out(packet(kindError, nonce, []byte{kindOpen, errYourAddress}), from)
 	default:
-		c = &session{addr: from, nonce: [keyLen]byte(nonce), edition: body[keyLen], seen: now}
+		c = &session{addr: from, nonce: [keyLen]byte(nonce), previous: previous, edition: body[keyLen], seen: now}
 		rand.Read(c.token[:])
 		s.sessions[from] = c
 		s.out(packet(kindWelcome, nonce, c.token[:]), from)

@@ -104,6 +104,10 @@ func (s *server) stats() stats {
 	return st
 }
 
+// tooBig is Windows refusing a datagram longer than the buffer (WSAEMSGSIZE): a bad packet, not a
+// broken socket. The number never shows up elsewhere.
+func tooBig(err error) bool { return errors.Is(err, syscall.Errno(10040)) }
+
 // serve runs until conn is closed.
 func serve(conn *net.UDPConn, s *server) error {
 	buf := make([]byte, readBuffer)
@@ -129,6 +133,8 @@ func serve(conn *net.UDPConn, s *server) error {
 		case err == nil:
 			failed = 0
 		case errors.Is(err, os.ErrDeadlineExceeded):
+		case tooBig(err):
+			s.drops.malformed++
 		case errors.Is(err, net.ErrClosed):
 			return nil
 		default:
