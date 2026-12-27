@@ -41,6 +41,7 @@ type reach struct {
 	asked      time.Time // zero: nothing asked of candidates[at]
 	repeated   bool
 	said       string
+	ip         netip.Addr // what most neighbours say this server's address is
 }
 
 func (r *reach) state() string {
@@ -81,6 +82,24 @@ func (s *server) reachTick(now time.Time) {
 		return
 	}
 	r.had = true
+	// The address changed. The neighbours at the old one rarely all go silent at once, so that alone
+	// would not be noticed: forget them, and check again with the ones that see the new address.
+	if ip, majority, _ := seen(m, netip.AddrPort.Addr); majority {
+		if r.ip.IsValid() && ip != r.ip {
+			for _, n := range active {
+				if n.seenAs.Addr() != ip {
+					n.seen = time.Time{}
+				}
+			}
+			*r = reach{since: now, said: r.said, ip: ip}
+			select {
+			case s.poke <- struct{}{}:
+			default:
+			}
+			return
+		}
+		r.ip = ip
+	}
 	if r.port != "" {
 		s.explain()
 		return

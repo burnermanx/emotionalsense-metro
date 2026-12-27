@@ -127,6 +127,26 @@ func TestReach(t *testing.T) {
 }
 
 // TestReachAgain: after losing everyone it checks again, and what was written before lets nothing in.
+// The address changed and the old neighbours are not gone yet: the check starts over.
+func TestReachNewAddress(t *testing.T) {
+	w, h := home(t, 3, &nat{})
+	w.run(20 * time.Second)
+	h.poke = make(chan struct{}, 1)
+	nodes := h.mesh.active()
+	if len(nodes) != 3 {
+		t.Fatal(len(nodes), "neighbours")
+	}
+	for _, n := range nodes {
+		n.seenAs = node4(45, 0, 9, 2)
+	}
+	h.reachTick(w.now)
+	nodes[1].seenAs, nodes[2].seenAs = node4(45, 0, 10, 2), node4(45, 0, 10, 2)
+	h.reachTick(w.now)
+	if h.mesh.reach.port != "" || len(h.poke) != 1 || !nodes[0].seen.IsZero() || nodes[1].seen.IsZero() {
+		t.Fatal(h.mesh.reach.port, len(h.poke), nodes[0].seen, nodes[1].seen)
+	}
+}
+
 func TestReachAgain(t *testing.T) {
 	router := &nat{}
 	w, h := home(t, 3, router)

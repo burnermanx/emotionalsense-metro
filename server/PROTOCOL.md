@@ -127,7 +127,8 @@ nonce, again after 1 s. S, only for two active neighbours with different IPs, se
 H's address **as S sees it**. C sends a KNOCK with that nonce to it **from a new port**. A KNOCK during
 the check, with the right nonce and from C's IP, means **open**; three silent candidates, **closed**; no
 candidate, **unknown**. Until it is decided, at most 10 s, H dials only the list's entries, one every 2 s,
-and none once a neighbour is active. The check runs again when H loses every neighbour. A closed server
+and none once a neighbour is active. The check runs again when H loses every neighbour or most of them see it
+at another IP. A closed server
 sets bit 0 of its ANNOUNCE; its rooms stay in ROOMS and MOVED.
 
 **Punching.** A player of S sends MEET for a room of H; S sends H an INTRO with the address of the
