@@ -14,6 +14,9 @@ import (
 	"time"
 )
 
+// version is set at build time: -ldflags "-X main.version=..."
+var version = "dev"
+
 const (
 	readBuffer = maxPacket + 1 // one more, so parse() refuses a cut datagram
 	maxErrors  = 1000          // consecutive read errors
@@ -85,23 +88,10 @@ func (s *server) receive(conn *net.UDPConn, buf []byte) error {
 	if err != nil {
 		return err
 	}
+	s.packets[0]++
+	s.octets[0] += uint64(n + udpOverhead)
 	s.safeHandle(buf[:n], netip.AddrPortFrom(from.Addr().Unmap(), from.Port()), time.Now())
 	return nil
-}
-
-type stats struct {
-	sessions, rooms, matches int
-	drops                    drops
-}
-
-func (s *server) stats() stats {
-	st := stats{sessions: len(s.sessions), rooms: len(s.rooms), drops: s.drops}
-	for _, r := range s.rooms {
-		if r.guest != nil {
-			st.matches++
-		}
-	}
-	return st
 }
 
 // tooBig is Windows refusing a datagram longer than the buffer (WSAEMSGSIZE): a bad packet, not a
@@ -112,17 +102,17 @@ func tooBig(err error) bool { return errors.Is(err, syscall.Errno(10040)) }
 func serve(conn *net.UDPConn, s *server) error {
 	buf := make([]byte, readBuffer)
 	var nextTick, nextLog time.Time
-	var logged stats
+	var logged changes
 	failed := 0
 	for {
 		if now := time.Now(); !now.Before(nextTick) { // by the clock, so a busy socket still ticks
 			s.tick(now)
+			st := s.stats(now)
+			s.latest.Store(&st)
 			if !now.Before(nextLog) {
-				if st := s.stats(); st != logged {
-					d := st.drops
-					log.Printf("sessions=%d rooms=%d matches=%d dropped: source=%d malformed=%d rate=%d auth=%d nopeer=%d panics=%d",
-						st.sessions, st.rooms, st.matches, d.source, d.malformed, d.rate, d.auth, d.nopeer, d.panics)
-					logged = st
+				if c := st.changes(); c != logged {
+					log.Print(st.line())
+					logged = c
 				}
 				nextLog = now.Add(time.Minute)
 			}
@@ -158,11 +148,30 @@ func run() error {
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	go func() { <-stop; conn.Close() }()
 	log.Printf("listening on UDP port %d, max rooms %d, max %d kbit/s", conn.LocalAddr().(*net.UDPAddr).Port, c.maxRooms, c.maxKbps)
-	return serve(conn, socketServer(conn, c.maxRooms, c.maxKbps))
+	s := socketServer(conn, c.maxRooms, c.maxKbps)
+	// (S2: status and metrics start here)
+	defer s.monitor(c)()
+	return serve(conn, s)
 }
 
 func main() {
-	if err := run(); err != nil {
-		log.Fatal(err)
+	switch {
+	case len(os.Args) == 1:
+		if err := run(); err != nil {
+			log.Fatal(err)
+		}
+	case len(os.Args) == 2 && os.Args[1] == "status":
+		c, err := loadConfig(os.Getenv)
+		var path string
+		if err == nil {
+			path, err = socketPath(c.listen)
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+		os.Exit(status(path, os.Stdout, os.Stderr))
+	default:
+		fmt.Fprintln(os.Stderr, "usage: metro-server [status]")
+		os.Exit(2)
 	}
 }

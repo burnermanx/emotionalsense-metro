@@ -28,6 +28,18 @@ func TestProgram(t *testing.T) {
 		}
 		t.Logf("%s -> %v: %s", bad, err, out)
 	}
+	run := func(want int, args ...string) string {
+		cmd := exec.Command(*bin, args...)
+		cmd.Env = []string{}
+		out, _ := cmd.CombinedOutput()
+		if code := cmd.ProcessState.ExitCode(); code != want {
+			t.Errorf("%v: exit %d, want %d: %s", args, code, want, out)
+		}
+		return string(out)
+	}
+	run(1, "status") // no server
+	run(2, "bogus")
+	run(2, "status", "now")
 	var log bytes.Buffer
 	cmd := exec.Command(*bin)
 	cmd.Env = []string{}
@@ -56,7 +68,13 @@ func TestProgram(t *testing.T) {
 	}
 	c.conn.SetDeadline(time.Now().Add(10 * time.Second))
 	d := dial(t, c.server)
-	match(c, d) // so the minute log has something that could leak
+	match(c, d)                         // so the minute log has something that could leak
+	time.Sleep(1500 * time.Millisecond) // a snapshot with the match
+	text := run(0, "status")
+	if !strings.Contains(text, "matches 1\n") {
+		t.Error(text)
+	}
+	t.Log(text)
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}

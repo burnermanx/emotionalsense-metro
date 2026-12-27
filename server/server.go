@@ -11,6 +11,7 @@ import (
 	"hash/maphash"
 	"net/netip"
 	"slices"
+	"sync/atomic"
 	"time"
 )
 
@@ -92,6 +93,11 @@ type server struct {
 	lastTick time.Time
 	bps      float64 // average output, bits per second
 	drops    drops
+	refused  [len(reasons)]uint64 // ERRORs sent, by reason
+	packets  [2]uint64            // in, out
+	octets   [2]uint64            // in, out, with the IP and UDP headers
+	latest   atomic.Pointer[stats]
+	started  time.Time
 }
 
 func newServer(maxRooms, maxKbps int, send func([]byte, netip.AddrPort)) *server {
@@ -103,6 +109,8 @@ func newServer(maxRooms, maxKbps int, send func([]byte, netip.AddrPort)) *server
 
 func (s *server) out(p []byte, to netip.AddrPort) {
 	s.sent += len(p) + udpOverhead
+	s.packets[1]++
+	s.octets[1] += uint64(len(p) + udpOverhead)
 	s.send(p, to)
 }
 
@@ -230,8 +238,10 @@ func (s *server) open(from netip.AddrPort, nonce, body []byte, now time.Time) {
 	}
 	switch {
 	case len(s.sessions) >= maxSessions:
+		s.refused[errFull]++
 		s.out(packet(kindError, nonce, []byte{kindOpen, errFull}), from)
 	case same >= maxSessionsPerIP:
+		s.refused[errYourAddress]++
 		s.out(packet(kindError, nonce, []byte{kindOpen, errYourAddress}), from)
 	default:
 		c = &session{addr: from, nonce: [keyLen]byte(nonce), previous: previous, edition: body[keyLen], seen: now}
@@ -289,6 +299,7 @@ func (s *server) state(c *session) {
 }
 
 func (s *server) fail(c *session, kind, reason byte) {
+	s.refused[reason]++
 	s.out(packet(kindError, c.token[:], []byte{kind, reason}), c.addr)
 }
 
