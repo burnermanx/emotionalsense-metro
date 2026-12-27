@@ -83,6 +83,7 @@ type server struct {
 
 	sessions map[netip.AddrPort]*session
 	rooms    []*room // in creation order
+	mesh     *mesh   // nil: not in a mesh
 
 	secret                        [32]byte
 	seed                          maphash.Seed
@@ -140,6 +141,9 @@ func (s *server) handle(p []byte, from netip.AddrPort, now time.Time) {
 		return
 	}
 	kind, key, body, ok := parse(p)
+	if ok && s.meshPacket(kind, key, body, p, from, now) {
+		return
+	}
 	if !ok || kind >= kindChallenge { // a server's packet is never answered, or two servers could loop
 		s.drops.malformed++
 		return
@@ -165,7 +169,7 @@ func (s *server) handle(p []byte, from netip.AddrPort, now time.Time) {
 		return
 	}
 	cost := 1.0
-	if kind == kindList {
+	if kind == kindList || kind == kindServers {
 		cost = 5
 	}
 	if !c.control.take(now, 10, 20, cost) {
@@ -177,6 +181,8 @@ func (s *server) handle(p []byte, from netip.AddrPort, now time.Time) {
 		s.state(c)
 	case kindList:
 		s.list(c, body[0])
+	case kindServers:
+		s.servers(c)
 	case kindHost:
 		s.host(c, body, now)
 	case kindEnter:
@@ -335,15 +341,18 @@ func (s *server) leave(c *session, why byte) *session {
 func (s *server) list(c *session, page byte) {
 	total := 0
 	var out []listing
-	for _, r := range s.rooms {
-		if r.private || r.guest != nil || r.edition != c.edition {
-			continue
-		}
+	add := func(l listing) {
 		if total/pageRooms == int(page) {
-			out = append(out, listing{id: r.id, notice: r.notice})
+			out = append(out, l)
 		}
 		total++
 	}
+	for _, r := range s.rooms {
+		if !r.private && r.guest == nil && r.edition == c.edition {
+			add(listing{id: r.id, notice: r.notice})
+		}
+	}
+	s.mesh.rooms(c.edition, add)
 	s.out(packet(kindRooms, c.token[:], roomsBody(page, uint16(total), out)), c.addr)
 }
 
@@ -389,8 +398,9 @@ func (s *server) newCode() string {
 		for i := range b {
 			b[i] = codeAlphabet[int(b[i])%len(codeAlphabet)] // 32 symbols: no bias
 		}
-		if s.find(func(r *room) bool { return r.code == string(b[:]) }) == nil {
-			return string(b[:])
+		code := s.mesh.ownPrefix() + string(b[:])
+		if s.find(func(r *room) bool { return r.code == code }) == nil {
+			return code
 		}
 	}
 }
@@ -417,6 +427,12 @@ func (s *server) enter(c *session, body []byte, now time.Time) {
 			s.fail(c, kindEnter, errInRoom)
 		}
 		return
+	}
+	if byCode {
+		if to, ok := s.mesh.elsewhere(string(body[1:])); ok {
+			s.out(packet(kindMoved, c.token[:], appendAddr(nil, to)), c.addr)
+			return
+		}
 	}
 	ip := c.addr.Addr()
 	mine := &s.badCodes[s.slot(ip)]
@@ -484,4 +500,5 @@ func (s *server) tick(now time.Time) {
 		s.bps += (float64(s.sent*8)/d - s.bps) * min(1, d/5) // about a 5 s average
 	}
 	s.sent, s.lastTick = 0, now
+	s.meshTick(now)
 }

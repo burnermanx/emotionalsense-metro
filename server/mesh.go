@@ -1,0 +1,521 @@
+// The server mesh: servers tell each other their public rooms; a match stays on one of them. See
+// "Between servers" in PROTOCOL.md. Owned by the server's goroutine, like everything in server.go.
+// Every method is safe on a server without a mesh (s.mesh == nil).
+package main
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
+	"log"
+	mrand "math/rand/v2"
+	"net/netip"
+	"slices"
+	"time"
+)
+
+const (
+	maxNodes     = 64
+	entryPlaces  = 16 // of maxNodes, kept for the list's entries
+	maxNodesIP   = 2
+	maxNodeRooms = 64
+	maxDials     = 128
+
+	meshSilence   = 10 * time.Second // a server or a room not repeated for this long is gone
+	announceEvery = 3 * time.Second  // give or take half a second
+	peersEvery    = time.Minute
+	peersMin      = 30 * time.Second
+	firstRetry    = 5 * time.Second // doubles up to maxRetry
+	maxRetry      = 5 * time.Minute
+	learnedTries  = 5
+	forgetAfter   = time.Hour
+
+	prefixLen = 4 // of the code: which server
+)
+
+type remoteRoom struct {
+	remote
+	seen time.Time
+}
+
+// node is a neighbour that proved its address. It is listed only once active: a signed packet came.
+type node struct {
+	addr   netip.AddrPort
+	key    ed25519.PublicKey
+	prefix string
+	nonces [2][keyLen]byte // the one drawn here and the one accepted from it
+	latest int             // the one to send
+	entry  bool
+	active bool
+	seen   time.Time
+	got    uint32 // last number
+	rate   bucket
+
+	nextAnnounce, nextPeers, peersAt time.Time
+	rooms                            []remoteRoom
+}
+
+const (
+	dialIdle = iota
+	dialHello
+	dialPeer
+	dialDone
+)
+
+type attempt struct {
+	addr         netip.AddrPort
+	entry, self  bool
+	nonce        [keyLen]byte
+	state, tries int
+	next, gaveUp time.Time
+}
+
+type mesh struct {
+	pub     ed25519.PublicKey
+	priv    ed25519.PrivateKey
+	prefix  string
+	number  uint32 // of the last signed packet
+	list    netList
+	updates chan netList
+	nodes   []*node // in order of arrival
+	dials   []*attempt
+
+	hellos, peers bucket
+	refused       uint64
+	nextLog       time.Time
+	logged        [4]uint64
+}
+
+func newMesh() *mesh {
+	pub, priv, err := ed25519.GenerateKey(nil) // in memory only: a restarted server is a new one
+	if err != nil {
+		panic(err)
+	}
+	return &mesh{pub: pub, priv: priv, prefix: codePrefix(pub), updates: make(chan netList, 1)}
+}
+
+// joinMesh reads METRO_MESH and starts following the server list.
+func (s *server) joinMesh(value string) error {
+	f, err := newFetcher(value)
+	if f == nil {
+		return err
+	}
+	s.mesh = newMesh()
+	go f.run(s.mesh.updates)
+	return nil
+}
+
+// codePrefix is the first 20 bits of SHA-256(key) in the code's alphabet.
+func codePrefix(key []byte) string {
+	h := sha256.Sum256(key)
+	v := uint32(h[0])<<12 | uint32(h[1])<<4 | uint32(h[2])>>4
+	var b [prefixLen]byte
+	for i := range b {
+		b[i] = codeAlphabet[v>>(15-5*i)&31]
+	}
+	return string(b[:])
+}
+
+func (m *mesh) ownPrefix() string {
+	if m == nil {
+		return ""
+	}
+	return m.prefix
+}
+
+func (m *mesh) node(a netip.AddrPort) *node {
+	if i := slices.IndexFunc(m.nodes, func(n *node) bool { return n.addr == a }); i >= 0 {
+		return m.nodes[i]
+	}
+	return nil
+}
+
+func (m *mesh) dial(a netip.AddrPort) *attempt {
+	if i := slices.IndexFunc(m.dials, func(d *attempt) bool { return d.addr == a }); i >= 0 {
+		return m.dials[i]
+	}
+	return nil
+}
+
+func (m *mesh) usable(a netip.AddrPort) bool {
+	return allowed(a, m.list.private) && !m.list.blocks(a.Addr())
+}
+
+func (m *mesh) active() (out []*node) {
+	for _, n := range m.nodes {
+		if n.active {
+			out = append(out, n)
+		}
+	}
+	return
+}
+
+// elsewhere is the server of another one's code.
+func (m *mesh) elsewhere(code string) (netip.AddrPort, bool) {
+	if m == nil || len(code) != prefixLen+codeLen || code[:prefixLen] == m.prefix {
+		return netip.AddrPort{}, false
+	}
+	for _, n := range m.nodes {
+		if n.active && n.prefix == code[:prefixLen] {
+			return n.addr, true
+		}
+	}
+	return netip.AddrPort{}, false
+}
+
+// rooms gives the other servers' rooms of an edition, one from each server in turn, so that one with
+// many does not push the rest out of the first page.
+func (m *mesh) rooms(edition byte, add func(listing)) {
+	if m == nil {
+		return
+	}
+	nodes := m.active()
+	at := make([]int, len(nodes))
+	for more := true; more; {
+		more = false
+		for i, n := range nodes {
+			for at[i] < len(n.rooms) && n.rooms[at[i]].edition != edition {
+				at[i]++
+			}
+			if at[i] < len(n.rooms) {
+				r := n.rooms[at[i]]
+				add(listing{id: r.id, addr: n.addr, notice: r.notice})
+				at[i]++
+				more = true
+			}
+		}
+	}
+}
+
+// servers answers SERVERS.
+func (s *server) servers(c *session) {
+	var addrs []netip.AddrPort
+	if s.mesh != nil {
+		for _, n := range s.mesh.active() {
+			addrs = append(addrs, n.addr)
+		}
+	}
+	s.out(packet(kindServerList, c.token[:], serverList(addrs)), c.addr)
+}
+
+// meshPacket treats what belongs to the mesh; false leaves the packet to handle().
+func (s *server) meshPacket(kind byte, key, body, p []byte, from netip.AddrPort, now time.Time) bool {
+	m := s.mesh
+	if m == nil {
+		return false
+	}
+	switch kind {
+	case kindChallenge: // only the answer to a dial in progress
+		d := m.dial(from)
+		if d == nil || d.state != dialHello || !bytes.Equal(key, d.nonce[:]) {
+			return false
+		}
+		d.state = dialPeer
+		s.out(packet(kindPeer, key, append(bytes.Clone(body), m.pub...)), from)
+	case kindPeer:
+		s.meshPeer(key, body, from, now)
+	case kindPeerOK:
+		d := m.dial(from)
+		if d == nil || d.state != dialPeer || !bytes.Equal(key, d.nonce[:]) {
+			return true
+		}
+		if m.pub.Equal(ed25519.PublicKey(body)) {
+			d.self = true
+		} else if s.meshRegister(from, body, d.nonce, 0, now) != nil {
+			d.state = dialDone
+		}
+	case kindAnnounce, kindPeers:
+		s.meshSigned(kind, key, body, p, from, now)
+	default:
+		return false
+	}
+	return true
+}
+
+func (s *server) meshPeer(nonce, body []byte, from netip.AddrPort, now time.Time) {
+	m := s.mesh
+	if !m.usable(from) {
+		return
+	}
+	if !m.peers.take(now, 20, 20, 1) {
+		m.refused++
+		return
+	}
+	period := now.Unix() / cookiePeriod
+	if !hmac.Equal(body[:keyLen], s.cookie(from, nonce, period)) && !hmac.Equal(body[:keyLen], s.cookie(from, nonce, period-1)) {
+		s.drops.auth++
+		return
+	}
+	pub := body[keyLen:]
+	if m.pub.Equal(ed25519.PublicKey(pub)) { // I am on the list: the dial that drew this nonce is me
+		for _, d := range m.dials {
+			if d.state != dialIdle && bytes.Equal(d.nonce[:], nonce) {
+				d.self = true
+			}
+		}
+		return
+	}
+	if s.meshRegister(from, pub, [keyLen]byte(nonce), 1, now) != nil {
+		s.out(packet(kindPeerOK, nonce, m.pub), from)
+	}
+}
+
+// meshRegister records a neighbour that proved its address; nil when there is no place for it. side
+// says whose nonce this is: 0 drawn here, 1 drawn there. The same address with another key is a
+// restarted server: its rooms go and it has to prove itself again.
+func (s *server) meshRegister(from netip.AddrPort, key []byte, nonce [keyLen]byte, side int, now time.Time) *node {
+	m := s.mesh
+	n := m.node(from)
+	if n == nil {
+		entry := slices.Contains(m.list.entries, from)
+		others, same := 0, 0
+		for _, x := range m.nodes {
+			if !x.entry {
+				others++
+				if x.addr.Addr() == from.Addr() {
+					same++
+				}
+			}
+		}
+		if !entry && (others >= maxNodes-entryPlaces || same >= maxNodesIP) || len(m.nodes) >= maxNodes {
+			m.refused++
+			return nil
+		}
+		n = &node{addr: from, entry: entry}
+		m.nodes = append(m.nodes, n)
+	}
+	d := m.dial(from)
+	if !bytes.Equal(n.key, key) {
+		*n = node{addr: from, entry: n.entry, key: bytes.Clone(key), prefix: codePrefix(key), seen: now,
+			nonces: [2][keyLen]byte{nonce, nonce}}
+		if d != nil && d.state != dialIdle {
+			n.nonces[0] = d.nonce
+		}
+	}
+	n.nonces[side], n.latest = nonce, side
+	if d != nil {
+		d.tries, d.gaveUp = 0, time.Time{}
+	}
+	return n
+}
+
+// meshSigned takes an ANNOUNCE or PEERS. The cheap checks come first: whoever does not see the traffic
+// cannot make the server verify signatures.
+func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPort, now time.Time) {
+	m := s.mesh
+	n := m.node(from)
+	if n == nil || !bytes.Equal(nonce, n.nonces[0][:]) && !bytes.Equal(nonce, n.nonces[1][:]) {
+		s.drops.auth++
+		return
+	}
+	if !n.rate.take(now, 10, 20, 1) {
+		m.refused++
+		return
+	}
+	number := binary.LittleEndian.Uint32(body)
+	if number <= n.got {
+		return
+	}
+	list := body[4 : len(body)-ed25519.SignatureSize]
+	var rooms []remote
+	var addrs []netip.AddrPort
+	var ok bool
+	if kind == kindAnnounce {
+		rooms, ok = readRooms(list)
+	} else if addrs, ok = readServers(list); ok && !n.peersAt.IsZero() && now.Sub(n.peersAt) < peersMin {
+		m.refused++
+		return
+	}
+	if !ok {
+		s.drops.malformed++
+		return
+	}
+	if !verifySigned(p, n.key, m.pub) {
+		s.drops.auth++
+		return
+	}
+	first := !n.active
+	n.got, n.seen, n.active = number, now, true
+	if kind == kindAnnounce {
+		for _, r := range rooms {
+			r.notice = bytes.Clone(r.notice) // p is the read buffer
+			if i := slices.IndexFunc(n.rooms, func(x remoteRoom) bool { return x.id == r.id }); i >= 0 {
+				n.rooms[i] = remoteRoom{r, now}
+			} else if len(n.rooms) < maxNodeRooms {
+				n.rooms = append(n.rooms, remoteRoom{r, now})
+			} else {
+				m.refused++
+			}
+		}
+	} else {
+		n.peersAt = now
+		for _, a := range addrs {
+			if len(m.dials) < maxDials && m.usable(a) && m.node(a) == nil && m.dial(a) == nil {
+				m.dials = append(m.dials, &attempt{addr: a, next: now})
+			}
+		}
+	}
+	if first {
+		s.meshSendPeers(n, now)
+	}
+}
+
+func (s *server) meshSendPeers(n *node, now time.Time) {
+	m := s.mesh
+	var addrs []netip.AddrPort
+	for _, x := range m.active() {
+		if x != n {
+			addrs = append(addrs, x.addr)
+		}
+	}
+	m.number++
+	s.out(signedPacket(kindPeers, n.nonces[n.latest][:], m.number, serverList(addrs), m.priv, n.key), n.addr)
+	n.nextPeers = now.Add(peersEvery)
+}
+
+// meshList takes a new server list into use.
+func (s *server) meshList(l netList, now time.Time) {
+	m := s.mesh
+	m.list = l
+	m.nodes = slices.DeleteFunc(m.nodes, func(n *node) bool { return !m.usable(n.addr) })
+	m.dials = slices.DeleteFunc(m.dials, func(d *attempt) bool { return !m.usable(d.addr) })
+	for _, d := range m.dials {
+		d.entry = slices.Contains(l.entries, d.addr)
+		if d.self { // "not me" is asked again after each read
+			d.self, d.next = false, now
+		}
+		if d.entry {
+			d.gaveUp = time.Time{}
+		}
+	}
+	for _, a := range l.entries {
+		if m.usable(a) && m.dial(a) == nil {
+			m.dials = append(m.dials, &attempt{addr: a, entry: true, next: now})
+		}
+	}
+	others := 0
+	m.nodes = slices.DeleteFunc(m.nodes, func(n *node) bool {
+		if n.entry = slices.Contains(l.entries, n.addr); !n.entry {
+			others++
+		}
+		return !n.entry && others > maxNodes-entryPlaces
+	})
+	for i := len(m.dials) - 1; i >= 0 && len(m.dials) > maxDials; i-- {
+		if !m.dials[i].entry {
+			m.dials = slices.Delete(m.dials, i, i+1)
+		}
+	}
+}
+
+// meshDial sends the HELLOs that are due, entries first.
+func (s *server) meshDial(now time.Time) {
+	m := s.mesh
+	m.dials = slices.DeleteFunc(m.dials, func(d *attempt) bool {
+		return !d.entry && !d.gaveUp.IsZero() && now.Sub(d.gaveUp) >= forgetAfter
+	})
+	for _, entry := range []bool{true, false} {
+		for _, d := range m.dials {
+			if d.entry != entry || d.self || !d.gaveUp.IsZero() || now.Before(d.next) || m.node(d.addr) != nil {
+				continue
+			}
+			if !entry && d.tries >= learnedTries {
+				d.gaveUp = now
+				continue
+			}
+			if !m.hellos.take(now, 5, 5, 1) {
+				return
+			}
+			rand.Read(d.nonce[:])
+			d.state = dialHello
+			d.next = now.Add(min(firstRetry<<min(d.tries, 6), maxRetry))
+			d.tries++
+			s.out(packet(kindHello, d.nonce[:], make([]byte, keyLen)), d.addr)
+		}
+	}
+}
+
+// meshTick is the end of tick(): new list, expiry, dials, announcements and the log.
+func (s *server) meshTick(now time.Time) {
+	m := s.mesh
+	if m == nil {
+		return
+	}
+	select {
+	case l := <-m.updates:
+		s.meshList(l, now)
+	default:
+	}
+	m.nodes = slices.DeleteFunc(m.nodes, func(n *node) bool {
+		n.rooms = slices.DeleteFunc(n.rooms, func(r remoteRoom) bool { return now.Sub(r.seen) >= meshSilence })
+		if now.Sub(n.seen) < meshSilence {
+			return false
+		}
+		if n.active { // back to the dial queue; one that never spoke is not worth it
+			if d := m.dial(n.addr); d != nil {
+				d.state, d.tries, d.next, d.gaveUp = dialIdle, 0, now, time.Time{}
+			} else if len(m.dials) < maxDials {
+				m.dials = append(m.dials, &attempt{addr: n.addr, next: now})
+			}
+		}
+		return true
+	})
+	s.meshDial(now)
+	s.meshAnnounce(now)
+	s.meshLog(now)
+}
+
+func (s *server) meshAnnounce(now time.Time) {
+	m := s.mesh
+	var lists [][]byte // the same for every neighbour: only the signature changes
+	for _, n := range m.nodes {
+		if now.Add(500 * time.Millisecond).Before(n.nextAnnounce) { // the nearest tick
+			continue
+		}
+		if lists == nil {
+			var mine []remote
+			for _, r := range s.rooms { // the oldest first
+				if !r.private && r.guest == nil && len(mine) < maxNodeRooms {
+					mine = append(mine, remote{r.id, r.edition, r.notice})
+				}
+			}
+			for chunk := range slices.Chunk(mine, announceRooms) {
+				lists = append(lists, roomList(chunk))
+			}
+			if lists == nil {
+				lists = [][]byte{roomList(nil)} // a sign of life
+			}
+		}
+		for _, list := range lists {
+			m.number++
+			s.out(signedPacket(kindAnnounce, n.nonces[n.latest][:], m.number, list, m.priv, n.key), n.addr)
+		}
+		n.nextAnnounce = now.Add(announceEvery - 500*time.Millisecond + mrand.N(time.Second))
+		if n.active && !now.Before(n.nextPeers) {
+			s.meshSendPeers(n, now)
+		}
+	}
+}
+
+// meshLog writes counts once a minute, when they change: no address, name, code or key.
+func (s *server) meshLog(now time.Time) {
+	m := s.mesh
+	if now.Before(m.nextLog) {
+		return
+	}
+	m.nextLog = now.Add(time.Minute)
+	st := [4]uint64{3: m.refused}
+	for _, n := range m.active() {
+		st[0]++
+		st[1] += uint64(len(n.rooms))
+		if n.entry {
+			st[2]++
+		}
+	}
+	if st != m.logged {
+		m.logged = st
+		log.Printf("mesh: servers=%d remote_rooms=%d entries=%d refused=%d", st[0], st[1], st[2], st[3])
+	}
+}
