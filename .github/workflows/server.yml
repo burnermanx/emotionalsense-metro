@@ -1,0 +1,50 @@
+name: server
+
+on:
+  push:
+    branches: [main]
+    paths: [server/**, .github/workflows/server.yml]
+  pull_request:
+    paths: [server/**, .github/workflows/server.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    container: golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e
+    env:
+      GOTOOLCHAIN: local
+      GOFLAGS: -buildvcs=false
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test ./...
+      - run: CGO_ENABLED=1 go test -race ./...
+      - run: GOOS=windows GOARCH=amd64 go build -o /dev/null .
+      - run: CGO_ENABLED=0 go build -o /tmp/metro-server . && go test -run '^TestProgram$' -v -bin=/tmp/metro-server .
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t metro-server server
+      - run: docker run -d --name metro-server --network none --read-only --tmpfs /tmp --cap-drop ALL metro-server
+      - run: timeout 90 sh -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" metro-server)" = healthy ]; do sleep 3; done'
+      - run: docker exec metro-server /metro-server status
+      - if: failure()
+        run: docker logs metro-server
