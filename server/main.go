@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -26,12 +28,21 @@ type config struct {
 	listen            string
 	maxRooms, maxKbps int
 	metrics           string // where OTLP metrics go; empty: nowhere
+	fixed             bool   // METRO_LISTEN was given: the port is not drawn
+	noRouter          bool   // METRO_ROUTER=off
 }
 
 func loadConfig(getenv func(string) string) (config, error) {
 	c := config{listen: ":47310", maxRooms: 100, maxKbps: 16000}
 	if v := getenv("METRO_LISTEN"); v != "" {
-		c.listen = v
+		c.listen, c.fixed = v, true
+	}
+	switch v := getenv("METRO_ROUTER"); v {
+	case "":
+	case "off":
+		c.noRouter = true
+	default:
+		return c, fmt.Errorf("METRO_ROUTER=%q: want off, or nothing", v)
 	}
 	for _, o := range []struct {
 		name     string
@@ -142,20 +153,116 @@ func serve(conn *net.UDPConn, s *server) error {
 	}
 }
 
+// findRouter returns the router to ask, or why there is none: "off", "direct" (this machine already
+// has an internet address) or "none".
+var findRouter = func(c config, listening netip.Addr) (*router, string) { // the tests give a fake one
+	if c.noRouter {
+		return nil, "off"
+	}
+	if listening.IsLoopback() {
+		return nil, "none"
+	}
+	local := listening
+	if local.IsUnspecified() {
+		local = localTo(netip.MustParseAddrPort("198.51.100.1:9"))
+	}
+	if !local.IsValid() {
+		return nil, "none"
+	}
+	if allowed(netip.AddrPortFrom(local, fallbackPort), false) {
+		return nil, "direct"
+	}
+	gw, ok := defaultGateway(local)
+	if !ok {
+		return nil, "none"
+	}
+	if listening.IsUnspecified() {
+		if local = localTo(netip.AddrPortFrom(gw, 5351)); !local.IsValid() {
+			return nil, "none"
+		}
+	}
+	return homeRouter(gw, local), ""
+}
+
+// localTo is the address this machine would send from. Connecting a UDP socket sends nothing.
+func localTo(to netip.AddrPort) netip.Addr {
+	c, err := net.DialUDP("udp4", nil, net.UDPAddrFromAddrPort(to))
+	if err != nil {
+		return netip.Addr{}
+	}
+	defer c.Close()
+	return c.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap()
+}
+
+// openPort listens and asks the router for the same port. A drawn port that is taken, here or in
+// the router, is drawn again.
+func openPort(ctx context.Context, c *config, latest *atomic.Pointer[routerState]) (*net.UDPConn, *portMapper, error) {
+	var path string
+	var drawn bool
+	if !c.fixed {
+		var p uint16
+		var err error
+		path, err = portFile()
+		p, drawn = choosePort(path, err)
+		c.listen = ":" + strconv.Itoa(int(p))
+	}
+	for again := 0; ; again++ {
+		conn, err := listen(c.listen)
+		var pm *portMapper
+		if err == nil {
+			addr := conn.LocalAddr().(*net.UDPAddr).AddrPort()
+			r, why := findRouter(*c, addr.Addr().Unmap())
+			if r == nil {
+				latest.Store(&routerState{state: why})
+				return conn, nil, nil
+			}
+			pm = newPortMapper(r, addr.Port(), latest)
+			err = pm.open(ctx)
+		}
+		taken := errors.Is(err, errConflict) || conn == nil
+		if taken && drawn && again < redraws && ctx.Err() == nil {
+			if conn != nil {
+				conn.Close()
+			}
+			p := drawPort()
+			if err := savePort(path, p); err != nil {
+				return nil, nil, fmt.Errorf("keeping the port: %w", err)
+			}
+			c.listen = ":" + strconv.Itoa(int(p))
+			continue
+		}
+		if conn == nil {
+			return nil, nil, err
+		}
+		return conn, pm, nil // without the rule, if that is what the router said
+	}
+}
+
 func run() error {
 	c, err := loadConfig(os.Getenv)
 	if err != nil {
 		return err
 	}
-	conn, err := listen(c.listen)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	var routed atomic.Pointer[routerState]
+	conn, pm, err := openPort(ctx, &c, &routed)
 	if err != nil {
 		return err
 	}
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-	go func() { <-stop; conn.Close() }()
+	defer conn.Close()
+	if pm != nil {
+		done := make(chan struct{})
+		defer func() { cancel(); <-done; pm.close() }()
+		go func() { defer close(done); pm.run(ctx) }()
+	}
+	if ctx.Err() != nil {
+		return nil // shortcut: a rule the signal cut half way stays until it expires
+	}
+	context.AfterFunc(ctx, func() { conn.Close() })
 	log.Printf("listening on UDP port %d, max rooms %d, max %d kbit/s", conn.LocalAddr().(*net.UDPAddr).Port, c.maxRooms, c.maxKbps)
 	s := socketServer(conn, c.maxRooms, c.maxKbps)
+	s.router = &routed
 	if err := s.joinMesh(os.Getenv("METRO_MESH")); err != nil {
 		return err
 	}
@@ -172,6 +279,9 @@ func main() {
 	case len(os.Args) == 2 && os.Args[1] == "status":
 		c, err := loadConfig(os.Getenv)
 		var path string
+		if err == nil && !c.fixed {
+			c.listen = ":" + strconv.Itoa(int(keptPort()))
+		}
 		if err == nil {
 			path, err = socketPath(c.listen)
 		}

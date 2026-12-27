@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -19,6 +20,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -497,4 +499,84 @@ func (r *router) upnpAdd(ctx context.Context, m mapping) (mapping, netip.Addr, e
 		return mapping{}, external, fmt.Errorf("%w: it only takes rules that never expire", errRefused)
 	}
 	return mapping{}, external, errRefused
+}
+
+// routerState is what the conversation with the router came to; external is what it says its own
+// address is, when it says.
+type routerState struct {
+	state    string // "mapped", "refused", "none", "direct" or "off"
+	external netip.Addr
+}
+
+// portMapper keeps one rule open. Only its goroutine touches it, after the first open; what the
+// server reads is latest.
+type portMapper struct {
+	r      *router
+	port   uint16
+	m      mapping // m.via is empty when there is no rule
+	latest *atomic.Pointer[routerState]
+	poke   chan struct{} // renew now
+	said   string
+}
+
+func newPortMapper(r *router, port uint16, latest *atomic.Pointer[routerState]) *portMapper {
+	return &portMapper{r: r, port: port, latest: latest, poke: make(chan struct{}, 1)}
+}
+
+func (p *portMapper) publish(err error, external netip.Addr) {
+	state := "mapped"
+	switch {
+	case errors.Is(err, errRefused), errors.Is(err, errConflict):
+		state = "refused"
+		if why := err.Error(); why != p.said {
+			log.Print("router: ", why)
+			p.said = why
+		}
+	case err != nil:
+		state = "none"
+	}
+	p.latest.Store(&routerState{state, external})
+}
+
+func (p *portMapper) open(ctx context.Context) error {
+	m, external, err := p.r.open(ctx, p.port)
+	p.m = m
+	p.publish(err, external)
+	return err
+}
+
+// run renews the rule at half of its time, and starts over every minute while there is none.
+func (p *portMapper) run(ctx context.Context) {
+	for {
+		wait := time.Minute
+		if p.m.via != "" {
+			wait = min(max(p.m.lifetime/2, time.Minute), 10*time.Minute)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-p.poke:
+		case <-time.After(wait):
+		}
+		if p.m.via != "" {
+			if m, external, err := p.r.renew(ctx, p.m); err == nil {
+				p.m = m
+				p.publish(nil, external)
+				continue
+			}
+		}
+		if ctx.Err() == nil {
+			p.open(ctx)
+		}
+	}
+}
+
+// close deletes the rule on the way out.
+func (p *portMapper) close() {
+	if p.m.via == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	p.r.remove(ctx, p.m)
 }

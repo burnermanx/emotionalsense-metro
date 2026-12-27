@@ -18,9 +18,9 @@ func TestProgram(t *testing.T) {
 	if *bin == "" {
 		t.Skip("no -bin")
 	}
-	for _, bad := range []string{"METRO_MAX_ROOMS=0", "METRO_MAX_KBPS=x", "METRO_LISTEN=nonsense", "OTEL_EXPORTER_OTLP_ENDPOINT=nonsense"} {
+	for _, bad := range []string{"METRO_MAX_ROOMS=0", "METRO_MAX_KBPS=x", "METRO_LISTEN=nonsense", "OTEL_EXPORTER_OTLP_ENDPOINT=nonsense", "METRO_ROUTER=banana"} {
 		cmd := exec.Command(*bin)
-		cmd.Env = []string{bad}
+		cmd.Env = []string{"METRO_ROUTER=off", bad}
 		out, err := cmd.CombinedOutput()
 		name, _, _ := strings.Cut(bad, "=")
 		if err == nil || !strings.Contains(string(out), name) {
@@ -42,8 +42,8 @@ func TestProgram(t *testing.T) {
 	run(2, "status", "now")
 	var log bytes.Buffer
 	cmd := exec.Command(*bin)
-	cmd.Env = []string{"METRO_MESH=off"} // the test must not ask GitHub for the list
-	cmd.Stderr = &log                    // read only after Wait
+	cmd.Env = []string{"METRO_MESH=off", "METRO_ROUTER=off"} // the test must not ask GitHub for the list, nor a router
+	cmd.Stderr = &log                                        // read only after Wait
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

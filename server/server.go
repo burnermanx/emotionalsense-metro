@@ -98,6 +98,7 @@ type server struct {
 	packets  [2]uint64            // in, out
 	octets   [2]uint64            // in, out, with the IP and UDP headers
 	latest   atomic.Pointer[stats]
+	router   *atomic.Pointer[routerState] // nil: nobody asked a router
 	started  time.Time
 }
 

@@ -785,7 +785,7 @@ func TestMeshProgram(t *testing.T) {
 	start := time.Now()
 	for _, bad := range []string{"/nonexistent", "http://example.org/servers.json"} {
 		cmd := exec.Command(*bin)
-		cmd.Env = []string{"METRO_LISTEN=127.0.0.1:0", "METRO_MESH=" + bad}
+		cmd.Env = []string{"METRO_LISTEN=127.0.0.1:0", "METRO_MESH=" + bad, "METRO_ROUTER=off"}
 		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "METRO_MESH") {
 			t.Errorf("%s: %v %s", bad, err, out)
 		}
@@ -799,7 +799,7 @@ func TestMeshProgram(t *testing.T) {
 	run := func(i int, mesh string) *exec.Cmd {
 		logs[i] = &bytes.Buffer{}
 		cmd := exec.Command(*bin)
-		cmd.Env = []string{"METRO_LISTEN=" + at(i).String(), "METRO_MESH=" + mesh}
+		cmd.Env = []string{"METRO_LISTEN=" + at(i).String(), "METRO_MESH=" + mesh, "METRO_ROUTER=off"}
 		cmd.Stderr = logs[i] // read only after Wait
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
