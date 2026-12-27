@@ -10,9 +10,10 @@
 #define LOST_MS    15000u
 #define SILENT_MS  5000u   /* a guest that sends no game packet */
 #define HOST_TIMES 6       /* the owner's STATE has no notice: a changed one is simply sent a few times */
+#define SEARCH_MS  2000u   /* a wrong code costs a try at the server, a repeated one too */
 
 enum { K_HELLO = 0x01, K_OPEN, K_PING, K_LIST, K_HOST, K_ENTER, K_KICK, K_LEAVE, K_DATA = 0x10, K_CHALLENGE = 0x81, K_WELCOME, K_VERSION,
-       K_ROOMS, K_STATE, K_ERROR };
+       K_ROOMS, K_STATE, K_ERROR, K_MOVED = 0x88 };
 
 static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 static int due(uint32_t now, uint32_t at) { return (int32_t)(now - at) >= 0; }
@@ -35,8 +36,42 @@ void metro_mtrs_start(net_mtrs *s, uint8_t edition, const uint8_t nonce[MTRS_KEY
     s->start = s->due_connect = now;
 }
 
-void metro_mtrs_host(net_mtrs *s, const uint8_t *notice, int len, uint32_t now) {
+static int is_code(const char *c, size_t n) {
+    if (n < 1 || n > MTRS_CODE_MAX) return 0;
+    for (size_t i = 0; i < n; i++)
+        if (!c[i] || !strchr("23456789ABCDEFGHJKLMNPQRSTUVWXYZ", c[i])) return 0;
+    return 1;
+}
+
+/* the code is no longer in use: `result` says why, and the list starts again */
+static void drop_code(net_mtrs *s, int result, uint32_t now) {
+    s->search = result;
+    if (s->want == MTRS_WANT_SEARCH) s->want = MTRS_WANT_NONE;
+    if (!s->find[0]) return;
+    s->find[0] = 0;
+    memset(s->room, 0, sizeof s->room);
+    s->due_list = s->due_req = now;
+}
+
+void metro_mtrs_search(net_mtrs *s, const char *code, uint32_t now) {
+    const size_t n = code ? strlen(code) : 0;
+    if (!code || !is_code(code, n)) { drop_code(s, MTRS_FIND_NONE, now); return; }
+    if (s->search == MTRS_FIND_SEARCHING && !strcmp(s->find, code)) return;
+    memcpy(s->find, code, n + 1);
+    memset(s->room, 0, sizeof s->room);
+    s->search = MTRS_FIND_SEARCHING;
+    s->want = MTRS_WANT_SEARCH;
+    s->asked = 0;
+    s->joined = 0;
+    s->kick = 0;
+    s->code[0] = 0;
+    s->due_req = now;
+}
+
+void metro_mtrs_host(net_mtrs *s, const uint8_t *notice, int len, int priv, uint32_t now) {
     if (len < 1 || len > MTRS_NOTICE_MAX) return;
+    s->priv = priv != 0;
+    if (s->find[0]) drop_code(s, MTRS_FIND_NONE, now);
     if (s->want == MTRS_WANT_OWN && s->nlen == len && !memcmp(s->notice, notice, (size_t)len)) return;
     if (s->want != MTRS_WANT_OWN) s->kick = 0;
     s->want = MTRS_WANT_OWN;
@@ -59,8 +94,10 @@ void metro_mtrs_enter(net_mtrs *s, uint32_t room, uint32_t now) {
 }
 
 void metro_mtrs_leave(net_mtrs *s, uint32_t now) {
+    if (s->search == MTRS_FIND_SEARCHING) drop_code(s, MTRS_FIND_NONE, now);
     if (s->want == MTRS_WANT_NONE) return;
     s->want = MTRS_WANT_NONE;
+    s->code[0] = 0;
     s->kick = 0;
     s->joined = 0;
     s->due_req = now;
@@ -78,12 +115,20 @@ static const mtrs_room *room_of(const net_mtrs *s, uint32_t num) {
     return NULL;
 }
 
+static int enter_code(const net_mtrs *s, uint8_t *out) {
+    uint8_t body[1 + MTRS_CODE_MAX] = { 1 };
+    const size_t n = strlen(s->find);
+    memcpy(body + 1, s->find, n);
+    return packet(out, K_ENTER, s->token, body, 1 + (int)n);
+}
+
 /* what is still different from what is wanted, one request */
 static int request(net_mtrs *s, uint8_t *out) {
     if (s->want != MTRS_WANT_OWN) s->dirty = 0;
     if (s->role) {
         const mtrs_room *r = s->want == MTRS_WANT_GUEST ? room_of(s, s->want_room) : NULL;
         const int wrong = s->want == MTRS_WANT_NONE || (s->want == MTRS_WANT_OWN && s->role == 2) ||
+                          (s->want == MTRS_WANT_SEARCH && (s->role == 1 || !s->asked)) ||
                           (s->want == MTRS_WANT_GUEST && (s->role == 1 || !r || memcmp(r->id, s->id, 8)));
         if (wrong) {
             return packet(out, K_LEAVE, s->token, s->id, 8);
@@ -98,18 +143,22 @@ static int request(net_mtrs *s, uint8_t *out) {
             s->kick = 0;
         }
         if (s->role != 1 || s->dirty) {
-            uint8_t body[1 + MTRS_NOTICE_MAX] = { 0 };
+            uint8_t body[1 + MTRS_NOTICE_MAX] = { s->priv };
             memcpy(body + 1, s->notice, s->nlen);
             if (s->dirty) s->dirty--;
             return packet(out, K_HOST, s->token, body, 1 + s->nlen);
         }
     } else if (s->want == MTRS_WANT_GUEST && s->role != 2) {
         const mtrs_room *r = room_of(s, s->want_room);
-        if (r) {
+        if (r && !s->find[0]) {
             uint8_t body[9] = { 0 };
             memcpy(body + 1, r->id, 8);
             return packet(out, K_ENTER, s->token, body, 9);
         }
+        if (r) return enter_code(s, out);
+    } else if (s->want == MTRS_WANT_SEARCH && s->role != 2) {
+        s->asked = 1;
+        return enter_code(s, out);
     }
     return 0;
 }
@@ -133,7 +182,11 @@ int metro_mtrs_tick(net_mtrs *s, uint32_t now, uint8_t out[MTRS_SEND_MAX]) {
     if (s->status != MTRS_UP) return 0;
     if (now - s->state_at >= LOST_MS) { s->status = MTRS_LOST; return 0; }
     if (due(now, s->due_ping)) { s->due_ping = now + PING_MS; return packet(out, K_PING, s->token, NULL, 0); }
-    if (s->want == MTRS_WANT_NONE && !s->role && due(now, s->due_list)) {
+    if (s->search == MTRS_FIND_FOUND && s->find[0] && s->want == MTRS_WANT_NONE && !s->role && due(now, s->due_list)) {
+        s->due_list = now + LIST_MS;   /* the found room's notice is new again, as a listed one */
+        if (s->room[0].num) s->room[0].fresh = 1;
+    }
+    if (s->want == MTRS_WANT_NONE && !s->find[0] && !s->role && due(now, s->due_list)) {
         const uint8_t page = 0;
         s->due_list = now + LIST_MS;
         return packet(out, K_LIST, s->token, &page, 1);
@@ -141,7 +194,7 @@ int metro_mtrs_tick(net_mtrs *s, uint32_t now, uint8_t out[MTRS_SEND_MAX]) {
     if (s->want == MTRS_WANT_OWN && s->role == 1 && s->slot && !s->heard && now - s->slot_since >= SILENT_MS) s->kick = s->slot;
     if (due(now, s->due_req)) {
         const int n = request(s, out);
-        if (n) s->due_req = now + RESEND_MS;
+        if (n) s->due_req = now + (s->want == MTRS_WANT_SEARCH && out[5] == K_ENTER ? SEARCH_MS : RESEND_MS);
         return n;
     }
     return 0;
@@ -161,6 +214,30 @@ static void on_state(net_mtrs *s, const uint8_t *b, uint32_t now) {
     s->slot = role ? slot : 0;
     memcpy(s->id, b + 6, 8);
     if (s->kick && s->slot != s->kick) s->kick = 0;
+    s->code[0] = 0;
+    if (role == 1 && s->want == MTRS_WANT_OWN && is_code((const char *)b + 15, b[14])) {
+        memcpy(s->code, b + 15, b[14]);
+        s->code[b[14]] = 0;
+    }
+    if (s->want == MTRS_WANT_SEARCH) {
+        /* we are in: keep the room and get out; it is shown once the server says we are */
+        const uint8_t nl = b[15 + b[14]];
+        if (role == 2 && s->asked && nl) {
+            mtrs_room *r = &s->room[0];
+            memcpy(r->id, b + 6, 8);
+            if (!++s->next_num) s->next_num = 1;
+            r->num = s->next_num;
+            r->len = nl;
+            memcpy(r->notice, b + 16 + b[14], nl);
+            r->fresh = 0;
+            s->want = MTRS_WANT_NONE;
+            s->due_req = now;
+        }
+    } else if (!role && s->search == MTRS_FIND_SEARCHING) {
+        s->search = MTRS_FIND_FOUND;
+        s->room[0].fresh = 1;
+        s->due_list = now + LIST_MS;
+    }
     if (s->want == MTRS_WANT_GUEST) {
         const mtrs_room *r = room_of(s, s->want_room);
         const int in = role == 2 && r && !memcmp(r->id, s->id, 8);
@@ -178,7 +255,7 @@ static int on_rooms(net_mtrs *s, const uint8_t *b, size_t len) {
         if (n < 1 || n > MTRS_NOTICE_MAX || len - at - 15 < n) return MTRS_IN_NONE;
         at += 15 + n;
     }
-    if (at != len) return MTRS_IN_NONE;
+    if (at != len || s->find[0]) return MTRS_IN_NONE;   /* with a code in use, its room is the only one */
     uint8_t listed[MTRS_ROOMS] = { 0 };
     for (int i = 0; i < MTRS_ROOMS; i++) s->room[i].fresh = 0;
     for (int pass = 0; pass < 2; pass++) {   /* the rooms already known keep their entry; then the new ones take what is left */
@@ -257,7 +334,28 @@ int metro_mtrs_input(net_mtrs *s, const uint8_t *p, size_t n, uint32_t now, cons
             return MTRS_IN_HOST_REFUSED;
         }
         /* no such room, busy, too many wrong codes, another edition; "already in a room" passes once the LEAVE arrives */
-        if (b[0] == K_ENTER && b[1] != 1 && s->want == MTRS_WANT_GUEST && !s->joined) metro_mtrs_leave(s, now);
+        if (b[0] != K_ENTER || b[1] == 1) return MTRS_IN_NONE;
+        if (s->want == MTRS_WANT_SEARCH) {
+            if (b[1] == 2) drop_code(s, MTRS_FIND_ABSENT, now);
+            else if (b[1] == 3) drop_code(s, MTRS_FIND_BUSY, now);
+            else if (b[1] == 6) drop_code(s, MTRS_FIND_TRIES, now);
+            else if (b[1] == 7) drop_code(s, MTRS_FIND_EDITION, now);
+        } else if (s->want == MTRS_WANT_GUEST && !s->joined) {
+            mtrs_room *r = (mtrs_room *)room_of(s, s->want_room);
+            metro_mtrs_leave(s, now);
+            if (b[1] == 2) {   /* gone: off the list */
+                if (s->find[0]) drop_code(s, MTRS_FIND_ABSENT, now);
+                else if (r) memset(r, 0, sizeof *r);
+            }
+        }
+        return MTRS_IN_NONE;
+    case K_MOVED:   /* the code is of another server's room; the 14 byte one is for owners we do not move */
+        if (size != 6) return MTRS_IN_NONE;
+        if (s->want == MTRS_WANT_SEARCH) drop_code(s, MTRS_FIND_ELSEWHERE, now);
+        else if (s->want == MTRS_WANT_GUEST && !s->joined && s->find[0]) {
+            metro_mtrs_leave(s, now);
+            drop_code(s, MTRS_FIND_ELSEWHERE, now);
+        }
         return MTRS_IN_NONE;
     default: return MTRS_IN_NONE;
     }

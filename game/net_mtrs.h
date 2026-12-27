@@ -13,10 +13,14 @@
 #define MTRS_ROOMS      14
 #define MTRS_NOTICE_MAX 64
 #define MTRS_KEY        16
+#define MTRS_CODE_MAX   12
 
 enum { MTRS_OFF, MTRS_CONNECTING, MTRS_UP, MTRS_NO_ANSWER, MTRS_OTHER_VERSION, MTRS_FULL, MTRS_LOST };   /* from NO_ANSWER on: over */
 enum { MTRS_IN_NONE, MTRS_IN_DATA, MTRS_IN_ROOMS, MTRS_IN_HOST_REFUSED };
-enum { MTRS_WANT_NONE, MTRS_WANT_OWN, MTRS_WANT_GUEST };
+enum { MTRS_WANT_NONE, MTRS_WANT_OWN, MTRS_WANT_GUEST, MTRS_WANT_SEARCH };
+/* how a search for a code went; anything but NONE, SEARCHING and FOUND has put the code out of use */
+enum { MTRS_FIND_NONE, MTRS_FIND_SEARCHING, MTRS_FIND_FOUND, MTRS_FIND_ABSENT, MTRS_FIND_BUSY, MTRS_FIND_TRIES, MTRS_FIND_EDITION,
+       MTRS_FIND_ELSEWHERE };
 
 typedef struct {
     uint8_t id[8], len, fresh, notice[MTRS_NOTICE_MAX];
@@ -30,12 +34,18 @@ typedef struct {
     uint16_t number, slot, kick;
     uint8_t role, id[8], nlen, notice[MTRS_NOTICE_MAX];
     mtrs_room room[MTRS_ROOMS];
+    uint8_t priv, asked;                                   /* our room is private; the search's ENTER went out */
+    int search;                                            /* MTRS_FIND_* */
+    char code[MTRS_CODE_MAX + 1], find[MTRS_CODE_MAX + 1]; /* our room's code (empty: none); the code in use */
 } net_mtrs;
 
 /* a new session; the room numbers go on from the last one */
 void metro_mtrs_start(net_mtrs *s, uint8_t edition, const uint8_t nonce[MTRS_KEY], uint32_t now);
 /* what is wanted: repeated until the server's STATE shows it */
-void metro_mtrs_host(net_mtrs *s, const uint8_t *notice, int len, uint32_t now);
+/* priv: only counts when the room is created */
+void metro_mtrs_host(net_mtrs *s, const uint8_t *notice, int len, int priv, uint32_t now);
+/* use a code: its room, once found, is the only one listed; metro_mtrs_enter() on it goes by code. NULL or not a code: back to the list */
+void metro_mtrs_search(net_mtrs *s, const char *code, uint32_t now);
 void metro_mtrs_enter(net_mtrs *s, uint32_t room, uint32_t now);
 void metro_mtrs_leave(net_mtrs *s, uint32_t now);
 void metro_mtrs_kick(net_mtrs *s, uint16_t slot, uint32_t now);

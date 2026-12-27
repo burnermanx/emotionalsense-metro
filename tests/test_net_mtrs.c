@@ -78,7 +78,7 @@ static void examples(void) {
     uint16_t slot;
     up(&s);
     assert((size_t)metro_mtrs_data(&s, "hello", 5, out) == unhex(E_DATA, want) && !memcmp(out, want, 29));
-    metro_mtrs_host(&s, (const uint8_t *)"room", 4, 10);
+    metro_mtrs_host(&s, (const uint8_t *)"room", 4, 0, 10);
     expect(&s, 10, E_HOST);
     give(&s, E_OWNER, 20);
     assert(s.role == 1 && s.slot == 1 && metro_mtrs_alive(&s, 0, 1) && !metro_mtrs_alive(&s, 0, 2));
@@ -172,7 +172,7 @@ static uint32_t rnd(void) {
 
 static void noise(void) {
     static uint8_t p[1400];
-    static const uint8_t kinds[] = { 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x10 };
+    static const uint8_t kinds[] = { 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x88, 0x10 };
     net_mtrs s;
     up(&s);
     for (uint32_t i = 0; i < 1000000; i++) {
@@ -189,13 +189,177 @@ static void noise(void) {
         give_bytes(&s, p, n, i);
         if (rnd() % 64 == 0) {
             uint8_t out[MTRS_SEND_MAX];
-            metro_mtrs_host(&s, p, (int)(rnd() % 80), i);
+            metro_mtrs_host(&s, p, (int)(rnd() % 80), (int)(i & 1), i);
+            if (i % 3 == 0) metro_mtrs_search(&s, i % 4 ? "ABC234" : NULL, i);
             if (rnd() % 2) metro_mtrs_enter(&s, s.room[rnd() % MTRS_ROOMS].num, i);
             if (rnd() % 4 == 0) metro_mtrs_leave(&s, i);
             for (int k = 0; k < 8 && metro_mtrs_tick(&s, i, out); k++) {}
         }
         if (rnd() % 5000 == 0) metro_mtrs_start(&s, 1, nonce, i);
     }
+}
+
+#define TOKEN "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+#define ID    "5051525354555657"
+#define E_HOSTP     "4d54525301050500" TOKEN "01726f6f6d"
+#define E_BYCODE    "4d54525301060700" TOKEN "01414243323334"
+#define E_BYCODE10  "4d54525301060b00" TOKEN "0141424332333444454647"
+#define E_MOVED     "4d54525301880600" TOKEN "5db8d822ceb8"
+#define E_MOVED_OWN "4d54525301880e00" TOKEN "5db8d822ceb8e0e1e2e3e4e5e6e7"
+
+/* a STATE with the given role, code and notice */
+static size_t state(uint8_t *p, uint16_t number, int role, const char *code, const char *notice) {
+    const size_t cl = strlen(code), nl = strlen(notice);
+    unhex("4d54525301850000" TOKEN, p);
+    uint8_t *b = p + 24;
+    memset(b, 0, 16);
+    b[0] = (uint8_t)number; b[1] = (uint8_t)(number >> 8);
+    b[2] = (uint8_t)role;
+    b[4] = role == 2;
+    if (role) unhex(ID, b + 6);
+    b[14] = (uint8_t)cl;
+    memcpy(b + 15, code, cl);
+    b[15 + cl] = (uint8_t)nl;
+    memcpy(b + 16 + cl, notice, nl);
+    p[6] = (uint8_t)(16 + cl + nl);
+    return 24 + 16 + cl + nl;
+}
+
+static void give_state(net_mtrs *s, uint16_t number, int role, const char *code, const char *notice, uint32_t now) {
+    uint8_t p[256];
+    const size_t n = state(p, number, role, code, notice);
+    give_bytes(s, p, n, now);
+}
+
+static void give_refusal(net_mtrs *s, int reason, uint32_t now) {
+    uint8_t p[64];
+    const size_t n = unhex("4d54525301860200" TOKEN "0600", p);
+    p[n - 1] = (uint8_t)reason;
+    give_bytes(s, p, n, now);
+}
+
+/* the ENTERs sent up to `end` */
+static int enters(net_mtrs *s, uint32_t now, uint32_t end) {
+    uint8_t out[MTRS_SEND_MAX];
+    int count = 0;
+    for (; now <= end; now += 10)
+        while (metro_mtrs_tick(s, now, out)) count += out[5] == 6;
+    return count;
+}
+
+static void codes(void) {
+    net_mtrs s;
+    uint32_t room;
+    uint16_t slot;
+
+    /* a private room, and the code of its owner's STATE */
+    up(&s);
+    metro_mtrs_host(&s, (const uint8_t *)"room", 4, 1, 10);
+    expect(&s, 10, E_HOSTP);
+    give_state(&s, 1, 1, "ABC234", "", 20);
+    assert(!strcmp(s.code, "ABC234"));
+    give_state(&s, 2, 1, "ABCDEFGHJK", "", 30);
+    assert(!strcmp(s.code, "ABCDEFGHJK"));
+    give_state(&s, 3, 1, "ABC1", "", 40);   /* '1' is not in the alphabet */
+    assert(!s.code[0]);
+    give_state(&s, 4, 1, "ABC234", "", 50);
+    metro_mtrs_leave(&s, 60);
+    assert(!s.code[0]);
+    give_state(&s, 5, 1, "ABC234", "", 70);   /* the LEAVE not there yet */
+    assert(!s.code[0]);
+
+    /* a STATE with code and notice, cut at every size */
+    up(&s);
+    {
+        uint8_t p[256], q[256];
+        const size_t n = state(p, 1, 2, "ABC234", "room");
+        const net_mtrs before = s;
+        for (size_t cut = 0; cut < n; cut++) {
+            give_bytes(&s, p, cut, 1);
+            if (cut >= MTRS_HEADER) {
+                memcpy(q, p, cut);
+                q[6] = (uint8_t)(cut - MTRS_HEADER);
+                give_bytes(&s, q, cut, 1);
+            }
+            assert(!memcmp(&s, &before, sizeof s));
+        }
+    }
+
+    /* search, leave, found, enter */
+    up(&s);
+    assert(give(&s, E_ROOMS, 1) == MTRS_IN_ROOMS && s.room[0].num);
+    metro_mtrs_search(&s, "ABC234", 10);
+    assert(s.search == MTRS_FIND_SEARCHING && !s.room[0].num);
+    expect(&s, 10, E_BYCODE);
+    assert(give(&s, E_ROOMS, 11) == MTRS_IN_NONE && !s.room[0].num);
+    give_state(&s, 1, 2, "", "room", 20);
+    assert(s.search == MTRS_FIND_SEARCHING && !s.room[0].fresh);
+    expect(&s, 20, E_LEAVE);
+    give_state(&s, 2, 0, "", "", 30);
+    assert(s.search == MTRS_FIND_FOUND && s.room[0].fresh && s.room[0].len == 4 && !memcmp(s.room[0].notice, "room", 4));
+    s.room[0].fresh = 0;
+    for (uint32_t t = 40; t <= 3030; t += 10) {   /* no LIST, and new again after 3 s */
+        uint8_t out[MTRS_SEND_MAX];
+        while (metro_mtrs_tick(&s, t, out)) assert(out[5] == 3);
+    }
+    assert(s.room[0].fresh);
+    const uint32_t num = s.room[0].num;
+    metro_mtrs_enter(&s, num, 4000);
+    {
+        uint8_t out[MTRS_SEND_MAX], want[MTRS_SEND_MAX];
+        const size_t n = unhex(E_BYCODE, want);
+        while (metro_mtrs_tick(&s, 4000, out) && out[5] != 6) {}
+        assert(!memcmp(out, want, n));
+    }
+    give_state(&s, 3, 2, "", "room", 4010);
+    assert(s.joined && metro_mtrs_peer(&s, &room, &slot) && room == num);
+    metro_mtrs_leave(&s, 4020);
+    assert(s.search == MTRS_FIND_FOUND && s.room[0].num == num);
+    give_state(&s, 4, 0, "", "", 4030);
+    metro_mtrs_enter(&s, num, 4040);
+    give_refusal(&s, 3, 4050);   /* busy: the room stays */
+    assert(s.want == MTRS_WANT_NONE && s.room[0].num == num);
+    metro_mtrs_enter(&s, num, 4060);
+    give_refusal(&s, 2, 4070);   /* gone: off the list, the code out of use */
+    assert(s.want == MTRS_WANT_NONE && !s.room[0].num && !s.find[0] && s.search == MTRS_FIND_ABSENT);
+
+    /* every answer ends the search with one ENTER */
+    static const struct { int reason, result; } r[] = {
+        { 2, MTRS_FIND_ABSENT }, { 3, MTRS_FIND_BUSY }, { 6, MTRS_FIND_TRIES }, { 7, MTRS_FIND_EDITION },
+    };
+    for (unsigned i = 0; i < sizeof r / sizeof *r; i++) {
+        up(&s);
+        metro_mtrs_search(&s, "ABC234", 10);
+        expect(&s, 10, E_BYCODE);
+        give_refusal(&s, r[i].reason, 20);
+        assert(s.search == r[i].result && !s.find[0] && s.want == MTRS_WANT_NONE);
+        assert(!enters(&s, 30, 8000));
+    }
+    up(&s);
+    metro_mtrs_search(&s, "ABCDEFGHJK", 10);
+    assert(!enters(&s, 0, 0));
+    metro_mtrs_search(&s, "abc", 10);   /* not a code: back to the list */
+    assert(s.search == MTRS_FIND_NONE && !s.find[0] && s.want == MTRS_WANT_NONE);
+    metro_mtrs_search(&s, "ABC234DEFG", 10);
+    expect(&s, 10, E_BYCODE10);
+    assert(give(&s, E_MOVED_OWN, 20) == MTRS_IN_NONE && s.search == MTRS_FIND_SEARCHING);
+    give(&s, E_MOVED, 20);
+    assert(s.search == MTRS_FIND_ELSEWHERE && !enters(&s, 30, 8000));
+
+    /* no answer: every 2 s, not every 500 ms */
+    up(&s);
+    metro_mtrs_search(&s, "ABC234", 0);
+    assert(enters(&s, 0, 3990) == 2);
+
+    /* started while still in a room: out first, and that room's STATE is not the answer */
+    up(&s);
+    assert(give(&s, E_ROOMS, 1) == MTRS_IN_ROOMS);
+    metro_mtrs_enter(&s, s.room[0].num, 10);
+    give_state(&s, 1, 2, "", "old!", 20);
+    metro_mtrs_search(&s, "ABC234", 30);
+    expect(&s, 30, E_LEAVE);
+    give_state(&s, 2, 2, "", "old!", 40);
+    assert(s.want == MTRS_WANT_SEARCH && !s.room[0].num);
 }
 
 /* a model of the server behind a path that loses 30%, repeats and reorders */
@@ -237,7 +401,7 @@ static void serve(const uint8_t *p, int n, uint32_t now) {
         return;
     }
     if (kind == 5 && srv.role == 0) srv.role = 1;
-    if (kind == 6 && srv.role == 0) { assert(!memcmp(b + 1, theirs, 8)); srv.role = 2; srv.enters++; }
+    if (kind == 6 && srv.role == 0) { assert(b[0] ? !memcmp(b + 1, "ABC234", 6) : !memcmp(b + 1, theirs, 8)); srv.role = 2; srv.enters++; }
     if (kind == 7 && srv.role == 1) { srv.guest = 0; srv.kicks++; }
     if (kind == 8 && srv.role && !memcmp(b, srv.role == 1 ? mine : theirs, 8)) srv.role = srv.guest = 0;
     uint8_t st[32] = { 0 };
@@ -246,7 +410,8 @@ static void serve(const uint8_t *p, int n, uint32_t now) {
     st[2] = (uint8_t)srv.role;
     st[4] = (uint8_t)(srv.role == 1 ? srv.guest : srv.role == 2);
     if (srv.role) memcpy(st + 6, srv.role == 1 ? mine : theirs, 8);
-    reply(now, 0x85, token, st, 16);
+    if (srv.role == 2) { st[15] = 4; memcpy(st + 16, "room", 4); }
+    reply(now, 0x85, token, st, srv.role == 2 ? 20 : 16);
 }
 
 static void run(net_mtrs *s, uint32_t *now, uint32_t ms) {
@@ -273,7 +438,7 @@ static void lossy(void) {
             run(&s, &now, 5000);
         }
         assert(s.status == MTRS_UP);
-        metro_mtrs_host(&s, (const uint8_t *)"room", 4, now);
+        metro_mtrs_host(&s, (const uint8_t *)"room", 4, 0, now);
         run(&s, &now, 4000);
         assert(srv.role == 1 && s.role == 1);
         metro_mtrs_leave(&s, now);
@@ -288,7 +453,7 @@ static void lossy(void) {
             run(&s, &now, 4000);
             assert(!srv.role && !s.role);
         }
-        metro_mtrs_host(&s, (const uint8_t *)"room", 4, now);
+        metro_mtrs_host(&s, (const uint8_t *)"room", 4, 0, now);
         run(&s, &now, 3000);
         srv.guest = 3;   /* sends nothing: removed after 5 s */
         run(&s, &now, 4500);
@@ -317,6 +482,32 @@ static void lossy(void) {
     assert(s.status == MTRS_NO_ANSWER);
 }
 
+/* search, get out, then enter by code, over the same bad path */
+static void lossy_codes(void) {
+    for (int game = 0; game < 50; game++) {
+        net_mtrs s;
+        uint32_t now = 1000;
+        memset(&s, 0, sizeof s);
+        memset(&srv, 0, sizeof srv);
+        memset(wire, 0, sizeof wire);
+        srv.alive = 1;
+        for (int tries = 0; tries < 3 && s.status != MTRS_UP; tries++) {
+            metro_mtrs_start(&s, 1, nonce, now);
+            run(&s, &now, 5000);
+        }
+        assert(s.status == MTRS_UP);
+        metro_mtrs_search(&s, "ABC234", now);
+        run(&s, &now, 12000);
+        assert(s.search == MTRS_FIND_FOUND && !srv.role && !s.role && s.room[0].num);
+        metro_mtrs_enter(&s, s.room[0].num, now);
+        run(&s, &now, 4000);
+        assert(srv.role == 2 && s.joined);
+        metro_mtrs_leave(&s, now);
+        run(&s, &now, 4000);
+        assert(!srv.role && !s.role);
+    }
+}
+
 static void addresses(void) {
     uint32_t ip;
     uint16_t port;
@@ -335,7 +526,9 @@ int main(void) {
     examples();
     refused();
     noise();
+    codes();
     lossy();
+    lossy_codes();
     addresses();
     puts("net_mtrs: ok");
     return 0;

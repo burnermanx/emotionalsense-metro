@@ -265,7 +265,7 @@ void metro_net_link_drop(const net_addr *a) {
 static void send_online(const net_addr *to, uint8_t kind, const uint8_t *pkt, int n) {
     uint8_t out[MTRS_SEND_MAX];
     if (!to) {
-        if (kind == NL_HELLO) metro_mtrs_host(&g_srv, pkt, n, g_now);
+        if (kind == NL_HELLO) metro_mtrs_host(&g_srv, pkt, n, 0, g_now);
         return;
     }
     if (kind == NL_JOIN && to->ip) {
