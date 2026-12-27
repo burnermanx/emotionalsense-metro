@@ -24,7 +24,7 @@ numbers): they become the release notes on GitHub. The technical list under
 - Autoplay does nothing in the Network, and leaving the app on Android during a match ends it and says so.
 - In a Network match the rival's score panel is now tall and on the right, on both machines.
 - In a Network match the rival's score now follows the game in real time.
-- In a Network match the rival's panel now has a small lane with the song's notes and the rival's combo. It does not show what the rival hits or misses.
+- In a Network match the rival's panel now has a small lane with the song's notes, the keys the rival holds, the last judgment, the combo and the notes missed or let go. Both players need this version.
 - In a Network match a combo bonus now goes only to whoever got there first, even on a slow connection. Both players need this version.
 
 ## [0.2.0] - 2026-12-26

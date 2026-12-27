@@ -77,14 +77,14 @@ feature: off unless the variable is set, no launcher option, no warning to the p
 - **Joining and leaving:** the guest repeats its request every 0.5 s for up to 60 s, the owner answers a repeat from
   its member with the same acceptance, and a cancel or goodbye goes out three times.
 - **Limits:** datagrams from outside the computer's own subnets are dropped; 16 rooms or join requests, 2 per IP
-  address; a rival sending more than 1500 packets a second ends the match (a match peaks near 135; a game stopped for almost
+  address; a rival sending more than 3000 packets a second ends the match (a match peaks near 150; a game stopped for almost
   15 s reads all that was waiting at once), as does 15 s of silence; at most 20
   `net: refused: ...` lines per run.
 - **Pairing secret:** every packet of a match carries 8 random bytes agreed when it was joined. It stops a machine that
   does not see the match's traffic from interfering. It does **not** protect from one that does (a sniffer on the same
   network can copy it, end the match or take a free room), and nothing is encrypted. Use it on a network you trust.
 - **Packets:** another protocol version or edition, unknown kinds and wrong sizes are dropped
-  (`tests/test_net_link.c`). The protocol is version 4; it does not talk to older ones. The first 7 bytes of the header
+  (`tests/test_net_link.c`). The protocol is version 5; it does not talk to older ones. The first 7 bytes of the header
   never change, so a room notice of another version is still recognised and reported. Every packet the game reads is checked first (`game/net_msg.c`, `tests/test_net_msg.c`):
   channel, then messages with a fixed size per type, sent by the right side, with the player byte, the sender's
   address and every field the game uses as an index, a count or a string in range. The room notice is checked too.
@@ -102,7 +102,7 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   the goodbye may only go out on return; until then the rival waits for the 15 s of silence (not measured on a device).
   Pause buttons do not pause a Network song, as on the PSP.
 - `EMOTIONALSENSE_METRO_TRACE_NET=1` logs `net: t=<ms> <what> peer=<last byte of the address> len=<n> <hex>` for every
-  packet and matching event (`send` and `recv` once per message, not per resend; `live` for the per-vblank score and combo). When the sockets close, a line says
+  packet and matching event (`send` and `recv` once per message, not per resend; `live` for the per-vblank score and combo and for the lane's `1B`). When the sockets close, a line says
   how many messages were sent again and how many discarded on arrival. The logs hold the game's packets: keep them out of the repository and out of reports.
 - **Testing a bad network (Linux, no root):** inside `unshare -Urn`, join two network namespaces with a `veth` pair, run
   one instance with `=lan` in each, and on both ends add, for example,
@@ -116,8 +116,14 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   combo every vblank.
 - **The rival's lane and combo:** in the tall panel a small lane shows the song's notes falling in time, with the rival's
   combo inside it (`game/rival_lane.c`, `tests/test_rival_lane.c`). The notes come from the chart this game loaded (the
-  same song and key mode on both sides), not from the network. It does **not** show what the rival pressed, the judgments
-  or the misses: every note goes away at the line. The combo is the value the game itself received from the rival, and
-  is hidden at 0, outside the song and after the rival's GAME OVER. `EMOTIONALSENSE_METRO_RIVAL=original` turns it off
-  together with the tall panel.
+  same song and key mode on both sides), never from the network. What the rival does comes in a loose message, `1B`
+  (`game/net_lane.c`, `tests/test_net_lane.c`): the keys held, the song time and the last 24 note results, sent when one
+  of them changes (at most once a frame) and every 100 ms otherwise. Each side reads them from its own judge, with no new
+  hook. The panel lights the keys held (L and R as halves of the strip under them; the analog stick does not light),
+  shows the last judgment ("MAX 100%" to "MAX 1%", or "BREAK") for half a second, flashes a column red on a BREAK and
+  darkens a long note that was missed or let go. Until the news of a note arrives it is guessed: a tap goes away at the
+  line and a long note stays held. Nothing is resent: after a long network failure a note may stay as guessed. When the
+  news is late by more than half a beat, the whole lane is drawn that much behind, moving there gradually. The combo is
+  the value the game itself received from the rival, hidden at 0, outside the song and after the rival's GAME OVER.
+  `EMOTIONALSENSE_METRO_RIVAL=original` turns it all off together with the tall panel, and this side sends no `1B`.
 - Without the variable, entering Network freezes the game (it did before this test mode too).
