@@ -57,6 +57,8 @@ func payload(st *stats, instance string) []byte {
 		gauge("metro.rooms", "", uint64(st.rooms)),
 		gauge("metro.matches", "", uint64(st.matches)),
 		gauge("metro.rooms.limit", "", uint64(st.maxRooms)),
+		gauge("metro.mesh.servers", "", uint64(st.meshServers)),
+		gauge("metro.mesh.rooms", "", uint64(st.meshRooms)),
 		gauge("metro.output.rate", "bit/s", uint64(st.output)),
 		gauge("metro.output.limit", "bit/s", uint64(st.maxKbps)*1000),
 		sum("metro.packets", "", "direction", []count{{"in", st.packets[0]}, {"out", st.packets[1]}}),

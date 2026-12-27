@@ -247,6 +247,9 @@ func TestMeshThreeServers(t *testing.T) {
 	w, p := triangle(t)
 	hostAll(p)
 	w.run(15 * time.Second)
+	if st := w.servers[nth(1)].stats(w.now); st.meshServers != 2 || st.meshRooms != 2 {
+		t.Error("counts of the mesh:", st.meshServers, st.meshRooms)
+	}
 	// a private room, a full one and another edition's: never listed
 	owner, hidden, other := w.join(nth(2), 4, 1), w.join(nth(2), 5, 1), w.join(nth(3), 6, 2)
 	full := owner.host(0, "full")

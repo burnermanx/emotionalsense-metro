@@ -2,6 +2,9 @@
 
 The Network mode's server: matchmaking and UDP relay between players ([PROTOCOL.md](PROTOCOL.md)).
 
+By default the server joins the **server mesh**: it finds other servers and shares public rooms with
+them. Read [MESH.md](MESH.md) before opening yours to the internet; `METRO_MESH=off` keeps it alone.
+
 ## Start
 
     docker compose up -d
@@ -22,6 +25,7 @@ Set them in the shell or in a `.env` file next to `compose.yml`.
 | `METRO_PORT` | `47310` | UDP port, inside and outside the container |
 | `METRO_MAX_ROOMS` | `100` | 1 to 500 |
 | `METRO_MAX_KBPS` | `16000` | outgoing kilobits/s; above it, new rooms are refused and matches are not cut |
+| `METRO_MESH` | the project's list | the server list, or `off`: see [MESH.md](MESH.md) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | empty (off) | `http://host:4318` of an OpenTelemetry collector |
 
 Without compose the program reads the same ones, except that `METRO_LISTEN` (default `:47310`)

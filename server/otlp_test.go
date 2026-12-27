@@ -18,7 +18,7 @@ import (
 func exported(st *stats) string { return string(payload(st, "host")) }
 
 func TestMetricsJSON(t *testing.T) {
-	st := stats{sessions: 3, rooms: 2, matches: 1, maxRooms: 100, maxKbps: 16000, output: 1234.5, memory: 1 << 40,
+	st := stats{sessions: 3, rooms: 2, matches: 1, meshServers: 5, meshRooms: 6, maxRooms: 100, maxKbps: 16000, output: 1234.5, memory: 1 << 40,
 		goroutines: 7, packets: [2]uint64{10, 11}, octets: [2]uint64{1 << 62, 13}, drops: drops{auth: 4},
 		at: time.Unix(1_800_000_000, 5), started: time.Unix(1_700_000_000, 0)}
 	st.refused[errBusy] = 9
@@ -72,7 +72,7 @@ func TestMetricsJSON(t *testing.T) {
 		}
 	}
 	for k, v := range map[string]string{"metro.sessions": "3", "metro.rooms": "2", "metro.matches": "1",
-		"metro.rooms.limit": "100", "metro.output.rate": "1234", "metro.output.limit": "16000000",
+		"metro.rooms.limit": "100", "metro.mesh.servers": "5", "metro.mesh.rooms": "6", "metro.output.rate": "1234", "metro.output.limit": "16000000",
 		"metro.packets in": "10", "metro.packets out": "11", "metro.bytes in": "4611686018427387904",
 		"metro.bytes out": "13", "metro.dropped auth": "4", "metro.dropped panics": "0", "metro.refused busy": "9",
 		"metro.refused edition": "0", "go.memory.used": "1099511627776", "go.goroutine.count": "7"} {
@@ -80,7 +80,7 @@ func TestMetricsJSON(t *testing.T) {
 			t.Errorf("%s = %q, want %s", k, values[k], v)
 		}
 	}
-	if len(values) != 6+2+2+6+7+2 {
+	if len(values) != 8+2+2+6+7+2 {
 		t.Error(len(values), values)
 	}
 }

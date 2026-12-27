@@ -10,7 +10,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
-	"log"
 	mrand "math/rand/v2"
 	"net/netip"
 	"slices"
@@ -85,9 +84,6 @@ type mesh struct {
 	dials   []*attempt
 
 	hellos, peers bucket
-	refused       uint64
-	nextLog       time.Time
-	logged        [4]uint64
 }
 
 func newMesh() *mesh {
@@ -242,7 +238,6 @@ func (s *server) meshPeer(nonce, body []byte, from netip.AddrPort, now time.Time
 		return
 	}
 	if !m.peers.take(now, 20, 20, 1) {
-		m.refused++
 		return
 	}
 	period := now.Unix() / cookiePeriod
@@ -282,7 +277,6 @@ func (s *server) meshRegister(from netip.AddrPort, key []byte, nonce [keyLen]byt
 			}
 		}
 		if !entry && (others >= maxNodes-entryPlaces || same >= maxNodesIP) || len(m.nodes) >= maxNodes {
-			m.refused++
 			return nil
 		}
 		n = &node{addr: from, entry: entry}
@@ -313,7 +307,6 @@ func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPor
 		return
 	}
 	if !n.rate.take(now, 10, 20, 1) {
-		m.refused++
 		return
 	}
 	number := binary.LittleEndian.Uint32(body)
@@ -327,7 +320,6 @@ func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPor
 	if kind == kindAnnounce {
 		rooms, ok = readRooms(list)
 	} else if addrs, ok = readServers(list); ok && !n.peersAt.IsZero() && now.Sub(n.peersAt) < peersMin {
-		m.refused++
 		return
 	}
 	if !ok {
@@ -348,7 +340,6 @@ func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPor
 			} else if len(n.rooms) < maxNodeRooms {
 				n.rooms = append(n.rooms, remoteRoom{r, now})
 			} else {
-				m.refused++
 			}
 		}
 	} else {
@@ -465,7 +456,6 @@ func (s *server) meshTick(now time.Time) {
 	})
 	s.meshDial(now)
 	s.meshAnnounce(now)
-	s.meshLog(now)
 }
 
 func (s *server) meshAnnounce(now time.Time) {
@@ -497,26 +487,5 @@ func (s *server) meshAnnounce(now time.Time) {
 		if n.active && !now.Before(n.nextPeers) {
 			s.meshSendPeers(n, now)
 		}
-	}
-}
-
-// meshLog writes counts once a minute, when they change: no address, name, code or key.
-func (s *server) meshLog(now time.Time) {
-	m := s.mesh
-	if now.Before(m.nextLog) {
-		return
-	}
-	m.nextLog = now.Add(time.Minute)
-	st := [4]uint64{3: m.refused}
-	for _, n := range m.active() {
-		st[0]++
-		st[1] += uint64(len(n.rooms))
-		if n.entry {
-			st[2]++
-		}
-	}
-	if st != m.logged {
-		m.logged = st
-		log.Printf("mesh: servers=%d remote_rooms=%d entries=%d refused=%d", st[0], st[1], st[2], st[3])
 	}
 }

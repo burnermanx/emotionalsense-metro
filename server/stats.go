@@ -35,6 +35,7 @@ func refusedCounts(refused [len(reasons)]uint64) []count {
 // bytes include the IP and UDP headers, as the output limit does.
 type stats struct {
 	sessions, rooms, matches int
+	meshServers, meshRooms   int // active neighbours and the rooms they advertise
 	maxRooms, maxKbps        int
 	output                   float64 // average, bit/s
 	memory                   uint64
@@ -54,6 +55,12 @@ func (s *server) stats(now time.Time) stats {
 			st.matches++
 		}
 	}
+	if s.mesh != nil {
+		for _, n := range s.mesh.active() {
+			st.meshServers++
+			st.meshRooms += len(n.rooms)
+		}
+	}
 	// not ReadMemStats: that one stops the program
 	m := []metrics.Sample{{Name: "/memory/classes/total:bytes"}, {Name: "/memory/classes/heap/released:bytes"}}
 	metrics.Read(m)
@@ -64,18 +71,19 @@ func (s *server) stats(now time.Time) stats {
 // changes is what is worth a new log line: nothing in it moves on its own.
 type changes struct {
 	sessions, rooms, matches int
+	meshServers, meshRooms   int
 	drops                    drops
 	refused                  [len(reasons)]uint64
 }
 
 func (st *stats) changes() changes {
-	return changes{st.sessions, st.rooms, st.matches, st.drops, st.refused}
+	return changes{st.sessions, st.rooms, st.matches, st.meshServers, st.meshRooms, st.drops, st.refused}
 }
 
 func (st *stats) line() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "sessions=%d rooms=%d/%d matches=%d output=%.0f/%d kbit/s dropped:",
-		st.sessions, st.rooms, st.maxRooms, st.matches, st.output/1000, st.maxKbps)
+	fmt.Fprintf(&b, "sessions=%d rooms=%d/%d matches=%d mesh=%d remote_rooms=%d output=%.0f/%d kbit/s dropped:",
+		st.sessions, st.rooms, st.maxRooms, st.matches, st.meshServers, st.meshRooms, st.output/1000, st.maxKbps)
 	for _, c := range st.drops.counts() {
 		fmt.Fprintf(&b, " %s=%d", c.name, c.n)
 	}

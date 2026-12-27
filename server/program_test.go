@@ -42,8 +42,8 @@ func TestProgram(t *testing.T) {
 	run(2, "status", "now")
 	var log bytes.Buffer
 	cmd := exec.Command(*bin)
-	cmd.Env = []string{}
-	cmd.Stderr = &log // read only after Wait
+	cmd.Env = []string{"METRO_MESH=off"} // the test must not ask GitHub for the list
+	cmd.Stderr = &log                    // read only after Wait
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
