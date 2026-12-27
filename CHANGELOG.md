@@ -23,6 +23,7 @@ numbers): they become the release notes on GitHub. The technical list under
 - In the Network test mode two players only meet if they have the same notes (Link Charts and Season 2) and the same version; if something differs, a box says what.
 - Autoplay does nothing in the Network, and leaving the app on Android during a match ends it and says so.
 - In a Network match the rival's score panel is now tall and on the right, on both machines.
+- In a Network match the rival's score now follows the game in real time.
 
 ## [0.2.0] - 2026-12-26
 

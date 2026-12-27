@@ -60,10 +60,16 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   reordering queue). It is confirmed only once it is in the game's queue. Resending: after 100 ms, doubling up to 1 s,
   the 8 oldest at a time; back to 100 ms when a confirmation advances. With 64 waiting the match ends as a timeout.
   The pace is fixed, not measured from the round trip: to be revisited for play over the internet.
+  In a match, the score (`0F`) and combo (`10`) of the moment are also sent every vblank, as two copies of the game's
+  own messages, not confirmed (the game sends each only about three times a second). They start with the game's first
+  `0F` and stop one second after its last; from a `13`, `14` or `15` (GAME OVER, winner, end) until the next `0D` or
+  `0E`, none is sent and a `0F` or `10` that arrives late is discarded, so the result cannot change. The combo reaches
+  the other game but is not drawn on screen.
 - **Joining and leaving:** the guest repeats its request every 0.5 s for up to 60 s, the owner answers a repeat from
   its member with the same acceptance, and a cancel or goodbye goes out three times.
 - **Limits:** datagrams from outside the computer's own subnets are dropped; 16 rooms or join requests, 2 per IP
-  address; a rival sending more than 300 packets a second ends the match, as does 15 s of silence; at most 20
+  address; a rival sending more than 1500 packets a second ends the match (a match peaks near 135; a game stopped for almost
+  15 s reads all that was waiting at once), as does 15 s of silence; at most 20
   `net: refused: ...` lines per run.
 - **Pairing secret:** every packet of a match carries 8 random bytes agreed when it was joined. It stops a machine that
   does not see the match's traffic from interfering. It does **not** protect from one that does (a sniffer on the same
@@ -87,7 +93,7 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   the goodbye may only go out on return; until then the rival waits for the 15 s of silence (not measured on a device).
   Pause buttons do not pause a Network song, as on the PSP.
 - `EMOTIONALSENSE_METRO_TRACE_NET=1` logs `net: t=<ms> <what> peer=<last byte of the address> len=<n> <hex>` for every
-  packet and matching event (`send` and `recv` once per message, not per resend). When the sockets close, a line says
+  packet and matching event (`send` and `recv` once per message, not per resend; `live` for the per-vblank score and combo). When the sockets close, a line says
   how many messages were sent again and how many discarded on arrival. The logs hold the game's packets: keep them out of the repository and out of reports.
 - **Testing a bad network (Linux, no root):** inside `unshare -Urn`, join two network namespaces with a `veth` pair, run
   one instance with `=lan` in each, and on both ends add, for example,
@@ -97,5 +103,6 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   the variable, so it is not part of the script battery.
 - **The rival's panel (both editions):** in a match it is drawn tall and on the right on both machines, with the
   guest's own values on the left (`game/rival_panel.c`, `tests/test_rival_panel.c`).
-  `EMOTIONALSENSE_METRO_RIVAL=original` draws it as the disc does.
+  `EMOTIONALSENSE_METRO_RIVAL=original` draws it as the disc does, and also stops this side from sending the score and
+  combo every vblank.
 - Without the variable, entering Network freezes the game (it did before this test mode too).
