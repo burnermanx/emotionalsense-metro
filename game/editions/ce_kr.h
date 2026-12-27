@@ -25,6 +25,12 @@
 #define METRO_NET_LIST_COUNT       0x001A0B50u   /* u32: entries of the room's song list; the cursor is at +8 */
 #define METRO_NET_SONG_COUNT       0x003EF7E4u   /* u32: songs in the game's table */
 #define METRO_NET_MODE_MAX         4             /* highest key mode of a room (0..4) */
+/* combo bonus (net_fair.c): gives it (a0 match, a1 own combo; with a1 = 0 it gives nothing), its table of 11 (combo, points) pairs,
+ * and in the match my player number (0 owner) and the index of the next goal */
+#define METRO_FN_NET_BONUS         00047634
+#define METRO_NET_GOALS            0x00134A6Cu
+#define METRO_NET_OFF_PLAYER       91u
+#define METRO_NET_OFF_GOAL         126u
 /* the data.tpa on the Memory Stick that the game reads instead of the disc's, and its name on screen */
 #define METRO_MS_TPA               "ms0:psp/savedata/ulks46190dat/data.tpa"
 #define METRO_MS_TPA_NAME          "Season 2"

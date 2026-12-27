@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define NET_VERSION   3      /* the first 7 bytes of the header never change between versions: metro_net_other_version() */
+#define NET_VERSION   4      /* the first 7 bytes of the header never change between versions: metro_net_other_version() */
 #define NET_OPT_MAX   15     /* the room's matching hello data; NL_HELLO carries one rules byte before it */
 #define NET_DATA_MAX  127    /* the game's receive buffer is 128 bytes and it asks for at most 127 */
 #define NET_SECRET    8

@@ -3,6 +3,7 @@
 #include "net_adhoc.h"
 #include "dialog.h"
 #include "linkcharts.h"
+#include "net_fair.h"
 #include "net_link.h"
 #include "net_msg.h"
 #include "net_rel.h"
@@ -62,6 +63,9 @@ static struct { int state; uint8_t mac[6], tx[NET_SECRET], rx[NET_SECRET]; net_a
 static net_rel g_rel;
 static net_live g_live;                        /* our score and combo, repeated every vblank of a match */
 static int g_live_on;                          /* EMOTIONALSENSE_METRO_RIVAL=original turns it off with the tall panel */
+#ifdef METRO_FN_NET_BONUS
+static net_fair g_fair;                        /* who got to each combo goal of this song first */
+#endif
 static struct { uint8_t event, optlen, mac[6], opt[NET_OPT_MAX]; } g_ev[EV_QUEUE];
 static int g_ev_head, g_ev_count;
 
@@ -157,6 +161,63 @@ static void pair_drop(int event) {
     g_pair.state = P_NONE;
     if (event) push_event(event, g_pair.mac, NULL, 0);
 }
+
+/* what must arrive: kept until confirmed; a rival that confirms nothing is dropped */
+static void send_sure(const uint8_t *body, int len) {
+    uint16_t seq;
+    if (metro_net_rel_push(&g_rel, body, len, now_ms(), &seq)) {
+        send_pdp(NL_PDPR, seq, body, len);
+        return;
+    }
+    refused("the rival confirms nothing, dropped");
+    send_leave(&g_pair.addr, NL_BYE, g_pair.tx);
+    pair_drop(EV_TIMEOUT);
+}
+
+#ifdef METRO_FN_NET_BONUS
+/* the game's 0C starts a song: nothing of the last one counts */
+static void fair_song(const uint8_t *game, int len) {
+    if (len >= 4 && (game[0] | game[1]) && game[2] == 0x0C && !game[3]) memset(&g_fair, 0, sizeof g_fair);
+}
+
+/* the song's position, the same scale on both sides; 0: not in a song */
+static uint32_t song_tick(void) {
+    if (psp_read32(METRO_SCENE_WORD) != METRO_SCENE_MAINGAME) return 0;
+    const uint32_t tick = psp_read32(METRO_APP_PTR) + METRO_MG_OFF_SP + METRO_SP_OFF_TICK;
+    return psp_mem_ptr(tick, 4u) ? psp_read32(tick) : 0;
+}
+
+static void fair_send(int goal, uint32_t tick) {
+    uint8_t out[NFAIR_LEN];
+    metro_net_fair_make(g_live.head, goal, tick, out);
+    trace("live", g_pair.mac[5], out + 4, NFAIR_LEN - 4);
+    send_sure(out, NFAIR_LEN);
+}
+
+/* The game gives each side its own bonus as soon as its combo reaches the goal, so both could take it. Here the song time of each one
+ * travels first and only the earlier side's game is shown the combo of that goal.
+ * shortcut: a bonus still without both answers when the 14 goes out is given to nobody; hold the 14 only if a chart ends on a goal. */
+void METRO_REAL(METRO_FN_NET_BONUS)(void);
+void METRO_WRAP(METRO_FN_NET_BONUS)(void) {
+    if (g_pair.state != P_MEMBER) {
+        METRO_REAL(METRO_FN_NET_BONUS)();
+        return;
+    }
+    const uint32_t obj = psp_cpu.r[PSP_REG_A0];
+    uint32_t goal[NFAIR_GOALS];
+    for (uint32_t i = 0; i < NFAIR_GOALS; i++) goal[i] = psp_read32(METRO_NET_GOALS + 8u * i);
+    const uint32_t tick = song_tick();
+    if (g_live.on && !g_live.over && tick) {
+        const int k = metro_net_fair_claim(&g_fair, psp_cpu.r[PSP_REG_A1], goal, tick);
+        if (k >= 0) fair_send(k, g_fair.mine[k]);
+    }
+    uint32_t combo = 0;   /* the goal's combo, not the current one: it may have broken while waiting */
+    const uint32_t k = psp_read8(obj + METRO_NET_OFF_GOAL);
+    if (k < NFAIR_GOALS && !g_live.over && metro_net_fair_won(&g_fair, (int)k, (int)psp_read8(obj + METRO_NET_OFF_PLAYER))) combo = goal[k];
+    psp_cpu.r[PSP_REG_A1] = combo;
+    METRO_REAL(METRO_FN_NET_BONUS)();
+}
+#endif
 
 /* NULL when the game may read the packet at the head of the queue, with the limits of this moment */
 static const char *check_head(int *type) {
@@ -255,6 +316,14 @@ static void from_pair(const net_msg *m) {
         if (m->kind == NL_PDP && metro_net_live_late(&g_live, m->data + 2, len + 4)) break;   /* it would change who won */
         metro_net_live_note(&g_live, m->data + 2, len + 4, 0, t);
         trace("recv", g_pair.mac[5], m->data + NET_PDP_HEAD, len);
+#ifdef METRO_FN_NET_BONUS
+        const uint8_t *game = m->data + NET_PDP_HEAD;
+        fair_song(game, len);
+        if (len >= 4 && (game[0] | game[1]) && game[2] == 0x1A && !game[3]) {   /* ours: the game never sees it */
+            if (!metro_net_fair_hear(&g_fair, m->data + 2, len + 4, g_match.mode == 1, t)) refused("bonus message");
+            break;
+        }
+#endif
         int i = (g_pdp_head + g_pdp_count++) % PDP_QUEUE;
         memcpy(g_pdp[i].mac, g_pair.mac, 6);
         g_pdp[i].sport = (uint16_t)sport;
@@ -364,6 +433,13 @@ void metro_net_tick(void) {
 #ifdef METRO_JUDGE_OFF_COMBO
             live_send(t);
 #endif
+#ifdef METRO_FN_NET_BONUS
+            /* "I did not get there first", once my song is past the rival's claim */
+            if (g_live.on && !g_live.over) {
+                const uint32_t tick = song_tick();
+                for (int k; tick && g_pair.state == P_MEMBER && (k = metro_net_fair_pass(&g_fair, tick, t)) >= 0;) fair_send(k, NFAIR_PASS);
+            }
+#endif
         }
     }
     /* what was queued when we started; anything a handler causes waits for the next vblank */
@@ -411,6 +487,9 @@ static void hle_NetInit(void) {
         memset(g_known, 0, sizeof g_known);
         memset(&g_rel, 0, sizeof g_rel);
         memset(&g_live, 0, sizeof g_live);
+#ifdef METRO_FN_NET_BONUS
+        memset(&g_fair, 0, sizeof g_fair);
+#endif
         const char *rival = getenv("EMOTIONALSENSE_METRO_RIVAL");
         g_live_on = !(rival && !strcmp(rival, "original"));
         g_ev_head = g_ev_count = 0;
@@ -487,16 +566,13 @@ static void hle_PdpSend(void) {         /* (id, mac, port, data, len, timeout, n
         for (uint32_t i = 0; i < len; i++) buf[4 + i] = (uint8_t)psp_read8(src + i);
         trace("send", g_pair.mac[5], buf + 4, (int)len);
         metro_net_live_note(&g_live, buf, (int)len + 4, 1, now_ms());
-        uint16_t seq;
+#ifdef METRO_FN_NET_BONUS
+        fair_song(buf + 4, (int)len);
+#endif
         if (!metro_net_rel_guaranteed(buf + 4, (int)len))
             send_pdp(NL_PDP, metro_net_rel_loose(&g_rel), buf, (int)len + 4);
-        else if (metro_net_rel_push(&g_rel, buf, (int)len + 4, now_ms(), &seq))
-            send_pdp(NL_PDPR, seq, buf, (int)len + 4);
-        else {
-            refused("the rival confirms nothing, dropped");
-            send_leave(&g_pair.addr, NL_BYE, g_pair.tx);
-            pair_drop(EV_TIMEOUT);
-        }
+        else
+            send_sure(buf, (int)len + 4);
     }
     psp_ret(0);
 }
@@ -603,6 +679,9 @@ static void hle_MatchingSelectTarget(void) {   /* (id, mac, optLen, opt): a chil
     g_pdp_head = g_pdp_count = 0;
     metro_net_rel_reset(&g_rel);
     memset(&g_live, 0, sizeof g_live);
+#ifdef METRO_FN_NET_BONUS
+    memset(&g_fair, 0, sizeof g_fair);
+#endif
     if (g_match.mode == 1) {   /* ACCEPT: under the guest's secret, carrying ours for it */
         g_pair.state = P_MEMBER;
         memcpy(g_pair.tx, k->secret, NET_SECRET);

@@ -67,6 +67,7 @@ set(_game_srcs
     net_link.c
     net_msg.c
     net_rel.c
+    net_fair.c
     speed.c
     respect_calc.c
     fever.c
