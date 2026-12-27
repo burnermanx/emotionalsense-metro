@@ -26,6 +26,7 @@ numbers): they become the release notes on GitHub. The technical list under
 - In a Network match the rival's score now follows the game in real time.
 - In a Network match the rival's panel now has a small lane with the song's notes, the keys the rival holds, the last judgment, the combo and the notes missed or let go. Both players need this version.
 - In a Network match a combo bonus now goes only to whoever got there first, even on a slow connection. Both players need this version.
+- The source now has our own server for playing over the internet (`server/`, with a Docker image). No public server exists yet, and the game does not use it yet.
 
 ## [0.2.0] - 2026-12-26
 
