@@ -103,6 +103,11 @@ add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
     target_link_libraries(test_calibrate PRIVATE m)
     add_test(NAME calibrate COMMAND test_calibrate)
 
+    add_executable(test_rival_panel tests/test_rival_panel.c game/rival_panel.c)
+    target_compile_definitions(test_rival_panel PRIVATE METRO_RIVAL_PURE_ONLY=1)
+    target_link_libraries(test_rival_panel PRIVATE m)
+    add_test(NAME rival_panel COMMAND test_rival_panel)
+
     add_executable(test_overlay tests/test_overlay.c game/overlay.c)
     target_include_directories(test_overlay PRIVATE psprecomp/include)
     add_test(NAME overlay COMMAND test_overlay)

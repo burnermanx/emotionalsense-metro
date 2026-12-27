@@ -87,6 +87,7 @@ set(_game_srcs
     hfps.c
     hfps_calc.c
     lane.c
+    rival_panel.c
     at3_dec.c
     hitch.c
     avc_dec.c

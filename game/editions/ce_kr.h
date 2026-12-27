@@ -252,6 +252,16 @@
 #define METRO_FN_RECT_4COL             0000C51C
 #define METRO_FN_RECT_1COL             0000C4D0
 #define METRO_FN_GU_GETMEM             00109CB8
+/* The rival's panel in a Network match (rival_panel.c): the HUD's scene draw, its quad draw and the name text */
+#define METRO_FN_SCENE_DRAW            0000D588
+#define METRO_FN_GUM_DRAW              00110644
+#define METRO_FN_TEXT                  000B8708
+#define METRO_RA_HUD_SCENE             0x00046AF8u   /* the match's loop over scenes 1..11 calling SCENE_DRAW */
+#define METRO_RA_HUD_PART              0x00009CA4u   /* one part of a scene is one quad */
+#define METRO_RA_NAME_P0               0x00046B94u   /* the two calls drawing the players' names */
+#define METRO_RA_NAME_P1               0x00046BDCu
+#define METRO_NET_OBJ_PTR              0x00135408u
+#define METRO_NET_OFF_SIDE             25716u        /* u8: 4 room owner (player 0, left), 3 guest */
 #define METRO_PANEL_OFF_TPB            6700u      /* ticks per beat */
 #define METRO_PANEL_OFF_LINE_Y         3924u      /* f32 */
 #define METRO_RA_BAR_SPRITE            0x00052B08u   /* the sprite routine calling RECT_1COL */
