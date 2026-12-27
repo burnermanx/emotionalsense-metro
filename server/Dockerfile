@@ -12,6 +12,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOPROXY=off GOTOOLCHAIN=loca
 FROM scratch
 COPY --from=build /out/ /
 USER 65532:65532
+ENV METRO_LISTEN=:47310
 EXPOSE 47310/udp
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s CMD ["/metro-server", "status"]
 ENTRYPOINT ["/metro-server"]

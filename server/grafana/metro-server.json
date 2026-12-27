@@ -379,6 +379,39 @@
           "legendFormat": "rooms of others"
         }
       ]
+    },
+    {
+      "id": 10,
+      "title": "Port",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "metro_port{instance=~\"$instance\"}",
+          "legendFormat": "{{instance}} {{state}}"
+        }
+      ]
     }
   ]
 }

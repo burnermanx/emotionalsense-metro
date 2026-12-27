@@ -28,7 +28,15 @@ It is ignored in a list from the network.
 
 ## Ports
 Neighbours are answered at the address their packets come from, so **the outgoing port must be the
-listening one**. With Docker, publish the same port on both sides (`-p 47310:47310/udp`).
+listening one**. With Docker, use the machine's network, as `compose.yml` does, or publish the same
+port on both sides (`-p 47310:47310/udp`) and forward it by hand.
+
+The server asks the home router to open its port, and two of its neighbours check it: one asks another
+to send a KNOCK to the address it sees ([PROTOCOL.md](PROTOCOL.md)). A server found **closed** says so
+to its neighbours, which leave it out of their server lists; its rooms stay in theirs. A player gets in
+by hole punching, asked for through the player's own server. Where that fails, the room moves to that
+server, if it is one of `servers.json`. With no third server to check, the port is `unknown` and the
+server behaves as before.
 
 ## Risks
 - The owner of a server sees the IP of whoever connects to it, and can read and alter the matches on it.

@@ -9,8 +9,8 @@ them. Read [MESH.md](MESH.md) before opening yours to the internet; `METRO_MESH=
 
     docker compose up -d
 
-Nothing needs editing. To let players outside your home reach it, forward **UDP 47310** on your
-router to this machine.
+Nothing needs editing: the server asks your home router to open its port and the other servers check
+from outside whether it worked. See [At home](#at-home).
 
     docker compose exec metro-server /metro-server status   # "ok" and the counts
     docker compose logs metro-server                        # a line a minute, when something changed
@@ -22,14 +22,45 @@ Set them in the shell or in a `.env` file next to `compose.yml`.
 
 | Variable | Default | |
 |---|---|---|
-| `METRO_PORT` | `47310` | UDP port, inside and outside the container |
+| `METRO_PORT` | `47310` | UDP port of the server |
 | `METRO_MAX_ROOMS` | `100` | 1 to 500 |
 | `METRO_MAX_KBPS` | `16000` | outgoing kilobits/s; above it, new rooms are refused and matches are not cut |
 | `METRO_MESH` | the project's list | the server list, or `off`: see [MESH.md](MESH.md) |
+| `METRO_ROUTER` | empty | `off`: never talk to the router |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | empty (off) | `http://host:4318` of an OpenTelemetry collector |
 
-Without compose the program reads the same ones, except that `METRO_LISTEN` (default `:47310`)
-takes the place of `METRO_PORT`.
+Without compose the program reads the same ones, except that `METRO_LISTEN` takes the place of
+`METRO_PORT`. Left unset, the server draws a port between 20000 and 60000 the first time and keeps it
+in `metro-server/port` in the user's configuration folder (`~/.config` on Linux, `%AppData%` on
+Windows); delete that file to draw another.
+
+## At home
+
+At start the server asks the router for a rule for its UDP port (PCP, NAT-PMP or UPnP), keeps it
+renewed and removes it when it stops. It only asks your own network's gateway, and only for itself.
+
+**Where it works.** On Linux, with the compose file or the program. On Windows and Mac, run the program
+rather than the container: Docker there runs in a virtual machine that hides the router. On a Mac the
+program does not open the port: do it by hand. The compose file uses the machine's network
+(`network_mode: host`), which isolates the container less than a network of its own.
+
+`status` and the log say how it went:
+
+| `status` | Values | Meaning |
+|---|---|---|
+| `port` | `open`, `closed`, `unknown` | whether another server reached this one from outside; `unknown` when there are not enough servers to check |
+| `router` | `mapped`, `refused`, `none`, `direct`, `off` | the router accepted the rule, refused it, none answered, the machine already has a public address, or `METRO_ROUTER=off` |
+| `cgnat` | `yes`, `no`, `unknown` | your provider puts your connection behind a router of its own |
+| `punch` | `yes`, `no`, `unknown` | whether players can still get in through a closed port (hole punching) |
+
+**`closed` and no CGNAT:** in the router, forward that UDP port (the log names it) to this machine,
+allow it in this machine's firewall, and restart the server.
+
+**CGNAT:** opening a port on your router does not help. Ask the provider for a public IP address.
+
+A closed server still works: players try to reach it by hole punching, and where that fails the room
+moves to a server of the project's list before the song. A closed server is not shown to other servers'
+players as one to connect to.
 
 ## Metrics
 
