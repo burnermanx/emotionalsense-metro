@@ -1,10 +1,16 @@
 #include "edition.h"
 #include "linkcharts.h"
+#include "net_link.h"
+
+#include <psprecomp/hle.h>
+
+#define MS_TPA    "ms0:psp/savedata/ulks46190dat/data.tpa"
 
 #ifndef METRO_LINK_KEY_ADDR
 
 void metro_link_charts_init(const char *data) { (void)data; }   /* this edition has no Link Charts */
 void metro_link_charts_shutdown(void) {}
+unsigned metro_link_charts_rules(void) { char p[1100]; return psp_io_host_path(MS_TPA, p, sizeof p) ? NET_RULE_SEASON2 : 0; }
 #else
 
 #include "linktpk.h"
@@ -22,7 +28,6 @@ void metro_link_charts_shutdown(void) {}
 #define LIST_HASH_CSV "no,name,"
 #define DISC_TPA  "disc0:/PSP_GAME/USRDIR/data.tpa"
 #define DISC_CSV  "disc0:/PSP_GAME/USRDIR/common_script.tpk"
-#define MS_TPA    "ms0:psp/savedata/ulks46190dat/data.tpa"
 
 /* ---- AES-128-ECB with the key the player's EBOOT carries ------------------------------------------------------------ */
 typedef struct { struct AVAES *enc, *dec; } crypt_ctx;
@@ -676,5 +681,10 @@ fail:
     lk_tpk_free(&lt); lk_tpk_free(&ct);
     metro_link_charts_shutdown();
     psp_log("link charts: off (%s)\n", why);
+}
+
+unsigned metro_link_charts_rules(void) {
+    char p[1100];
+    return (g_vtpa.size ? NET_RULE_LINK_CHARTS : 0u) | (psp_io_host_path(MS_TPA, p, sizeof p) ? NET_RULE_SEASON2 : 0u);
 }
 #endif

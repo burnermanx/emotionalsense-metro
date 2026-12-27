@@ -7,8 +7,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define NET_VERSION   2
-#define NET_OPT_MAX   15     /* the room's matching hello data */
+#define NET_VERSION   3      /* the first 7 bytes of the header never change between versions: metro_net_other_version() */
+#define NET_OPT_MAX   15     /* the room's matching hello data; NL_HELLO carries one rules byte before it */
 #define NET_DATA_MAX  127    /* the game's receive buffer is 128 bytes and it asks for at most 127 */
 #define NET_SECRET    8
 #define NET_HEADER    23     /* "MTRN", version, edition, kind, payload length (LE), sender's address (6), secret (8) */
@@ -25,12 +25,16 @@ typedef struct {
     uint8_t kind;
     uint16_t len;
     const uint8_t *mac, *secret;
-    const uint8_t *data;   /* NL_HELLO: the room data; NL_JOIN, NL_ACCEPT: a new secret; NL_PDP, NL_PDPR: number, ports (NET_PDP_HEAD), game bytes */
+    const uint8_t *data;   /* NL_HELLO: the rules byte (NET_RULE_*) and the room data; NL_JOIN, NL_ACCEPT: a new secret; NL_PDP, NL_PDPR: number, ports (NET_PDP_HEAD), game bytes */
 } net_msg;
 
 typedef struct { uint32_t ip; uint16_t port; } net_addr;   /* host order */
 
 int metro_net_parse(const uint8_t *pkt, size_t n, uint8_t edition, net_msg *out);   /* 1 when well formed */
+#define NET_RULE_LINK_CHARTS 1u   /* what must be the same on both sides */
+#define NET_RULE_SEASON2     2u
+
+int metro_net_other_version(const uint8_t *pkt, size_t n, uint8_t edition);   /* 1: a room notice of this edition, another version */
 int metro_net_build(uint8_t *pkt, uint8_t edition, uint8_t kind, const uint8_t mac[6], const uint8_t secret[NET_SECRET],
                     const void *data, int len);                                     /* packet size, 0 when refused */
 

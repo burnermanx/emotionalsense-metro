@@ -1,6 +1,8 @@
 /* The network only fills two fixed queues; the game's code is called from metro_net_tick() alone, on the guest thread that is waiting for
  * the vblank, so it never runs beside itself. */
 #include "net_adhoc.h"
+#include "dialog.h"
+#include "linkcharts.h"
 #include "net_link.h"
 #include "net_msg.h"
 #include "net_rel.h"
@@ -11,6 +13,7 @@
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,6 +47,9 @@ enum { EV_HELLO = 1, EV_REQUEST, EV_LEAVE, EV_DENY, EV_CANCEL, EV_ACCEPT, EV_EST
 enum { P_NONE, P_ASKED, P_MEMBER };
 
 static int g_local, g_open, g_trace;
+static unsigned g_rules;                       /* NET_RULE_* of this game */
+static int g_warned;                           /* shortcut: one incompatibility box per search, the first room found says why */
+static atomic_int g_left;                      /* metro_net_left(), from any thread */
 static uint32_t g_pdp_port;                    /* 0: no PDP socket */
 static struct { uint8_t mac[6], len; uint16_t sport; uint8_t data[NET_DATA_MAX]; } g_pdp[PDP_QUEUE];
 static int g_pdp_head, g_pdp_count;
@@ -167,14 +173,25 @@ static void pdp_pop(void) {
     g_pdp_count--;
 }
 
+/* a room this game cannot play in: log it and say why. diff: the NET_RULE_* that differ, 0 for another protocol version */
+static void incompatible(unsigned diff) {
+    static const char *const why[] = { "another version", "different songs (Link Charts)", "different songs (Season 2)",
+                                       "different songs (Link Charts, Season 2)" };
+    const int version = !diff || (diff & ~(NET_RULE_LINK_CHARTS | NET_RULE_SEASON2)) != 0;   /* a rule we do not know is a newer game */
+    if (g_warned || !metro_dialog_net_note(version ? METRO_NOTE_VERSION : METRO_NOTE_SONGS - 1 + (int)diff)) return;
+    g_warned = 1;
+    psp_log("net: room refused: %s\n", why[version ? 0 : diff]);
+}
+
 static void from_stranger(const net_msg *m, const net_addr *from) {
     if (m->kind == NL_HELLO && g_match.mode == 2) {
-        const char *why = metro_net_hello_check(m->data, m->len);
+        const char *why = metro_net_hello_check(m->data + 1, m->len - 1);   /* the game's part: the rules byte is ours */
         if (why) { refused(why); return; }
+        if (m->data[0] != g_rules) { incompatible(m->data[0] ^ g_rules); return; }
         struct known *k = remember(m, from, m->secret);
         if (k && k->seen - k->told >= HELLO_MS / 2u) {   /* a flood of notices must not fill the event queue */
             k->told = k->seen;
-            push_event(EV_HELLO, k->mac, m->data, m->len);
+            push_event(EV_HELLO, k->mac, m->data + 1, m->len - 1);
         }
     } else if (m->kind == NL_JOIN && g_match.mode == 1 && !memcmp(m->secret, g_match.room, NET_SECRET)) {
         if (g_pair.state == P_MEMBER) {
@@ -255,7 +272,11 @@ static void receive(void) {
     const char *why;
     /* more than a frame of a flood brings; what stays waits for the next call */
     for (int budget = 2048, r; budget > 0 && (r = metro_net_link_recv(&m, &from, pkt, &why)) != 0; budget--) {
-        if (r < 0) { if (why) refused(why); continue; }
+        if (r < 0) {
+            if (r == -2 && g_match.running && g_match.mode == 2) incompatible(0);
+            if (why) refused(why);
+            continue;
+        }
         if (!g_match.running) continue;
         if (g_pair.state && same_addr(&g_pair.addr, &from) && !memcmp(g_pair.mac, m.mac, 6) && !memcmp(g_pair.rx, m.secret, NET_SECRET))
             from_pair(&m);
@@ -292,12 +313,21 @@ void metro_net_tick(void) {
     static int busy;
     if (!g_open || busy) return;
     busy = 1;
+    /* before receive(): an app that was away long would otherwise report a timeout */
+    if (atomic_exchange(&g_left, 0) && g_pair.state != P_NONE) {
+        psp_log("net: left the app, match ended\n");
+        send_leave(&g_pair.addr, g_pair.state == P_ASKED ? NL_CANCEL : NL_BYE, g_pair.tx);   /* the owner ignores a BYE from a guest not yet accepted */
+        pair_drop(EV_BYE);
+        (void)metro_dialog_net_note(METRO_NOTE_LEFT);
+    }
     receive();
     uint32_t t = now_ms();
     if (g_match.running) {
         if (g_match.mode == 1 && t - g_match.last_hello >= HELLO_MS) {
             g_match.last_hello = t;
-            metro_net_link_send(NULL, NL_HELLO, g_match.room, g_match.opt, g_match.optlen);
+            uint8_t notice[1 + NET_OPT_MAX] = { (uint8_t)g_rules };
+            memcpy(notice + 1, g_match.opt, (size_t)g_match.optlen);
+            metro_net_link_send(NULL, NL_HELLO, g_match.room, notice, 1 + g_match.optlen);
         }
         if (g_pair.state == P_ASKED && t - g_pair.joined >= JOIN_MS && t - g_pair.asked < REQUEST_MS) {
             g_pair.joined = t;
@@ -353,6 +383,7 @@ static void hle_NetInit(void) {
             return;
         }
         g_open = 1;
+        g_rules = metro_link_charts_rules();
         memset(&g_match, 0, sizeof g_match);
         memset(&g_pair, 0, sizeof g_pair);
         memset(g_known, 0, sizeof g_known);
@@ -362,12 +393,17 @@ static void hle_NetInit(void) {
         psp_log("net: open (%s), UDP %d and %d, address %02x:%02x:%02x:%02x:%02x:%02x\n", g_local ? "local" : "lan",
                 NET_FIND_PORT, metro_net_link_port(), m[0], m[1], m[2], m[3], m[4], m[5]);
     }
+    atomic_store(&g_left, 0);   /* leaving the app outside the Network ends nothing */
     psp_ret(0);
 }
 
 static void hle_NetTerm(void) { net_close(); psp_ret(0); }
 
 void metro_net_shutdown(void) { net_close(); }
+
+int metro_net_active(void) { return g_open; }
+
+void metro_net_left(void) { atomic_store(&g_left, 1); }
 
 static void hle_GetLocalEtherAddr(void) {
     if (!g_open) { psp_ret(ERR_NOT_READY); return; }
@@ -514,6 +550,7 @@ static void hle_MatchingStart(void) {   /* (id, evPri, evStack, inPri, inStack, 
     if (!g_open || !g_match.created || !metro_net_link_random(g_match.room, NET_SECRET)) { psp_ret(ERR_NOT_READY); return; }
     set_opt(psp_arg(5), psp_arg(6));
     g_match.running = 1;
+    g_warned = 0;
     trace("matching start", 0, g_match.opt, g_match.optlen);
     g_match.last_hello = g_match.last_ping = 0;
     psp_ret(0);

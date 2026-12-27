@@ -6,5 +6,8 @@
  * EMOTIONALSENSE_METRO_LINK_CHARTS=0, the Black Square is not prepared, or anything does not check out (one log line says why). */
 void metro_link_charts_init(const char *data);
 
+/* NET_RULE_* (net_link.h): the Link Charts are in use, the Season 2 data is there. Both sides of a Network match must agree. */
+unsigned metro_link_charts_rules(void);
+
 /* Library mode: free the virtual data.tpa/common_script buffers and files before the module is unloaded. Safe repeatedly. */
 void metro_link_charts_shutdown(void);

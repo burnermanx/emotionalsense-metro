@@ -136,7 +136,7 @@ static atomic_int g_opt_open;       /* the options */
 static atomic_int g_opt_req;        /* external request (e.g. Android title overlay) to open options */
 static atomic_int g_on_title;
 static atomic_int g_on_link;          /* the Link Disc title reached from a menu entry */
-static atomic_int g_note;             /* the box of a Link Disc entry that cannot work here: metro_linkdisc_blocked() */
+static atomic_int g_note;             /* a box with one OK: 1, 2 a Link Disc entry that cannot work here (metro_linkdisc_blocked()), 3+ METRO_NOTE_* */
 static atomic_int g_touch_haptics = 2; /* 0=off, 1=low, 2=medium, 3=high */
 static int g_restart;               /* the yes/no box was opened from the options: 1 "Restart the game?", 2 "Restart to apply the changes?" */
 static int g_enabled = 1;
@@ -1110,11 +1110,29 @@ static void draw_back_hint(uint32_t *px, int w, int h) {
     }
 }
 
+/* from METRO_NOTE_SONGS on: two lines each */
+static const char *const k_net_note[][2] = {
+    { "This room uses different songs:", "Link Charts" },
+    { "This room uses different songs:", "Season 2" },
+    { "This room uses different songs:", "Link Charts, Season 2" },
+    { "This room uses another version of the game.", "Use the same version on both." },
+    { "The match ended because", "you left the game." },
+};
+
+int metro_dialog_net_note(int note) {
+    int none = 0;
+    return atomic_compare_exchange_strong(&g_note, &none, note);
+}
+
 static void draw_note(uint32_t *px, int w, int h) {
     const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, top = cy - 70.5f * S;
     const unsigned ink = DLG_INK;
     draw_panel(px, w, h, cx, cy, 224.5f * S, 70.5f * S, S);
-    if (atomic_load(&g_note) == 2) {
+    const int note = atomic_load(&g_note);
+    if (note >= METRO_NOTE_SONGS) {
+        text_c(px, w, h, k_net_note[note - METRO_NOTE_SONGS][0], METRO_DIALOG_BS, 11.0f, S, cx, top + 40.0f * S, ink, 1.0f);
+        text_c(px, w, h, k_net_note[note - METRO_NOTE_SONGS][1], METRO_DIALOG_BS, 11.0f, S, cx, top + 57.0f * S, ink, 1.0f);
+    } else if (note == 2) {
         text_c(px, w, h, "To play Link Disc, open the Black Square", METRO_DIALOG_BS, 11.0f, S, cx, top + 40.0f * S, ink, 1.0f);
         text_c(px, w, h, "and choose Link Disc in its menu.", METRO_DIALOG_BS, 11.0f, S, cx, top + 57.0f * S, ink, 1.0f);
     } else
@@ -1235,4 +1253,5 @@ int metro_dialog_on_title(void) { return 0; }
 int metro_dialog_active(void) { return 0; }
 int metro_dialog_touch_haptics(void) { return 2; }
 void metro_dialog_request_options(void) {}
+int metro_dialog_net_note(int note) { (void)note; return 0; }
 #endif

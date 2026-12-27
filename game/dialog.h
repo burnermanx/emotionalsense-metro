@@ -19,6 +19,10 @@ int metro_dialog_active(void);
 int metro_dialog_touch_haptics(void);
 void metro_dialog_request_options(void);
 
+/* The box with one OK button, for the Network mode. 1 when shown; 0 when another one is already open. */
+enum { METRO_NOTE_SONGS = 3, METRO_NOTE_VERSION = 6, METRO_NOTE_LEFT };   /* SONGS + NET_RULE_* that differ - 1 */
+int metro_dialog_net_note(int note);
+
 /* The shell (shell/, round 37): on the title screen L asks for the Clazziquai Edition and R for the Black Square, when the shell turned it on
  * (both editions prepared, both saves there). metro_switch_request() is 0 (none), or the METRO_SWITCH_* asked; the host loop then returns. */
 extern int metro_switch_enabled;

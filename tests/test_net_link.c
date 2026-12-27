@@ -31,7 +31,20 @@ int main(void) {
     assert(!BUILD(0, 0) && !BUILD(NL_ACK + 1, 0));
     assert(!BUILD(NL_PING, 1) && BUILD(NL_PING, 0) == NET_HEADER);
     assert(!BUILD(NL_JOIN, 0) && BUILD(NL_JOIN, NET_SECRET) && !BUILD(NL_ACCEPT, NET_SECRET + 1));
-    assert(!BUILD(NL_HELLO, NET_OPT_MAX + 1) && BUILD(NL_HELLO, NET_OPT_MAX));
+    assert(!BUILD(NL_HELLO, 0) && BUILD(NL_HELLO, 1) && BUILD(NL_HELLO, 1 + NET_OPT_MAX) && !BUILD(NL_HELLO, 2 + NET_OPT_MAX));
+    /* another version's room notice: said so; anything shorter than the fixed bytes, another edition or kind, or ours is not */
+    n = BUILD(NL_HELLO, 1 + NET_OPT_MAX);
+    assert(!metro_net_other_version(p, (size_t)n, 1));
+    p[4] = NET_VERSION - 1;
+    assert(metro_net_other_version(p, (size_t)n, 1) && metro_net_other_version(p, 7, 1) && !metro_net_other_version(p, (size_t)n, 2));
+    for (size_t k = 0; k < 7; k++) {   /* each in a buffer of its exact size */
+        uint8_t *q = malloc(k ? k : 1);
+        assert(q);
+        memcpy(q, p, k);
+        assert(!metro_net_other_version(q, k, 1));
+        free(q);
+    }
+    p[6] = NL_PDP; assert(!metro_net_other_version(p, (size_t)n, 1));
     for (int k = NL_PDP; k <= NL_PDPR; k++)
         assert(!BUILD(k, NET_PDP_HEAD) && BUILD(k, NET_PDP_HEAD + 1) && !BUILD(k, NET_PDP_HEAD + NET_DATA_MAX + 1));
     assert(!BUILD(NL_ACK, 0) && !BUILD(NL_ACK, 3) && BUILD(NL_ACK, 2) == NET_HEADER + 2);

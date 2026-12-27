@@ -10,7 +10,7 @@ int metro_net_parse(const uint8_t *p, size_t n, uint8_t edition, net_msg *out) {
     size_t len = (size_t)p[7] | (size_t)p[8] << 8;
     if (len != n - NET_HEADER) return 0;
     switch (kind) {
-    case NL_HELLO: if (len > NET_OPT_MAX) return 0; break;
+    case NL_HELLO: if (len < 1 || len > 1 + NET_OPT_MAX) return 0; break;
     case NL_JOIN: case NL_ACCEPT: if (len != NET_SECRET) return 0; break;
     case NL_CANCEL: case NL_BYE: case NL_PING: if (len != 0) return 0; break;
     case NL_PDP: case NL_PDPR: if (len < NET_PDP_HEAD + 1 || len > NET_PDP_HEAD + NET_DATA_MAX) return 0; break;
@@ -19,6 +19,10 @@ int metro_net_parse(const uint8_t *p, size_t n, uint8_t edition, net_msg *out) {
     }
     out->kind = kind; out->len = (uint16_t)len; out->mac = p + 9; out->secret = p + 15; out->data = p + NET_HEADER;
     return 1;
+}
+
+int metro_net_other_version(const uint8_t *p, size_t n, uint8_t edition) {
+    return n >= 7 && !memcmp(p, "MTRN", 4) && p[4] != NET_VERSION && p[5] == edition && p[6] == NL_HELLO;
 }
 
 int metro_net_build(uint8_t *p, uint8_t edition, uint8_t kind, const uint8_t mac[6], const uint8_t secret[NET_SECRET],
@@ -220,7 +224,10 @@ int metro_net_link_recv(net_msg *out, net_addr *from, uint8_t pkt[NET_PKT_MAX + 
         from->ip = ntohl(a.sin_addr.s_addr);
         from->port = ntohs(a.sin_port);
         if (!from_our_net(from->ip)) { *why = "address outside our network"; return -1; }
-        if (!metro_net_parse(pkt, (size_t)n, g_edition, out)) { *why = "bad header or size"; return -1; }
+        if (!metro_net_parse(pkt, (size_t)n, g_edition, out)) {
+            *why = "bad header or size";
+            return find && metro_net_other_version(pkt, (size_t)n, g_edition) ? -2 : -1;
+        }
         if (!memcmp(out->mac, g_mac, 6)) return -1;
         if (find != (out->kind == NL_HELLO)) { *why = "wrong port for its kind"; return -1; }
         return 1;

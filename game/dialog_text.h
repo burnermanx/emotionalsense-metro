@@ -99,6 +99,11 @@
     X("To play Link Disc, open the Black Square", "Para jogar o Link Disc, abra o Black Square", "Para jugar Link Disc, abre Black Square", "Link Discで遊ぶには、Black Squareを開いて", "Link Disc를 하려면 Black Square를 열고") \
     X("and choose Link Disc in its menu.", "e escolha Link Disc no menu dele.", "y elige Link Disc en su menú.", "メニューでLink Discを選んでください。", "메뉴에서 Link Disc를 선택하세요.") \
     X("Link Disc needs both games.", "O Link Disc precisa dos dois jogos.", "Link Disc necesita los dos juegos.", "Link Discには両方のゲームが必要です。", "Link Disc에는 두 게임이 모두 필요합니다.") \
+    X("This room uses different songs:", "Esta sala usa músicas diferentes:", "Esta sala usa canciones distintas:", "この部屋は曲が異なります:", "이 방은 곡 구성이 다릅니다:") \
+    X("This room uses another version of the game.", "Esta sala usa outra versão do jogo.", "Esta sala usa otra versión del juego.", "この部屋はゲームのバージョンが異なります。", "이 방은 게임 버전이 다릅니다.") \
+    X("Use the same version on both.", "Use a mesma versão nos dois.", "Usad la misma versión en los dos.", "両方で同じバージョンを使ってください。", "두 기기에서 같은 버전을 사용하세요.") \
+    X("The match ended because", "A partida terminou porque", "La partida terminó porque", "ゲームを離れたため、", "게임에서 나갔기 때문에") \
+    X("you left the game.", "você saiu do jogo.", "saliste del juego.", "対戦が終了しました。", "대전이 종료되었습니다.") \
     X("Linking discs...", "Conectando os discos...", "Enlazando los discos...", "ディスクを接続中...", "디스크 연결 중...") \
     X("Track 2", "Track 2", "Track 2", "Track 2", "Track 2") \
     X("Track 3", "Track 3", "Track 3", "Track 3", "Track 3") \
