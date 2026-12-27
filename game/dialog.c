@@ -148,6 +148,8 @@ static int g_run[NOPT];             /* the values this run of the game started w
 static int g_val_init;
 static atomic_int g_menu, g_menu_sel;   /* METRO_MENU_*; the line chosen: 0 local network, 1 online */
 static int g_menu_ans, g_menu_armed, g_menu_btns;
+static atomic_int g_code;                /* the room code banner: 0 none, else a number for each new text */
+static char g_code_text[16];
 static int title_reads, prev_cancel, prev_dir, prev_confirm, prev_select, prev_lr, hold_mask, prev_sw, prev_l;
 static const char *g_seed[NOPT];
 static char g_root[1100];
@@ -587,8 +589,10 @@ static uint32_t dialog_filter(uint32_t btns) {
     if (atomic_load(&g_menu)) {           /* the game sees nothing */
         if (!g_menu_armed) {              /* what opened the Network must be released before it can choose */
             g_menu_armed = 1;
-        } else if (atomic_load(&g_menu) == METRO_MENU_CHOICE && (nd & (PAD_UP | PAD_DOWN))) {
+        } else if (atomic_load(&g_menu) != METRO_MENU_CONNECTING && (nd & (PAD_UP | PAD_DOWN))) {
             atomic_store(&g_menu_sel, (nd & PAD_UP) ? 0 : 1);
+        } else if (atomic_load(&g_menu) == METRO_MENU_ROOM) {   /* only confirm closes it */
+            if (cf) g_menu_ans = atomic_load(&g_menu_sel) ? METRO_ANSWER_PRIVATE : METRO_ANSWER_PUBLIC;
         } else if ((cancel && !prev_cancel) || esc) g_menu_ans = METRO_ANSWER_CANCEL;
         else if (cf && atomic_load(&g_menu) == METRO_MENU_CHOICE) g_menu_ans = atomic_load(&g_menu_sel) ? METRO_ANSWER_ONLINE : METRO_ANSWER_LAN;
         g_menu_btns = (int)btns;
@@ -1164,13 +1168,41 @@ static void draw_menu(uint32_t *px, int w, int h) {
         text_c(px, w, h, "Connecting to the server...", METRO_DIALOG_BS, 12.0f, S, cx, cy, DLG_INK, 1.0f);
         return;
     }
-    text_c(px, w, h, "How do you want to play?", METRO_DIALOG_BS, 12.0f, S, cx, top + 34.0f * S, DLG_INK, 1.0f);
-    static const char *const line[2] = { "Local network", "Online" };
+    const int room = atomic_load(&g_menu) == METRO_MENU_ROOM;
+    text_c(px, w, h, room ? "Who can join this room?" : "How do you want to play?", METRO_DIALOG_BS, 12.0f, S, cx, top + 34.0f * S, DLG_INK, 1.0f);
+    static const char *const lines[2][2] = { { "Local network", "Online" }, { "Public: anyone", "Private: only with the code" } };
+    const char *const *line = lines[room];
     for (int i = 0; i < 2; i++) {
         const float y = top + (76.0f + 33.0f * (float)i) * S;
         const int on = atomic_load(&g_menu_sel) == i;
         if (on) draw_bar(px, w, h, cx, y, 190.0f * S, 25.0f * S, S, 23.0f);
         text_c(px, w, h, line[i], 1, 14.0f, S, cx, y, on ? DLG_ON : DLG_INK, 1.0f);
+    }
+}
+
+void metro_dialog_net_code(const char *code) {
+    static int shown;
+    char text[sizeof g_code_text] = "";
+    if (code && strlen(code) == 10) snprintf(text, sizeof text, "%.5s-%s", code, code + 5);
+    else if (code) snprintf(text, sizeof text, "%s", code);
+    if (!strcmp(text, atomic_load(&g_code) ? g_code_text : "")) return;
+    atomic_store(&g_code, 0);
+    memcpy(g_code_text, text, sizeof text);
+    if (text[0]) atomic_store(&g_code, ++shown);
+}
+
+/* in a corner the waiting screen leaves free: top right, and bottom left in the Black Square */
+static void draw_code(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), em = 10.0f;
+    const float label = text_width("Room code:", METRO_DIALOG_BS, em * S), gap = 4.0f * S;
+    const float x0 = METRO_DIALOG_BS ? 6.0f * S : (float)w - 6.0f * S - label - gap - text_width(g_code_text, 1, em * S);
+    const float base = METRO_DIALOG_BS ? (float)h - 6.0f * S : 16.0f * S;
+    for (int pass = 0; pass < 5; pass++) {   /* a dark halo on four sides, then the text */
+        const float o = pass == 4 ? 0.0f : S * 0.7f;
+        const float dx = pass & 1 ? o : -o, dy = pass & 2 ? o : -o;
+        const unsigned col = pass == 4 ? 0xFFFFFF : 0x000000;
+        text_at(px, w, h, "Room code:", METRO_DIALOG_BS, em, S, x0 + dx, base + dy, col, 1.0f);
+        text_at(px, w, h, g_code_text, 1, em, S, x0 + label + gap + dx, base + dy, col, 1.0f);
     }
 }
 
@@ -1209,6 +1241,7 @@ static int dialog_draw(uint32_t *px, int w, int h) {
     if (atomic_load(&g_menu)) { draw_menu(px, w, h); return 1; }
     if (atomic_load(&g_on_title)) { draw_title_extras(px, w, h); if (metro_switch_enabled) draw_switch_hint(px, w, h); return 1; }
     if (atomic_load(&g_on_link)) { draw_back_hint(px, w, h); return 1; }
+    if (atomic_load(&g_code)) { draw_code(px, w, h); return 1; }
     return 0;
 }
 
@@ -1243,7 +1276,10 @@ static uint64_t dialog_gen_base(void) {
     if (atomic_load(&g_on_link)) return mix(0x11FCull, (uint64_t)(unsigned)metro_buttons_effective_style() << 1 | (uint64_t)metro_buttons_swap_now()) | 1u;
     if (atomic_load(&g_upd)) return 0x0DA7E000ull | (uint64_t)atomic_load(&g_upd) << 4 | (uint64_t)atomic_load(&g_sel) << 1 | 1u;
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
-    if (!opt && !open && !title) return 0;
+    if (!opt && !open && !title) {
+        const int code = atomic_load(&g_code);
+        return code ? 0xC0DE0000ull | (uint64_t)code << 1 | 1u : 0;
+    }
     uint64_t h = mix(14695981039346656037ull, (uint64_t)opt | (uint64_t)open << 1 | (uint64_t)title << 2);
     if (opt) {
         h = mix(h, (uint64_t)(unsigned)g_row | (uint64_t)(unsigned)g_top << 16 | (uint64_t)(unsigned)g_tab << 32 | (uint64_t)g_launcher_row << 40);
@@ -1267,6 +1303,7 @@ void metro_dialog_init(const char *root) {
     g_fade_out_vb = g_fade_in_vb = 0; g_fade_target = 0;
     atomic_store(&g_open, 0); atomic_store(&g_sel, 1); atomic_store(&g_opt_open, 0); atomic_store(&g_opt_req, 0); atomic_store(&g_on_title, 0); atomic_store(&g_on_link, 0); atomic_store(&g_note, 0);
     atomic_store(&g_menu, 0); atomic_store(&g_menu_sel, 0); g_menu_ans = g_menu_armed = g_menu_btns = 0;
+    atomic_store(&g_code, 0);
     atomic_store(&g_kb, 0); g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = g_kb_wait = 0;
     psp_window_capture(0); psp_window_pad_capture(0);
     g_restart = 0; g_enabled = 1; g_tab = g_row = g_top = 0; g_nvis = 0; memset(g_vis, 0, sizeof g_vis);
@@ -1309,5 +1346,6 @@ int metro_dialog_touch_haptics(void) { return 2; }
 void metro_dialog_request_options(void) {}
 int metro_dialog_net_note(int note) { (void)note; return 0; }
 void metro_dialog_net_menu(int state) { (void)state; }
+void metro_dialog_net_code(const char *code) { (void)code; }
 int metro_dialog_net_answer(void) { return METRO_ANSWER_LAN; }   /* no window in this build: the local network */
 #endif

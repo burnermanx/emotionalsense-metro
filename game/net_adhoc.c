@@ -56,6 +56,7 @@ static int g_mode, g_open, g_trace;            /* g_mode: NET_LINK_* */
 static uint32_t g_server_ip;                   /* from EMOTIONALSENSE_METRO_SERVER; port 0: none */
 static uint16_t g_server_port;
 static int g_online, g_lost;                   /* online was chosen; g_lost: the loss has been told */
+static int g_asking, g_private;                /* online owner: the box is open, the room is not made yet; what was answered */
 static unsigned g_rules;                       /* NET_RULE_* of this game */
 static int g_warned;                           /* shortcut: one incompatibility box per search, the first room found says why */
 static atomic_int g_left;                      /* metro_net_left(), from any thread */
@@ -458,6 +459,29 @@ static void live_send(uint32_t t) {
 }
 #endif
 
+/* the answer of "who can join?", and the code of our private room while nobody is there */
+static void room_check(void) {
+    if (g_asking) {
+        const int a = metro_dialog_net_answer();
+        if (a == METRO_ANSWER_PUBLIC || a == METRO_ANSWER_PRIVATE) {
+            g_asking = 0;
+            g_private = a == METRO_ANSWER_PRIVATE;
+            metro_net_link_private(g_private);
+            metro_dialog_net_menu(METRO_MENU_CLOSED);
+            psp_log("net: %s room\n", g_private ? "private" : "public");
+        }
+    }
+    static char told[16];
+    const char *code = g_online ? metro_net_link_code() : "";
+    if (g_trace && strcmp(code, told)) {
+        snprintf(told, sizeof told, "%s", code);
+        if (*code) psp_log("net: room code %s\n", code);
+    }
+    const int alone = g_match.running && g_match.mode == 1 && g_private && g_pair.state == P_NONE &&
+                      psp_read32(METRO_SCENE_WORD) == METRO_SCENE_NETWORK_ROOM;
+    metro_dialog_net_code(alone ? code : NULL);
+}
+
 /* online: forget what the server no longer vouches for, and come back by itself after losing it */
 static void online_check(uint32_t t) {
     if (!g_online) return;
@@ -499,8 +523,9 @@ void metro_net_tick(void) {
     receive();
     uint32_t t = now_ms();
     online_check(t);
+    room_check();
     if (g_match.running) {
-        if (g_match.mode == 1 && t - g_match.last_hello >= HELLO_MS) {
+        if (g_match.mode == 1 && !g_asking && t - g_match.last_hello >= HELLO_MS) {
             g_match.last_hello = t;
             uint8_t notice[1 + NET_OPT_MAX] = { (uint8_t)g_rules };
             memcpy(notice + 1, g_match.opt, (size_t)g_match.optlen);
@@ -727,6 +752,11 @@ static void match_stop(void) {
     memset(g_known, 0, sizeof g_known);
     g_match.running = 0;
     g_ev_head = g_ev_count = 0;
+    if (g_asking) metro_dialog_net_menu(METRO_MENU_CLOSED);
+    g_asking = g_private = 0;
+    metro_net_link_private(0);
+    metro_net_link_search(NULL);
+    metro_dialog_net_code(NULL);
 }
 
 static void set_opt(uint32_t len, uint32_t src) {
@@ -752,6 +782,10 @@ static void hle_MatchingStart(void) {   /* (id, evPri, evStack, inPri, inStack, 
     g_warned = 0;
     trace("matching start", 0, g_match.opt, g_match.optlen);
     g_match.last_hello = g_match.last_ping = 0;
+    if (g_online && g_match.mode == 1 && !g_asking) {   /* before the room exists on the server */
+        g_asking = 1;
+        metro_dialog_net_menu(METRO_MENU_ROOM);
+    }
     psp_ret(0);
 }
 

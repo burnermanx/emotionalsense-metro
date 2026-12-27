@@ -71,7 +71,8 @@ static struct { uint32_t ip, mask; } g_if[NET_IFACES];
 static int g_ifs, g_port, g_turn;
 static uint8_t g_mac[6], g_edition;
 static net_mtrs g_srv;                 /* online: the session with the server */
-static int g_online, g_full;
+static int g_online, g_full, g_private;
+static char g_find_code[MTRS_CODE_MAX + 1];
 static uint32_t g_srv_ip, g_now;
 static uint16_t g_srv_port;
 
@@ -230,6 +231,7 @@ int metro_net_link_online(uint32_t ip, uint16_t port, uint32_t now) {
     g_online = 1;
     g_full = 0;
     metro_mtrs_start(&g_srv, g_edition, nonce, now);
+    if (g_find_code[0]) metro_mtrs_search(&g_srv, g_find_code, now);
     metro_net_link_tick(now);
     return 1;
 }
@@ -240,6 +242,15 @@ void metro_net_link_offline(uint32_t now) {
     metro_net_link_tick(now);   /* the LEAVE; if it is lost, the server forgets a silent session by itself */
     g_online = 0;
 }
+
+void metro_net_link_private(int on) { g_private = on; }
+
+void metro_net_link_search(const char *code) {
+    snprintf(g_find_code, sizeof g_find_code, "%s", code ? code : "");
+    if (g_online) metro_mtrs_search(&g_srv, code, g_now);
+}
+
+const char *metro_net_link_code(void) { return g_online && g_srv.status == MTRS_UP ? g_srv.code : ""; }
 
 int metro_net_link_state(void) { return g_online ? g_srv.status : MTRS_OFF; }
 
@@ -265,7 +276,7 @@ void metro_net_link_drop(const net_addr *a) {
 static void send_online(const net_addr *to, uint8_t kind, const uint8_t *pkt, int n) {
     uint8_t out[MTRS_SEND_MAX];
     if (!to) {
-        if (kind == NL_HELLO) metro_mtrs_host(&g_srv, pkt, n, 0, g_now);
+        if (kind == NL_HELLO) metro_mtrs_host(&g_srv, pkt, n, g_private, g_now);
         return;
     }
     if (kind == NL_JOIN && to->ip) {

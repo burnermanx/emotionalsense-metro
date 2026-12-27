@@ -24,10 +24,12 @@ enum { METRO_NOTE_SONGS = 3, METRO_NOTE_VERSION = 6, METRO_NOTE_LEFT,
        METRO_NOTE_NO_SERVER, METRO_NOTE_NO_ANSWER, METRO_NOTE_LOST, METRO_NOTE_FULL, METRO_NOTE_SERVER_VERSION, METRO_NOTE_NO_LAN };   /* SONGS + NET_RULE_* that differ - 1 */
 int metro_dialog_net_note(int note);
 /* the connection window of the network mode (net_adhoc.c): the state to show, and what the player pressed since the last call */
-enum { METRO_MENU_CLOSED, METRO_MENU_CHOICE, METRO_MENU_CONNECTING };
-enum { METRO_ANSWER_NONE, METRO_ANSWER_LAN, METRO_ANSWER_ONLINE, METRO_ANSWER_CANCEL };
+enum { METRO_MENU_CLOSED, METRO_MENU_CHOICE, METRO_MENU_CONNECTING, METRO_MENU_ROOM };   /* ROOM: who can join ours */
+enum { METRO_ANSWER_NONE, METRO_ANSWER_LAN, METRO_ANSWER_ONLINE, METRO_ANSWER_CANCEL, METRO_ANSWER_PUBLIC, METRO_ANSWER_PRIVATE };
 void metro_dialog_net_menu(int state);
 int metro_dialog_net_answer(void);
+/* the banner of a private room with nobody in it; NULL or "": none */
+void metro_dialog_net_code(const char *code);
 
 /* The shell (shell/, round 37): on the title screen L asks for the Clazziquai Edition and R for the Black Square, when the shell turned it on
  * (both editions prepared, both saves there). metro_switch_request() is 0 (none), or the METRO_SWITCH_* asked; the host loop then returns. */

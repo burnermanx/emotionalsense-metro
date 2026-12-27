@@ -106,6 +106,10 @@
     X("you left the game.", "você saiu do jogo.", "saliste del juego.", "対戦が終了しました。", "대전이 종료되었습니다.") \
     X("How do you want to play?", "Como você quer jogar?", "¿Cómo quieres jugar?", "どうやって遊びますか？", "어떻게 플레이할까요?") \
     X("Local network", "Rede local", "Red local", "ローカルネットワーク", "로컬 네트워크") \
+    X("Who can join this room?", "Quem pode entrar nesta sala?", "¿Quién puede entrar en esta sala?", "この部屋に入れる人は？", "누가 이 방에 들어올 수 있나요?") \
+    X("Public: anyone", "Pública: qualquer pessoa", "Pública: cualquiera", "公開：誰でも", "공개: 누구나") \
+    X("Private: only with the code", "Privada: só com o código", "Privada: solo con el código", "非公開：コードが必要", "비공개: 코드 필요") \
+    X("Room code:", "Código da sala:", "Código de la sala:", "部屋コード：", "방 코드:") \
     X("Online", "Online", "En línea", "オンライン", "온라인") \
     X("Connecting to the server...", "Conectando ao servidor...", "Conectando con el servidor...", "サーバーに接続中...", "서버에 연결 중...") \
     X("No server is configured.", "Nenhum servidor configurado.", "No hay ningún servidor configurado.", "サーバーが設定されていません。", "설정된 서버가 없습니다.") \
