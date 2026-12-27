@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -100,8 +101,9 @@ func fakeDNS(_ context.Context, host string) ([]netip.Addr, error) {
 }
 
 func TestFetch(t *testing.T) {
-	var reply http.HandlerFunc
-	web := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reply(w, r) }))
+	var current atomic.Value // the handler of the silent case is still running when the next one is set
+	reply := func(h http.HandlerFunc) { current.Store(h) }
+	web := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { current.Load().(http.HandlerFunc)(w, r) }))
 	defer web.Close()
 	f, err := newFetcher(web.URL + "/servers.json")
 	if err != nil {
@@ -113,11 +115,11 @@ func TestFetch(t *testing.T) {
 		return func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(s)) }
 	}
 	// the embedded copy until a first good download
-	reply = http.NotFound
+	reply(http.NotFound)
 	if l, wait, err := f.step(); err == nil || wait != time.Minute || len(l.entries) != 0 {
 		t.Fatal(l, wait, err)
 	}
-	reply = body(goodList)
+	reply(body(goodList))
 	want := netip.MustParseAddrPort("93.184.216.34:47310")
 	l, wait, err := f.step()
 	if err != nil || wait != listRefresh || len(l.entries) != 1 || l.entries[0] != want || len(l.blocked) != 2 {
@@ -137,18 +139,19 @@ func TestFetch(t *testing.T) {
 	}
 	waits := []time.Duration{}
 	for name, h := range bad {
-		reply, f.client.Transport = h, trusting
+		f.client.Transport = trusting
+		reply(h)
 		if name == "cert" {
 			f.client.Transport = nil // the system's roots do not know the test certificate
 		}
 		if name == "redirect" {
-			reply = func(w http.ResponseWriter, r *http.Request) {
+			reply(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/other" {
 					w.Write([]byte(other))
 					return
 				}
 				h(w, r)
-			}
+			})
 		}
 		l, wait, err := f.step()
 		waits = append(waits, wait)
@@ -160,7 +163,8 @@ func TestFetch(t *testing.T) {
 		t.Error("waits", got)
 	}
 	// private is not honoured from the network
-	reply, f.client.Transport = body(`{"format":1,"private":true,"servers":[{"host":"home.example.org","port":47310}]}`), trusting
+	f.client.Transport = trusting
+	reply(body(`{"format":1,"private":true,"servers":[{"host":"home.example.org","port":47310}]}`))
 	if l, _, err := f.step(); err != nil || l.private || len(l.entries) != 0 {
 		t.Error("private from the network:", l, err)
 	}

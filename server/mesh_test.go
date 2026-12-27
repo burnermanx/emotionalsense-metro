@@ -555,3 +555,206 @@ func TestMeshReflection(t *testing.T) {
 		}
 	}
 }
+
+func TestMeshMalicious(t *testing.T) {
+	w := newNetwork(t, nth(1))
+	for i := 1; i <= 3; i++ {
+		w.start(nth(i))
+	}
+	w.run(5 * time.Second)
+	one, three := w.join(nth(1), 1, 1), w.join(nth(3), 3, 1)
+	owner, guest := w.join(nth(2), 4, 1), w.join(nth(2), 5, 1)
+	oneID := one.host(0, "one").id
+	three.host(0, "three")
+	playing := owner.host(0, "match")
+	guest.ask(kindEnter, append([]byte{0}, playing.id[:]...)...)
+	viewer := w.join(nth(2), 6, 1)
+	w.run(10 * time.Second)
+
+	// the honest rooms are on the first page and the match runs; nobody's state is broken
+	intact := func(name string) {
+		t.Helper()
+		_, rooms, _ := viewer.list()
+		for notice, a := range map[string]netip.AddrPort{"one": nth(1), "three": nth(3)} {
+			if rooms[notice] != a {
+				t.Errorf("%s: %q: %v in %v", name, notice, rooms[notice], rooms)
+			}
+		}
+		w.clients[owner.addr] = nil
+		guest.ask(kindData, 'x')
+		if string(w.got(owner.addr, kindData)) != "x" {
+			t.Errorf("%s: the match stopped", name)
+		}
+		for i := 1; i <= 3; i++ {
+			s := w.servers[nth(i)]
+			check(t, s)
+			if len(s.mesh.nodes) > maxNodes || len(s.mesh.dials) > maxDials {
+				t.Fatalf("%s: %d nodes, %d dials", name, len(s.mesh.nodes), len(s.mesh.dials))
+			}
+			for j := 1; j <= 3; j++ {
+				if n := s.mesh.node(nth(j)); i != j && (i == 1 || j == 1) && (n == nil || !n.active) {
+					t.Errorf("%s: %d lost %d", name, i, j)
+				}
+			}
+		}
+	}
+	intact("before")
+
+	mark := w.servers[nth(1)]
+	bad := node4(40, 0, 0, 1)
+	room := func(i int) remote {
+		return remote{[8]byte{9, byte(i >> 8), byte(i)}, 1, []byte{'e', byte(i >> 8), byte(i)}}
+	}
+	// ANNOUNCE before any PEER
+	early := &evil{w: w, addr: bad, mark: nth(1), priv: ed25519.NewKeyFromSeed(make([]byte, 32)), to: mark.mesh.pub, nonce: nonceOf(9)}
+	early.announce(room(1))
+	if mark.mesh.node(bad) != nil {
+		t.Fatal("a neighbour with no handshake")
+	}
+	intact("early")
+
+	e, ok := w.dialEvil(bad, nth(1), 9)
+	if !ok {
+		t.Fatal("no handshake")
+	}
+	e.announce()
+	node := mark.mesh.node(bad)
+	for i := 0; i < 500; i += announceRooms {
+		var rooms []remote
+		for j := range announceRooms {
+			rooms = append(rooms, room(i+j))
+		}
+		e.announce(rooms...)
+		w.run(200 * time.Millisecond)
+	}
+	if len(node.rooms) != maxNodeRooms {
+		t.Fatal(len(node.rooms), "rooms")
+	}
+	intact("500 rooms")
+
+	w.run(11*time.Second, e.alive())
+	e.announce(remote{oneID, 1, []byte("copy")})
+	viewer.ask(kindEnter, append([]byte{0}, oneID[:]...)...) // not a room of this server
+	if e := w.got(viewer.addr, kindError); e == nil || e[1] != errNoRoom {
+		t.Error("copied id:", w.clients[viewer.addr])
+	}
+	intact("copied id")
+
+	before := len(node.rooms)
+	refused := func(name string, p []byte) {
+		t.Helper()
+		w.run(time.Second)
+		e.send(p)
+		if len(node.rooms) != before {
+			t.Errorf("%s: taken", name)
+		}
+		intact(name)
+	}
+	w.run(11*time.Second, e.alive())
+	before = len(node.rooms)
+	for name, list := range map[string][]byte{
+		"count over":  append([]byte{2}, roomList([]remote{room(1)})[1:]...),
+		"count under": append([]byte{0}, roomList([]remote{room(1)})[1:]...),
+		"count 15":    {15},
+		"long notice": roomList([]remote{{notice: make([]byte, maxNotice+1)}}),
+		"no notice":   roomList([]remote{{}}),
+	} {
+		refused(name, e.signed(kindAnnounce, list))
+	}
+	p := e.signed(kindAnnounce, roomList([]remote{room(1)}))
+	p[len(p)-1] ^= 1
+	refused("wrong signature", p)
+	e.number++
+	refused("signed for another", signedPacket(kindAnnounce, e.nonce, e.number, roomList([]remote{room(1)}), e.priv, w.servers[nth(2)].mesh.pub))
+	old := e.signed(kindAnnounce, roomList([]remote{room(1)}))
+	e.send(old)
+	w.run(11*time.Second, e.alive())
+	before = len(node.rooms)
+	refused("replay", old)
+
+	// from an honest address: without its nonce, and with it (someone on the path) but not its key
+	honest := mark.mesh.node(nth(3))
+	for _, nonce := range [][]byte{e.nonce, honest.nonces[0][:]} {
+		e.number += 1000
+		w.queue = append(w.queue, datagram{signedPacket(kindAnnounce, nonce, e.number, roomList([]remote{room(1)}), e.priv, mark.mesh.pub), nth(3), nth(1), w.now})
+		w.deliver()
+	}
+	if len(honest.rooms) != 1 || honest.got >= 1000 {
+		t.Error("spoofed announce", honest.rooms, honest.got)
+	}
+	intact("spoofed source")
+
+	// PEERS that teaches nothing: honest ones, blocked, not internet
+	l := w.list
+	l.blocked = prefixes("60.0.0.0/8")
+	mark.mesh.updates <- l
+	w.run(time.Second, e.alive())
+	dials := len(mark.mesh.dials)
+	e.peers(nth(2), nth(3), node4(60, 0, 0, 1), node4(10, 0, 0, 1), node4(127, 0, 0, 1), node4(224, 0, 0, 1),
+		netip.MustParseAddrPort("8.8.8.8:53"))
+	if len(mark.mesh.dials) != dials {
+		t.Error("PEERS added dials", len(mark.mesh.dials)-dials)
+	}
+	intact("PEERS")
+
+	// another server's key: registered, never listed, and the owner of the key is untouched
+	thief := node4(40, 0, 1, 1)
+	w.clients[thief] = nil
+	th := &evil{w: w, addr: thief, mark: nth(1), nonce: nonceOf(7)}
+	th.send(packet(kindHello, th.nonce, make([]byte, 16)))
+	th.send(packet(kindPeer, th.nonce, append(bytes.Clone(w.got(thief, kindChallenge)), w.servers[nth(3)].mesh.pub...)))
+	if n := mark.mesh.node(thief); n == nil || n.active {
+		t.Error("thief", n)
+	}
+	intact("stolen key")
+
+	// 200 neighbours from one address, then 200 addresses
+	for i := range 200 {
+		w.run(100 * time.Millisecond)
+		a := netip.AddrPortFrom(netip.AddrFrom4([4]byte{40, 0, 2, 1}), uint16(2000+i))
+		if x, ok := w.dialEvil(a, nth(2), byte(i)); ok {
+			x.announce()
+		}
+	}
+	same := 0
+	for _, n := range w.servers[nth(2)].mesh.nodes {
+		if n.addr.Addr() == netip.AddrFrom4([4]byte{40, 0, 2, 1}) {
+			same++
+		}
+	}
+	if same != maxNodesIP {
+		t.Error(same, "neighbours from one address")
+	}
+	intact("one address")
+	var flood []*evil
+	each := func() {
+		if w.now.UnixMilli()%1000 == 0 {
+			for _, x := range flood {
+				x.announce()
+			}
+		}
+	}
+	for i := range 200 {
+		w.run(100*time.Millisecond, each)
+		if x, ok := w.dialEvil(node4(70, 0, byte(i), 1), nth(2), byte(i)); ok {
+			x.announce()
+			flood = append(flood, x)
+		}
+	}
+	mesh2 := w.servers[nth(2)].mesh
+	others := 0
+	for _, n := range mesh2.nodes {
+		if !n.entry {
+			others++
+		}
+	}
+	if others != maxNodes-entryPlaces {
+		t.Error(others, "neighbours that are not entries")
+	}
+	// the list's entry still gets its place
+	w.start(nth(1))
+	w.run(30*time.Second, each)
+	if n := mesh2.node(nth(1)); n == nil || !n.active || n.key.Equal(mark.mesh.pub) {
+		t.Error("the restarted entry is out", n)
+	}
+}
