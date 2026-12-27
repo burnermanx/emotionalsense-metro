@@ -25,7 +25,9 @@
 #define PING_MS      1000u
 #define TIMEOUT_MS   15000u
 #define ROOM_MS      10000u   /* a room not heard of is forgotten, as the game's own list does */
-#define REQUEST_MS   60000u   /* a request waits for the owner's answer; JOIN is not repeated */
+#define REQUEST_MS   60000u   /* a request waits for the owner's answer, and JOIN is repeated for that long */
+#define JOIN_MS      500u
+#define LEAVE_TIMES  3        /* CANCEL and BYE are not confirmed; if all are lost, TIMEOUT_MS does it */
 #define KNOWN        16
 #define PER_ADDRESS  2
 #define RATE_PER_S   300u     /* a member sending more is dropped; a match peaks near 12 */
@@ -50,7 +52,7 @@ static struct { uint32_t mode, handler, last_hello, last_ping; int created, runn
 /* who has been heard: the rooms (guest) or the requests to join ours (owner). secret: the room's, or the requester's */
 static struct known { int used; uint8_t mac[6], secret[NET_SECRET]; net_addr addr; uint32_t seen, told; } g_known[KNOWN];
 /* the one on the other side. tx goes in our packets, rx must come in theirs */
-static struct { int state; uint8_t mac[6], tx[NET_SECRET], rx[NET_SECRET]; net_addr addr; uint32_t seen, window, count; } g_pair;
+static struct { int state; uint8_t mac[6], tx[NET_SECRET], rx[NET_SECRET]; net_addr addr; uint32_t seen, window, count, asked, joined; } g_pair;
 static net_rel g_rel;
 static struct { uint8_t event, optlen, mac[6], opt[NET_OPT_MAX]; } g_ev[EV_QUEUE];
 static int g_ev_head, g_ev_count;
@@ -131,6 +133,11 @@ static struct known *remember(const net_msg *m, const net_addr *from, const uint
 
 static void pair_send(uint8_t kind, const void *data, int len) { metro_net_link_send(&g_pair.addr, kind, g_pair.tx, data, len); }
 
+/* CANCEL or BYE */
+static void send_leave(const net_addr *to, uint8_t kind, const uint8_t *secret) {
+    for (int i = 0; i < LEAVE_TIMES; i++) metro_net_link_send(to, kind, secret, NULL, 0);
+}
+
 /* one message of the game, as NL_PDP or NL_PDPR: the number, then the ports and the bytes */
 static void send_pdp(uint8_t kind, uint16_t seq, const uint8_t *body, int len) {
     uint8_t buf[NET_PDP_HEAD + NET_DATA_MAX] = { (uint8_t)seq, (uint8_t)(seq >> 8) };
@@ -170,9 +177,19 @@ static void from_stranger(const net_msg *m, const net_addr *from) {
             push_event(EV_HELLO, k->mac, m->data, m->len);
         }
     } else if (m->kind == NL_JOIN && g_match.mode == 1 && !memcmp(m->secret, g_match.room, NET_SECRET)) {
-        if (g_pair.state == P_MEMBER) { refused("the room is full"); return; }
+        if (g_pair.state == P_MEMBER) {
+            /* the member asking again: the ACCEPT was lost, the same one goes again */
+            if (!memcmp(g_pair.mac, m->mac, 6) && same_addr(&g_pair.addr, from) && !memcmp(g_pair.tx, m->data, NET_SECRET))
+                pair_send(NL_ACCEPT, g_pair.rx, NET_SECRET);
+            else refused("the room is full");
+            return;
+        }
+        /* one event per request: a repeat only keeps it alive; a new secret is a new request, at most once a second */
+        struct known *old = known_of(m->mac);
+        int asked = old && !memcmp(old->secret, m->data, NET_SECRET);
+        if (old && !asked && now_ms() - old->told < HELLO_MS) return;   /* the next repeat brings it */
         struct known *k = remember(m, from, m->data);
-        if (k && k->seen - k->told >= HELLO_MS) {
+        if (k && !asked) {
             k->told = k->seen;
             push_event(EV_REQUEST, k->mac, NULL, 0);
         }
@@ -183,6 +200,8 @@ static void from_stranger(const net_msg *m, const net_addr *from) {
             k->used = 0;
             push_event(EV_CANCEL, k->mac, NULL, 0);
         }
+    } else if ((m->kind == NL_BYE || m->kind == NL_CANCEL) && !memcmp(g_pair.mac, m->mac, 6) && same_addr(&g_pair.addr, from)) {
+        return;   /* the other copies of a goodbye already heard */
     } else if (m->kind != NL_HELLO) refused("not from the rival");   /* another owner's notice is just ignored */
 }
 
@@ -192,7 +211,7 @@ static void from_pair(const net_msg *m) {
     if (t - g_pair.window >= 1000u) { g_pair.window = t; g_pair.count = 0; }
     if (g_pair.state == P_MEMBER && ++g_pair.count > RATE_PER_S) {
         refused("too many packets from the rival, dropped");
-        pair_send(NL_BYE, NULL, 0);
+        send_leave(&g_pair.addr, NL_BYE, g_pair.tx);
         pair_drop(EV_BYE);
         return;
     }
@@ -279,6 +298,10 @@ void metro_net_tick(void) {
         if (g_match.mode == 1 && t - g_match.last_hello >= HELLO_MS) {
             g_match.last_hello = t;
             metro_net_link_send(NULL, NL_HELLO, g_match.room, g_match.opt, g_match.optlen);
+        }
+        if (g_pair.state == P_ASKED && t - g_pair.joined >= JOIN_MS && t - g_pair.asked < REQUEST_MS) {
+            g_pair.joined = t;
+            pair_send(NL_JOIN, g_pair.rx, NET_SECRET);
         }
         if (g_pair.state == P_MEMBER) {
             if (t - g_match.last_ping >= PING_MS) { g_match.last_ping = t; pair_send(NL_PING, NULL, 0); }
@@ -409,7 +432,7 @@ static void hle_PdpSend(void) {         /* (id, mac, port, data, len, timeout, n
             send_pdp(NL_PDPR, seq, buf, (int)len + 4);
         else {
             refused("the rival confirms nothing, dropped");
-            pair_send(NL_BYE, NULL, 0);
+            send_leave(&g_pair.addr, NL_BYE, g_pair.tx);
             pair_drop(EV_TIMEOUT);
         }
     }
@@ -464,7 +487,7 @@ static void hle_GetPeerList(void) {     /* (int *buflen, buf) */
 
 static void match_stop(void) {
     if (g_match.running) trace("matching stop", 0, NULL, 0);
-    if (g_match.running && g_pair.state == P_MEMBER) pair_send(NL_BYE, NULL, 0);
+    if (g_match.running && g_pair.state == P_MEMBER) send_leave(&g_pair.addr, NL_BYE, g_pair.tx);
     g_pair.state = P_NONE;
     memset(g_known, 0, sizeof g_known);
     g_match.running = 0;
@@ -526,6 +549,7 @@ static void hle_MatchingSelectTarget(void) {   /* (id, mac, optLen, opt): a chil
         g_pair.state = P_ASKED;
         memcpy(g_pair.tx, k->secret, NET_SECRET);
         memcpy(g_pair.rx, fresh, NET_SECRET);
+        g_pair.asked = g_pair.joined = g_pair.seen;
         pair_send(NL_JOIN, fresh, NET_SECRET);
     }
     psp_ret(0);
@@ -537,10 +561,10 @@ static void hle_MatchingCancelTarget(void) {
     get_mac(psp_arg(1), mac);
     struct known *k = known_of(mac);
     if (g_pair.state && !memcmp(g_pair.mac, mac, 6)) {
-        pair_send(NL_CANCEL, NULL, 0);
+        send_leave(&g_pair.addr, NL_CANCEL, g_pair.tx);
         pair_drop(0);
     } else if (k && g_match.mode == 1) {
-        metro_net_link_send(&k->addr, NL_CANCEL, k->secret, NULL, 0);
+        send_leave(&k->addr, NL_CANCEL, k->secret);
         k->used = 0;
     } else { psp_ret(ERR_ADHOC_ARG); return; }
     psp_ret(0);
