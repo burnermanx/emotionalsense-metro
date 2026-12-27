@@ -65,6 +65,7 @@ set(_game_srcs
     hle_djmax.c
     net_adhoc.c
     net_link.c
+    net_mtrs.c
     net_msg.c
     net_rel.c
     net_fair.c
