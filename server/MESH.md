@@ -35,5 +35,6 @@ listening one**. With Docker, publish the same port on both sides (`-p 47310:473
   Any server can join the mesh and advertise rooms.
 - A server can copy another's rooms and advertise them as its own.
 - Whoever has many IPs can take the 48 places not kept for the list's entries.
-- With much packet loss a server leaves a neighbour's list for some seconds and comes back.
-- A closed room may stay up to 10 s in the other servers' lists.
+- With much packet loss another server's rooms may leave the list for some seconds and come back.
+- A closed room may stay up to 10 s in the other servers' lists, and a server that stopped up to 30 s in
+  their server lists.

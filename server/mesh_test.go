@@ -331,6 +331,10 @@ func TestMeshNewAndGone(t *testing.T) {
 	for _, q := range p {
 		q.sees(all)
 	}
+	w.run(20 * time.Second) // the server itself lasts longer than its rooms
+	if n := w.activeAt(nth(1)); n != 2 {
+		t.Error("neighbours of the entry:", n)
+	}
 	// the entry falls: the others still see each other
 	w.stop(nth(1))
 	delete(all, "one")
@@ -355,7 +359,7 @@ func TestMeshNewAndGone(t *testing.T) {
 	p[1].sees(all)
 }
 
-// The loss criterion. See the message below about what does not hold.
+// With 20% loss no server leaves the mesh.
 func TestMeshLoss(t *testing.T) {
 	w, p := triangle(t)
 	hostAll(p)
@@ -391,8 +395,8 @@ func TestMeshLoss(t *testing.T) {
 		t.Error("a server was away for", away)
 	}
 	if gone > 0 {
-		// 3 s between announcements and 10 s of silence: three losses in a row (0.8%) drop a server.
-		t.Skipf("NOT MET: a server left another's mesh %d times in 10 min (longest %v away)", gone, time.Duration(longest)*step)
+		// rooms expire sooner (10 s) and may flicker; membership (30 s) must not.
+		t.Errorf("a server left another's mesh %d times in 10 min (longest %v away)", gone, time.Duration(longest)*step)
 	}
 }
 
@@ -759,7 +763,7 @@ func TestMeshMalicious(t *testing.T) {
 	}
 	// the list's entry still gets its place
 	w.start(nth(1))
-	w.run(30*time.Second, each)
+	w.run(meshSilence+15*time.Second, each)
 	if n := mesh2.node(nth(1)); n == nil || !n.active || n.key.Equal(mark.mesh.pub) {
 		t.Error("the restarted entry is out", n)
 	}

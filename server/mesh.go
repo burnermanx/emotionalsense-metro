@@ -24,7 +24,8 @@ const (
 	maxNodeRooms = 64
 	maxDials     = 128
 
-	meshSilence   = 10 * time.Second // a server or a room not repeated for this long is gone
+	meshSilence   = 30 * time.Second // a server not heard for this long is gone
+	roomSilence   = 10 * time.Second // and a room not repeated for this long
 	announceEvery = 3 * time.Second  // give or take half a second
 	peersEvery    = time.Minute
 	peersMin      = 30 * time.Second
@@ -449,7 +450,7 @@ func (s *server) meshTick(now time.Time) {
 	default:
 	}
 	m.nodes = slices.DeleteFunc(m.nodes, func(n *node) bool {
-		n.rooms = slices.DeleteFunc(n.rooms, func(r remoteRoom) bool { return now.Sub(r.seen) >= meshSilence })
+		n.rooms = slices.DeleteFunc(n.rooms, func(r remoteRoom) bool { return now.Sub(r.seen) >= roomSilence })
 		if now.Sub(n.seen) < meshSilence {
 			return false
 		}

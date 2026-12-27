@@ -114,11 +114,11 @@ draws an `ed25519` key pair when it starts and keeps it in memory only; after a 
 
 **Rooms.** A server announces its public rooms with no guest (the 64 oldest), 14 per ANNOUNCE, every
 3 s (give or take 0.5 s) to each neighbour; with none it sends an empty ANNOUNCE as a sign of life. A
-room, or a server, not repeated for 10 s is gone.
+room not repeated for 10 s is gone, a server not heard for 30 s.
 
 **Who to dial.** The entries of the server list, always: with no answer, after 5 s, doubling up to 5 min.
 Addresses learned from PEERS only if allowed and not blocked: a new nonce per try, at most 5 tries, and
-the record is forgotten 1 h later. A registered server is not dialled; one silent for 10 s goes back to
+the record is forgotten 1 h later. A registered server is not dialled; one silent for 30 s goes back to
 the queue. PEERS goes right after the neighbour's first valid packet and every 60 s, without the
 receiver's own address.
 
