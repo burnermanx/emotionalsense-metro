@@ -23,6 +23,7 @@ typedef struct {
 
 void metro_net_rel_reset(net_rel *r);                               /* the two counters stay */
 int  metro_net_rel_guaranteed(const uint8_t *game, int len);        /* what the game does not repeat by itself */
+int  metro_net_rel_presence(const uint8_t *game, int len);          /* the 01: "I am still here", good even after a newer packet */
 uint16_t metro_net_rel_loose(net_rel *r);                           /* number for a packet without guarantee */
 /* keeps the message until confirmed. 0: too many are waiting */
 int  metro_net_rel_push(net_rel *r, const uint8_t *data, int len, uint32_t now, uint16_t *seq);

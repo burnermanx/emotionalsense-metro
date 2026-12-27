@@ -353,7 +353,8 @@ static void from_pair(const net_msg *m) {
         if (g_pair.state != P_MEMBER) break;
         int open = g_pdp_port && dport == g_pdp_port, room = open && g_pdp_count < PDP_QUEUE;
         if (open && !room) refused("PDP queue full");
-        if (!metro_net_rel_take(&g_rel, m->kind == NL_PDPR, seq, room)) break;
+        /* the game gives up after 10 s without a 01 (15 s in the BS), and our own packets of every vblank overtake most of them */
+        if (m->kind == NL_PDP && metro_net_rel_presence(m->data + NET_PDP_HEAD, len) ? !room : !metro_net_rel_take(&g_rel, m->kind == NL_PDPR, seq, room)) break;
         if (m->kind == NL_PDP && metro_net_live_late(&g_live, m->data + 2, len + 4)) break;   /* it would change who won */
         metro_net_live_note(&g_live, m->data + 2, len + 4, 0, t);
         trace("recv", g_pair.mac[5], m->data + NET_PDP_HEAD, len);

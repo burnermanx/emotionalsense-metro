@@ -16,6 +16,10 @@ int metro_net_rel_guaranteed(const uint8_t *g, int len) {
     return !(type == 0x01 || (type >= 0x0D && type <= 0x11));
 }
 
+int metro_net_rel_presence(const uint8_t *g, int len) {
+    return len >= 4 && (g[0] || g[1]) && g[2] == 0x01 && !g[3];
+}
+
 uint16_t metro_net_rel_loose(net_rel *r) { return r->unext++; }
 
 int metro_net_rel_push(net_rel *r, const uint8_t *data, int len, uint32_t now, uint16_t *seq) {

@@ -136,5 +136,8 @@ int main(void) {
     const uint8_t clock[6] = { 0, 0, 2 }, ready[6] = { 0xC8, 0, 0x08 }, tick[6] = { 0xC8, 0, 0x0F }, goal[6] = { 0xC8, 0, 0x12 };
     assert(!metro_net_rel_guaranteed(clock, 6) && !metro_net_rel_guaranteed(tick, 6));
     assert(metro_net_rel_guaranteed(ready, 6) && metro_net_rel_guaranteed(goal, 6) && metro_net_rel_guaranteed(tick, 2));
+
+    const uint8_t here[6] = { 0xC8, 0, 0x01 }, menu[6] = { 0, 0, 0x01 };
+    assert(metro_net_rel_presence(here, 6) && !metro_net_rel_presence(tick, 6) && !metro_net_rel_presence(menu, 6) && !metro_net_rel_presence(here, 3));
     return 0;
 }
