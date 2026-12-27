@@ -1113,8 +1113,8 @@ static void draw_back_hint(uint32_t *px, int w, int h) {
 /* from METRO_NOTE_SONGS on: two lines each */
 static const char *const k_net_note[][2] = {
     { "This room uses different songs:", "Link Charts" },
-    { "This room uses different songs:", "Season 2" },
-    { "This room uses different songs:", "Link Charts, Season 2" },
+    { "This room uses different songs:", METRO_MS_TPA_NAME },
+    { "This room uses different songs:", "Link Charts, " METRO_MS_TPA_NAME },
     { "This room uses another version of the game.", "Use the same version on both." },
     { "The match ended because", "you left the game." },
 };

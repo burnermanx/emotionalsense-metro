@@ -12,6 +12,9 @@
 #define METRO_NET_LIST_COUNT       0x001AD24Cu   /* u32: entries of the room's song list; the cursor is at +8 */
 #define METRO_NET_SONG_COUNT       0x001AF1ECu   /* u32: songs in the game's table */
 #define METRO_NET_MODE_MAX         5             /* highest key mode of a room (1..5) */
+/* the data.tpa on the Memory Stick that the game reads instead of the disc's (bug fixes), and its name on screen */
+#define METRO_MS_TPA               "ms0:psp/savedata/ulks46189dat/data.tpa"
+#define METRO_MS_TPA_NAME          "Install Data"
 #define METRO_DISC_TITLE           "DJMAX Portable Black Square"
 
 /* Korean release confirms with Circle in menus, as the CE (the menu footers read "X cancel / O confirm"). */

@@ -4,7 +4,7 @@
 
 #include <psprecomp/hle.h>
 
-#define MS_TPA    "ms0:psp/savedata/ulks46190dat/data.tpa"
+#define MS_TPA    METRO_MS_TPA
 
 #ifndef METRO_LINK_KEY_ADDR
 

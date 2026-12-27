@@ -175,8 +175,8 @@ static void pdp_pop(void) {
 
 /* a room this game cannot play in: log it and say why. diff: the NET_RULE_* that differ, 0 for another protocol version */
 static void incompatible(unsigned diff) {
-    static const char *const why[] = { "another version", "different songs (Link Charts)", "different songs (Season 2)",
-                                       "different songs (Link Charts, Season 2)" };
+    static const char *const why[] = { "another version", "different songs (Link Charts)", "different songs (" METRO_MS_TPA_NAME ")",
+                                       "different songs (Link Charts, " METRO_MS_TPA_NAME ")" };
     const int version = !diff || (diff & ~(NET_RULE_LINK_CHARTS | NET_RULE_SEASON2)) != 0;   /* a rule we do not know is a newer game */
     if (g_warned || !metro_dialog_net_note(version ? METRO_NOTE_VERSION : METRO_NOTE_SONGS - 1 + (int)diff)) return;
     g_warned = 1;

@@ -25,6 +25,9 @@
 #define METRO_NET_LIST_COUNT       0x001A0B50u   /* u32: entries of the room's song list; the cursor is at +8 */
 #define METRO_NET_SONG_COUNT       0x003EF7E4u   /* u32: songs in the game's table */
 #define METRO_NET_MODE_MAX         4             /* highest key mode of a room (0..4) */
+/* the data.tpa on the Memory Stick that the game reads instead of the disc's, and its name on screen */
+#define METRO_MS_TPA               "ms0:psp/savedata/ulks46190dat/data.tpa"
+#define METRO_MS_TPA_NAME          "Season 2"
 #define METRO_CTRL_READ_BLOCKS     1   /* R71: without the movie's event flag (game over, pause, BGA over) the main loop is paced by the pad read, as on the BS (R50) */
 
 /* Where the EBOOT keeps the 16-byte container key (.rodata, read by the container reader at 0x000E0804): read from the

@@ -18,7 +18,7 @@ void metro_sos_full_tick(void) {}
 #include "linkvfile.h"
 
 #define DISC_TPA  "disc0:/PSP_GAME/USRDIR/data.tpa"
-#define MS_TPA    "ms0:psp/savedata/ulks46189dat/data.tpa"
+#define MS_TPA    METRO_MS_TPA
 #define DISC_CSV  "disc0:/PSP_GAME/USRDIR/common_script.tpk"
 #define LISTS_PKG "system/portable_newselectmusic.tpk"   /* the Arcade stage lists: "[STAGE1]" ... one song id per line, per mode */
 
