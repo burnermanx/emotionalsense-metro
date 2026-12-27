@@ -55,9 +55,25 @@ func examples() (names []string, packets map[string][]byte) {
 	a, b := ed25519.NewKeyFromSeed(seq(0x10, 32)), ed25519.NewKeyFromSeed(seq(0x30, 32))
 	pubA, pubB := []byte(a.Public().(ed25519.PublicKey)), []byte(b.Public().(ed25519.PublicKey))
 	add("PEER", kindPeer, nonce, cookie, pubA)
-	add("PEER_OK", kindPeerOK, nonce, pubB)
+	add("PEER_OK", kindPeerOK, nonce, pubB, appendAddr(nil, other))
+	ticket := seq(0xe0, ticketLen)
+	ref := append([]byte{0}, id[:]...)
+	add("HOST_ID", kindHost, token, []byte{optID}, ticket, notice)
+	add("MEET", kindMeet, token, appendAddr(nil, other), ticket, ref)
+	add("MOVED_OWNER", kindMoved, token, appendAddr(nil, other), ticket)
+	add("KNOCK", kindKnock, nonce)
+	signed := func(name string, kind byte, number uint32, body ...[]byte) {
+		var b []byte
+		for _, x := range body {
+			b = append(b, x...)
+		}
+		names = append(names, name)
+		packets[name] = signedPacket(kind, nonce, number, b, a, pubB)
+	}
+	signed("CHECK", kindCheck, 3, []byte{checkAsk}, appendAddr(nil, other), seq(0x60, keyLen))
+	signed("INTRO", kindIntro, 4, appendAddr(nil, other), ticket, ref)
 	names = append(names, "ANNOUNCE", "PEERS")
-	packets["ANNOUNCE"] = signedPacket(kindAnnounce, nonce, 1, roomList([]remote{{id, 1, notice}}), a, pubB)
+	packets["ANNOUNCE"] = signedPacket(kindAnnounce, nonce, 1, announceList(false, []remote{{id, 1, notice}}), a, pubB)
 	packets["PEERS"] = signedPacket(kindPeers, nonce, 2, serverList([]netip.AddrPort{other}), a, pubB)
 	return
 }

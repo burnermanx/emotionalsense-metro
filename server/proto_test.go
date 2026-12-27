@@ -10,9 +10,21 @@ func TestParse(t *testing.T) {
 	// a payload of n bytes that the type accepts, when n is in range
 	body := func(kind byte, n int) []byte {
 		b := make([]byte, n)
-		if kind == kindEnter && n > 0 && n != 9 {
-			b[0] = 1
-			copy(b[1:], bytes.Repeat([]byte{'A'}, n))
+		code := func(from, to int) { // a reference by code
+			if from >= 0 && to <= n && to-from >= 2 {
+				b[from] = 1
+				copy(b[from+1:to], bytes.Repeat([]byte{'A'}, n))
+			}
+		}
+		switch {
+		case kind == kindEnter && n != 9:
+			code(0, n)
+		case kind == kindMeet && n-addrLen-ticketLen != 9:
+			code(addrLen+ticketLen, n)
+		case kind == kindIntro && n-introMin+refMin != 9:
+			code(4+addrLen+ticketLen, n-64)
+		case kind == kindHost && n > 1+maxNotice:
+			b[0] = optID
 		}
 		return b
 	}
@@ -27,6 +39,11 @@ func TestParse(t *testing.T) {
 			}
 			if _, _, _, ok := parse(append(bytes.Clone(p), 0)); ok {
 				t.Errorf("type %#x: longer datagram accepted", kind)
+			}
+		}
+		if kind == kindMoved && len(size) == 2 {
+			if _, _, _, ok := parse(packet(kind, key, make([]byte, addrLen+1))); ok {
+				t.Error("MOVED of 7 accepted")
 			}
 		}
 		for _, n := range []int{size[0] - 1, size[1] + 1} {
@@ -48,7 +65,11 @@ func TestParse(t *testing.T) {
 	}
 	for name, p := range map[string][]byte{
 		"empty":          nil,
-		"option bit":     packet(kindHost, key, []byte{2, 'x'}),
+		"option bit":     packet(kindHost, key, []byte{4, 'x'}),
+		"id and no room": packet(kindHost, key, []byte{optID, 1, 2, 3, 4, 5, 6, 7, 8}),
+		"long, no id":    packet(kindHost, key, make([]byte, maxNotice+2)),
+		"check step":     packet(kindCheck, key, append([]byte{0, 0, 0, 0, 2}, make([]byte, checkLen-5)...)),
+		"meet short id":  packet(kindMeet, key, make([]byte, meetMin+1)),
 		"code letter":    packet(kindEnter, key, []byte{1, 'A', 'O'}),
 		"code lowercase": packet(kindEnter, key, []byte{1, 'a'}),
 		"enter form":     packet(kindEnter, key, []byte{2, 'A'}),

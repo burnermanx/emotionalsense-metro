@@ -496,8 +496,12 @@ func (w *network) dialEvil(addr, mark netip.AddrPort, seed byte) (*evil, bool) {
 		return e, false
 	}
 	e.send(packet(kindPeer, e.nonce, append(bytes.Clone(cookie), e.pub...)))
-	e.to = w.got(addr, kindPeerOK)
-	return e, e.to != nil
+	ok := w.got(addr, kindPeerOK)
+	if ok == nil {
+		return e, false
+	}
+	e.to = ok[:ed25519.PublicKeySize]
+	return e, true
 }
 
 func (e *evil) signed(kind byte, list []byte) []byte {
@@ -505,7 +509,7 @@ func (e *evil) signed(kind byte, list []byte) []byte {
 	return signedPacket(kind, e.nonce, e.number, list, e.priv, e.to)
 }
 
-func (e *evil) announce(rooms ...remote) { e.send(e.signed(kindAnnounce, roomList(rooms))) }
+func (e *evil) announce(rooms ...remote) { e.send(e.signed(kindAnnounce, announceList(false, rooms))) }
 func (e *evil) peers(a ...netip.AddrPort) {
 	e.send(e.signed(kindPeers, serverList(a)))
 }
@@ -666,20 +670,21 @@ func TestMeshMalicious(t *testing.T) {
 	w.run(11*time.Second, e.alive())
 	before = len(node.rooms)
 	for name, list := range map[string][]byte{
-		"count over":  append([]byte{2}, roomList([]remote{room(1)})[1:]...),
-		"count under": append([]byte{0}, roomList([]remote{room(1)})[1:]...),
-		"count 15":    {15},
-		"long notice": roomList([]remote{{notice: make([]byte, maxNotice+1)}}),
-		"no notice":   roomList([]remote{{}}),
+		"count over":  append([]byte{0, 2}, roomList([]remote{room(1)})[1:]...),
+		"count under": append([]byte{0, 0}, roomList([]remote{room(1)})[1:]...),
+		"count 15":    {0, 15},
+		"long notice": announceList(false, []remote{{notice: make([]byte, maxNotice+1)}}),
+		"no notice":   announceList(false, []remote{{}}),
+		"options":     {2, 0},
 	} {
 		refused(name, e.signed(kindAnnounce, list))
 	}
-	p := e.signed(kindAnnounce, roomList([]remote{room(1)}))
+	p := e.signed(kindAnnounce, announceList(false, []remote{room(1)}))
 	p[len(p)-1] ^= 1
 	refused("wrong signature", p)
 	e.number++
-	refused("signed for another", signedPacket(kindAnnounce, e.nonce, e.number, roomList([]remote{room(1)}), e.priv, w.servers[nth(2)].mesh.pub))
-	old := e.signed(kindAnnounce, roomList([]remote{room(1)}))
+	refused("signed for another", signedPacket(kindAnnounce, e.nonce, e.number, announceList(false, []remote{room(1)}), e.priv, w.servers[nth(2)].mesh.pub))
+	old := e.signed(kindAnnounce, announceList(false, []remote{room(1)}))
 	e.send(old)
 	w.run(11*time.Second, e.alive())
 	before = len(node.rooms)
@@ -689,7 +694,7 @@ func TestMeshMalicious(t *testing.T) {
 	honest := mark.mesh.node(nth(3))
 	for _, nonce := range [][]byte{e.nonce, honest.nonces[0][:]} {
 		e.number += 1000
-		w.queue = append(w.queue, datagram{signedPacket(kindAnnounce, nonce, e.number, roomList([]remote{room(1)}), e.priv, mark.mesh.pub), nth(3), nth(1), w.now})
+		w.queue = append(w.queue, datagram{signedPacket(kindAnnounce, nonce, e.number, announceList(false, []remote{room(1)}), e.priv, mark.mesh.pub), nth(3), nth(1), w.now})
 		w.deliver()
 	}
 	if len(honest.rooms) != 1 || honest.got >= 1000 {

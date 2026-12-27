@@ -375,13 +375,13 @@ func runMeshFuzz(t *testing.T, in []byte) *server {
 				}
 				p = packet(kindPeer, nonce, append(cookie, pub...))
 			case fzPeerOK:
-				p = packet(kindPeerOK, nonce, pub)
+				p = packet(kindPeerOK, nonce, appendAddr(pub, netip.AddrPort{}))
 			case fzAnnounce:
 				var rooms []remote
 				for j := range int(arg&0x7f) % (announceRooms + 1) {
 					rooms = append(rooms, remote{[8]byte{i, byte(j), arg / 16}, 1, []byte{'r'}})
 				}
-				p = signed(kindAnnounce, roomList(rooms))
+				p = signed(kindAnnounce, announceList(arg&0x40 != 0, rooms))
 			case fzPeers:
 				var addrs []netip.AddrPort
 				for j, a := range meshFuzzTargets {

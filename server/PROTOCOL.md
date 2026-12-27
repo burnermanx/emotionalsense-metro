@@ -30,11 +30,12 @@ does not carry its nonce or token.
 | `0x02` | OPEN | client | nonce | cookie 16, edition 1 |
 | `0x03` | PING | client | token | empty |
 | `0x04` | LIST | client | token | page 1 |
-| `0x05` | HOST | client | token | options 1 (bit 0 = private, the others zero), notice 1 to 64 |
+| `0x05` | HOST | client | token | options 1 (bit 0 = private, bit 1 = wanted id; the others zero), with bit 1 the id 8, then notice 1 to 64 |
 | `0x06` | ENTER | client | token | 0 + room id 8, or 1 + code of 1 to 12 characters |
 | `0x07` | KICK | client (owner) | token | slot u16 |
 | `0x08` | LEAVE | client | token | room id 8 |
 | `0x09` | SERVERS | client | token | empty |
+| `0x0A` | MEET | client | token | address of the room's server 6, ticket 8, room reference (like ENTER: 0 + id 8, or 1 + code) |
 | `0x10` | DATA | both | token of the receiver or sender | 1 to 512, opaque |
 | `0x81` | CHALLENGE | server | nonce | cookie 16 |
 | `0x82` | WELCOME | server | nonce | token 16 |
@@ -43,9 +44,9 @@ does not carry its nonce or token.
 | `0x85` | STATE | server | token | number u16, role 1, reason 1, slot u16, id 8, length 1 + code, length 1 + notice |
 | `0x86` | ERROR | server | token (nonce when it answers OPEN) | refused type 1, reason 1 |
 | `0x87` | SERVERLIST | server | token | count 1 (0 to 64), then for each server: IPv4 4, port u16 |
-| `0x88` | MOVED | server | token | IPv4 4, port u16 |
+| `0x88` | MOVED | server | token | answering ENTER: IPv4 4, port u16; to a room's owner, 14: IPv4 4, port u16, ticket 8 |
 
-Types `0x20` to `0x23` go between servers: see "Between servers". An address is the four IPv4 bytes in
+Types `0x20` to `0x26` go between servers (and KNOCK from a server to anyone): see "Between servers". An address is the four IPv4 bytes in
 reading order and the port, little endian like every integer.
 
 - **Role:** 0 in no room, 1 owner, 2 guest. **Slot:** 0 = no guest; each new guest takes the next number (0 is skipped).
@@ -53,7 +54,7 @@ reading order and the port, little endian like every integer.
 - **ERROR reason:** 1 already in another room, 2 no such room (also a wrong code), 3 busy, 4 server full, 5 too many from your address, 6 too many wrong codes, 7 another edition.
 - The code is only in the owner's STATE, the notice only in the guest's. Role 0 has a zero id, no code and no notice.
 - Edition: 1 = CE_KR, 2 = BS_KR.
-- A client packet is at most 536 bytes. Only ROOMS (up to 1134) and ANNOUNCE (up to 1129) may be longer.
+- A client packet is at most 536 bytes. Only ROOMS (up to 1134) and ANNOUNCE (up to 1130) may be longer.
 - **Room address (ROOMS):** all zeros (IP and port) for a room of the server that answers.
 
 ## Rules
@@ -72,7 +73,9 @@ reading order and the port, little endian like every integer.
 8. **Loss:** 15 s without a valid packet ends the session. The owner's room closes; a guest's slot opens again. The other one gets STATE with reason 3.
 9. **Ids and tokens** come from the system's random source. **Code:** 6 characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (30 bits), unique among open rooms. ENTER by id of a private room answers "no such room".
 10. **Code in a mesh:** 10 characters, 4 of the server and then the 6 above. The 4 are the first 20 bits of SHA-256 of the server's public key, 5 bits per character of the same alphabet. ENTER with the code of another active server answers **MOVED** with its address and spends only the request limit, not the wrong code one. An unknown start counts as a wrong code; if two servers share a start, the one known first wins. "Already in another room" is checked before all of this. Without a mesh the code has 6 characters.
-11. **SERVERS** answers SERVERLIST with the active servers of the mesh (none without a mesh).
+11. **SERVERS** answers SERVERLIST with the active servers of the mesh that can be reached (none without a mesh).
+12. **MEET** asks this server to introduce the player to the server of another room, so that one opens its own network to the player: see "Reaching a closed server". The address must be an active neighbour's (else ERROR reason 2). There is no other reply: the answer is the CHALLENGE from that server.
+13. **HOST with a wanted id** (bit 1) makes the room with that id, which must not be zero or in use (ERROR reason 3). ENTER by that id is accepted even if the room is private: the ticket is 64 bits that only two players know.
 
 ## Limits
 Above a rate limit a packet is dropped without a reply.
@@ -85,7 +88,7 @@ Above a rate limit a packet is dropped without a reply.
 | HELLO | 10/s per IP (burst 20), 2000/s in all |
 | OPEN | 2000/s in all |
 | DATA, per session | 240/s (burst 240) and 32 KiB/s of datagram (burst 64 KiB) |
-| Other types, per session | 10/s (burst 20); LIST and SERVERS cost 5 |
+| Other types, per session | 10/s (burst 20); LIST and SERVERS cost 5, MEET costs 2 |
 | Wrong code | 5 per IP, 1 back every 12 s, and 10/s in all. With none left, every ENTER by code is refused |
 | After a KICK | the removed IP cannot return to that room for 10 s (reason 3) |
 
@@ -97,13 +100,16 @@ draws an `ed25519` key pair when it starts and keeps it in memory only; after a 
 | Type | Name | Key | Payload |
 |---|---|---|---|
 | `0x20` | PEER | nonce of who dials | cookie 16, public key 32 |
-| `0x21` | PEER_OK | the same nonce | public key 32 |
-| `0x22` | ANNOUNCE | a handshake nonce | number u32, count 1 (0 to 14), then for each room: id 8, edition 1, length 1 (1 to 64), notice; signature 64 |
+| `0x21` | PEER_OK | the same nonce | public key 32, address of the dialer as seen here (IPv4 4, port u16) |
+| `0x22` | ANNOUNCE | a handshake nonce | number u32, options 1 (bit 0 = "I was checked and I am closed", the others zero), count 1 (0 to 14), then for each room: id 8, edition 1, length 1 (1 to 64), notice; signature 64 |
 | `0x23` | PEERS | a handshake nonce | number u32, count 1 (0 to 64), then for each server: IPv4 4, port u16; signature 64 |
+| `0x24` | CHECK | a handshake nonce | number u32, step 1 (0 = ask this one, 1 = knock on this one), IPv4 4, port u16, nonce 16; signature 64 |
+| `0x25` | INTRO | a handshake nonce | number u32, player's IPv4 4 and port u16, ticket 8, room reference; signature 64 |
+| `0x26` | KNOCK | the nonce of the CHECK, or zeros | empty (24 bytes) |
 
 1. A sends HELLO to B, which answers CHALLENGE. A checks the nonce it drew for **that address** and sends PEER: the dialer has proved its address, and the right nonce proves the other one.
 2. B checks the cookie, records A as **not yet active** and answers PEER_OK. A repeated PEER gets the same answer.
-3. Both send ANNOUNCE. A server becomes **active** when a packet with a right signature arrives from it. Only active ones appear in ROOMS, MOVED, SERVERLIST and PEERS.
+3. Both send ANNOUNCE. A server becomes **active** when a packet with a right signature arrives from it. Only active ones appear in ROOMS, MOVED, SERVERLIST and PEERS, and only those not closed in SERVERLIST and PEERS.
 4. **Signature:** `ed25519` over `"MTRS mesh 1"`, the public key of **who receives** and the whole packet up to the signature. With the destination in it, B cannot pass on to C what A signed for B.
 5. **Number:** one counter per process, always growing. The receiver keeps the last one of that key and drops lower or equal ones.
 6. **Cheap filter first:** known source, right nonce, the neighbour's rate, new number; only then the signature.
@@ -111,6 +117,24 @@ draws an `ed25519` key pair when it starts and keeps it in memory only; after a 
 8. PEER from a registered address: same key, only the nonce changes; new key, the neighbour restarted: its rooms are erased and it is not active again.
 9. A server that sees its own key in PEER or PEER_OK has itself in the list: it records nothing and does not dial that address until the list is read again.
 10. Types `0x81` to `0x88` received by a server are dropped silently, except the CHALLENGE of a dial in progress.
+11. CHECK and INTRO are signed like ANNOUNCE and PEERS, with the same filters and the same counter.
+12. **KNOCK is never answered.**
+
+**Reaching a closed server.** The router's answer never decides whether the port is open: a check from
+outside does. Server H, once it has an active neighbour S and S's PEERS, picks up to 3 of them (C, with
+another IP than S; first the ones it never dialled) and sends S a CHECK step 0 with C's address and a new
+nonce, again after 1 s. S, only for two active neighbours with different IPs, sends C a CHECK step 1 with
+H's address **as S sees it**. C sends a KNOCK with that nonce to it **from a new port**. A KNOCK during
+the check, with the right nonce and from C's IP, means **open**; three silent candidates, **closed**; no
+candidate, **unknown**. Until it is decided, at most 10 s, H dials only the list's entries, one every 2 s,
+and none once a neighbour is active. The check runs again when H loses every neighbour. A closed server
+sets bit 0 of its ANNOUNCE; its rooms stay in ROOMS and MOVED.
+
+**Punching.** A player of S sends MEET for a room of H; S sends H an INTRO with the address of the
+player's session. H looks the room up (by id only public ones, by code any); if it exists and has no
+guest, H sends a KNOCK to the player from its main port, which opens H's network to the player. With a
+ticket that is not zero, H also sends the room's owner a MOVED of 14 bytes with S's address, if its own
+port is not known to be open and S is an entry of H's list: the owner takes the room to S.
 
 **Rooms.** A server announces its public rooms with no guest (the 64 oldest), 14 per ANNOUNCE, every
 3 s (give or take 0.5 s) to each neighbour; with none it sends an empty ANNOUNCE as a sign of life. A
@@ -135,7 +159,11 @@ pass too.
 | Packets from a neighbour | 10/s (burst 20) |
 | PEERS accepted | 1 every 30 s per neighbour |
 | PEER | 20/s in all |
-| HELLO sent | 5/s in all: the most anyone can make a server send to third parties |
+| HELLO sent | 5/s in all: the most anyone can make a server send to third parties, with the KNOCK below |
+| KNOCK sent | 5/s in all (burst 5) |
+| INTRO sent | 5/s to one neighbour |
+| CHECK step 0 answered | 1/s per neighbour (burst 3) |
+| Wrong code in an INTRO | 1/s per neighbour (burst 5); above it, silence, even for a right code |
 | Dial queue | 128 |
 
 ## A match, start to end
@@ -170,13 +198,25 @@ SERVERS 4d54525301090000a0a1a2a3a4a5a6a7a8a9aaabacadaeaf
 SERVERLIST 4d54525301870700a0a1a2a3a4a5a6a7a8a9aaabacadaeaf015db8d822ceb8
 MOVED 4d54525301880600a0a1a2a3a4a5a6a7a8a9aaabacadaeaf5db8d822ceb8
 PEER 4d54525301203000000102030405060708090a0b0c0d0e0fc0c1c2c3c4c5c6c7c8c9cacbcccdcecf7776e870b93354f2a0b24c23f2a36cc4e80e223218c1b97926fdd018396a2b9b
-PEER_OK 4d54525301212000000102030405060708090a0b0c0d0e0f8bb04e1c1b83dddf311f5bcddf7c50ede3c0802f47ec796e2a131cf41298d9f3
-ANNOUNCE 4d54525301225300000102030405060708090a0b0c0d0e0f010000000150515253545556570104726f6f6de6343a5678f9f91e5369ae2162dd91c62edfa7687ec4fd1e6c50262f3ac9e5839c99ab606849fe3a405dca10a08308b8f35a466227134644d203658544d1d20e
+PEER_OK 4d54525301212600000102030405060708090a0b0c0d0e0f8bb04e1c1b83dddf311f5bcddf7c50ede3c0802f47ec796e2a131cf41298d9f35db8d822ceb8
+HOST_ID 4d54525301050d00a0a1a2a3a4a5a6a7a8a9aaabacadaeaf02e0e1e2e3e4e5e6e7726f6f6d
+MEET 4d545253010a1700a0a1a2a3a4a5a6a7a8a9aaabacadaeaf5db8d822ceb8e0e1e2e3e4e5e6e7005051525354555657
+MOVED_OWNER 4d54525301880e00a0a1a2a3a4a5a6a7a8a9aaabacadaeaf5db8d822ceb8e0e1e2e3e4e5e6e7
+KNOCK 4d54525301260000000102030405060708090a0b0c0d0e0f
+CHECK 4d54525301245b00000102030405060708090a0b0c0d0e0f03000000005db8d822ceb8606162636465666768696a6b6c6d6e6f865278750dea5a2fe03b3c74720fd4768152b07abb8699a7ada4ac8bf00c3637b493165dfbea2e2bfbd0d7c3a6877fe38db4882d5b8d157eba5bfd3bd126da0b
+INTRO 4d54525301255b00000102030405060708090a0b0c0d0e0f040000005db8d822ceb8e0e1e2e3e4e5e6e7005051525354555657ae3eecb0149e36aa8f19f641dfff344570ea7757d26785414c138eddf99913a5e07827190fa887525b7a9808bfa7247aeefd83bbbda09639860f46616a15690e
+ANNOUNCE 4d54525301225400000102030405060708090a0b0c0d0e0f01000000000150515253545556570104726f6f6d84baa5de851e593187eb677dac05842bc04e97979e85dc9f0dc50331f20b322ff576e5d410b854f683f871d6de4260247d2f6a7d48683862b1b0a1ad591dd705
 PEERS 4d54525301234b00000102030405060708090a0b0c0d0e0f02000000015db8d822ceb8d8b8ae5498872e9de948800a148bcaa8dcfb0a3fe1149bdddc1c6c9bbfa611118598ab6964309020c0763d930d475eaea7a1617c406c3e12f0c3d87a12d66d02
 ```
 
 ## For the game client
-- **Another server's room:** ROOMS carries its server's address (zeros: the current one). To join, open a session there (HELLO, OPEN) and only then ENTER. There is no need to keep the session on the first server.
+- **One socket** for every server: punching uses the port the first server sees.
+- **Entering a room of another server:** MEET (zero ticket) to the current server and HELLO to the room's one, HELLO every 500 ms and MEET every 1 s. Always do this, without asking whether it is open.
+- **5 s with no CHALLENGE:** draw 8 bytes, send MEET with that ticket every 1 s and, on the current server, ENTER by id = ticket, for up to 10 s. So, to enter rooms, prefer to keep the session on an entry of the list. "No such room" in this period is normal.
+- **A room's owner that gets a MOVED of 14 bytes:** accept only if the address is an entry of the list the game knows. Open a session there, HOST with bit 1, the ticket and the same notice; with the STATE from there, LEAVE on the old one. Ignore it if there is a guest already.
+- **KNOCK** carries none of your keys: drop it.
+- Keep the session on the first server until you are in the room.
+- **Another server's room:** ROOMS carries its server's address (zeros: the current one). To join, open a session there (HELLO, OPEN) and only then ENTER.
 - **MOVED:** open a session at the address given and repeat ENTER with the same code. Follow at most **one** MOVED per attempt.
 - **An address from the network is not trusted:** take only internet IPv4 with port from 1024, unless the current server is private too. Send it only the 40-byte HELLO until the CHALLENGE arrives.
 - **Latency:** the time from HELLO to CHALLENGE measures it. Measure once per server, not per room, and stay under 10 HELLO per second.

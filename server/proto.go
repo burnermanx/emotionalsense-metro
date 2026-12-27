@@ -22,13 +22,25 @@ const (
 	maxServers    = 64 // in SERVERLIST and PEERS
 	announceRooms = 14
 	signedLen     = 4 + 1 + ed25519.SignatureSize // number, count and signature
+	ticketLen     = 8
+	movedOwnerLen = addrLen + ticketLen
+	refMin        = 2           // a room reference: 0 + id, or 1 + code
+	refMax        = 1 + maxCode // the longest one
+	checkLen      = 4 + 1 + addrLen + keyLen + ed25519.SignatureSize
+	introMin      = 4 + addrLen + ticketLen + refMin + ed25519.SignatureSize
+	meetMin       = addrLen + ticketLen + refMin
 	meshContext   = "MTRS mesh 1"
 
 	codeAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 	codeLen      = 6
 	maxCode      = 12
 
-	optPrivate = 1
+	optPrivate = 1 // HOST
+	optID      = 2 // HOST: the id wanted comes before the notice
+
+	annClosed = 1 // ANNOUNCE: "I was checked and nobody can reach me"
+
+	checkAsk, checkKnock byte = 0, 1 // CHECK step: ask this one; knock on this address
 )
 
 const (
@@ -43,11 +55,15 @@ const (
 	kindData  byte = 0x10
 
 	kindServers byte = 0x09
+	kindMeet    byte = 0x0a
 
 	kindPeer     byte = 0x20 // between servers: 0x20 to 0x23
 	kindPeerOK   byte = 0x21
 	kindAnnounce byte = 0x22
 	kindPeers    byte = 0x23
+	kindCheck    byte = 0x24
+	kindIntro    byte = 0x25
+	kindKnock    byte = 0x26 // from a server to anyone
 
 	kindChallenge byte = 0x81
 	kindWelcome   byte = 0x82
@@ -87,13 +103,34 @@ var magic = [4]byte{'M', 'T', 'R', 'S'}
 // sizes are the smallest and largest payload of each type.
 var sizes = map[byte][2]int{
 	kindHello: {16, 16}, kindOpen: {17, 17}, kindPing: {0, 0}, kindList: {1, 1},
-	kindHost: {2, 1 + maxNotice}, kindEnter: {2, 1 + maxCode}, kindKick: {2, 2}, kindLeave: {8, 8},
+	kindHost: {2, 1 + ticketLen + maxNotice}, kindEnter: {2, 1 + maxCode}, kindKick: {2, 2}, kindLeave: {8, 8},
 	kindData:      {1, maxData},
 	kindChallenge: {16, 16}, kindWelcome: {16, 16}, kindVersion: {2, 2},
 	kindRooms: {4, maxRoomsPkt - headerLen}, kindState: {16, 16 + maxCode + maxNotice}, kindError: {2, 2},
-	kindServers: {0, 0}, kindServerList: {1, 1 + maxServers*addrLen}, kindMoved: {addrLen, addrLen},
-	kindPeer: {keyLen + ed25519.PublicKeySize, keyLen + ed25519.PublicKeySize}, kindPeerOK: {ed25519.PublicKeySize, ed25519.PublicKeySize},
-	kindAnnounce: {signedLen, signedLen + announceRooms*(8+2+maxNotice)}, kindPeers: {signedLen, signedLen + maxServers*addrLen},
+	kindServers: {0, 0}, kindServerList: {1, 1 + maxServers*addrLen}, kindMoved: {addrLen, movedOwnerLen},
+	kindPeer: {keyLen + ed25519.PublicKeySize, keyLen + ed25519.PublicKeySize}, kindPeerOK: {ed25519.PublicKeySize + addrLen, ed25519.PublicKeySize + addrLen},
+	kindAnnounce: {signedLen + 1, signedLen + 1 + announceRooms*(8+2+maxNotice)}, kindPeers: {signedLen, signedLen + maxServers*addrLen},
+	kindMeet: {meetMin, meetMin - refMin + refMax}, kindCheck: {checkLen, checkLen},
+	kindIntro: {introMin, introMin - refMin + refMax}, kindKnock: {0, 0},
+}
+
+// validRef checks a room reference, in ENTER, MEET and INTRO: 0 + room id, or 1 + code.
+func validRef(b []byte) bool {
+	if len(b) < refMin || len(b) > refMax {
+		return false
+	}
+	switch b[0] {
+	case 0:
+		return len(b) == 9
+	case 1:
+		for _, c := range b[1:] {
+			if strings.IndexByte(codeAlphabet, c) < 0 {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // parse checks a whole datagram. It has no side effects; key and body point into p.
@@ -110,24 +147,28 @@ func parse(p []byte) (kind byte, key, body []byte, ok bool) {
 	body = p[headerLen:]
 	switch kind {
 	case kindHost:
-		if body[0]&^optPrivate != 0 {
+		if body[0]&^(optPrivate|optID) != 0 {
 			return
 		}
+		if body[0]&optID == 0 && n > 1+maxNotice || body[0]&optID != 0 && n < 1+ticketLen+1 {
+			return
+		}
+		ok = true
 	case kindEnter:
-		switch body[0] {
-		case 0: // by room id
-			if n != 9 {
-				return
-			}
-		case 1: // by code
-			for _, c := range body[1:] {
-				if strings.IndexByte(codeAlphabet, c) < 0 {
-					return
-				}
-			}
-		default:
-			return
-		}
+		ok = validRef(body)
+	case kindMeet:
+		ok = validRef(body[addrLen+ticketLen:])
+	case kindIntro:
+		ok = validRef(body[4+addrLen+ticketLen : n-ed25519.SignatureSize])
+	case kindMoved:
+		ok = n == addrLen || n == movedOwnerLen
+	case kindCheck:
+		ok = body[4] == checkAsk || body[4] == checkKnock
+	default:
+		ok = true
+	}
+	if !ok {
+		return 0, nil, nil, false
 	}
 	return kind, p[8:headerLen], body, true
 }
@@ -194,6 +235,15 @@ type remote struct {
 	id      [8]byte
 	edition byte
 	notice  []byte
+}
+
+// announceList is the options, count and rooms of an ANNOUNCE.
+func announceList(closed bool, rooms []remote) []byte {
+	var opts byte
+	if closed {
+		opts = annClosed
+	}
+	return append([]byte{opts}, roomList(rooms)...)
 }
 
 // roomList is the count and rooms of an ANNOUNCE.

@@ -357,7 +357,11 @@ func (s *server) list(c *session, page byte) {
 }
 
 func (s *server) host(c *session, body []byte, now time.Time) {
+	var wanted [ticketLen]byte // the id asked for; zero: any
 	notice := body[1:]
+	if body[0]&optID != 0 {
+		wanted, notice = [ticketLen]byte(body[1:]), body[1+ticketLen:]
+	}
 	if r := c.room; r != nil {
 		if r.owner != c {
 			s.fail(c, kindHost, errInRoom)
@@ -378,13 +382,17 @@ func (s *server) host(c *session, body []byte, now time.Time) {
 		}
 	}
 	switch {
+	case body[0]&optID != 0 && (wanted == [ticketLen]byte{} || s.find(func(r *room) bool { return r.id == wanted }) != nil):
+		s.fail(c, kindHost, errBusy)
 	case len(s.rooms) >= s.maxRooms || s.bps > float64(s.maxKbps)*1000:
 		s.fail(c, kindHost, errFull)
 	case mine >= maxRoomsPerIP:
 		s.fail(c, kindHost, errYourAddress)
 	default:
 		r := &room{private: body[0]&optPrivate != 0, edition: c.edition, notice: bytes.Clone(notice), owner: c, code: s.newCode()}
-		rand.Read(r.id[:])
+		if r.id = wanted; body[0]&optID == 0 {
+			rand.Read(r.id[:])
+		}
 		s.rooms = append(s.rooms, r)
 		c.room, c.reason = r, whyNone
 		s.state(c)

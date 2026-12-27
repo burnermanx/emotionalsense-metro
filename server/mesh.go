@@ -51,7 +51,9 @@ type node struct {
 	entry  bool
 	active bool
 	seen   time.Time
-	got    uint32 // last number
+	got    uint32         // last number
+	seenAs netip.AddrPort // this server, as the neighbour saw it (PEER_OK)
+	closed bool           // it says nobody can reach it
 	rate   bucket
 
 	nextAnnounce, nextPeers, peersAt time.Time
@@ -219,9 +221,10 @@ func (s *server) meshPacket(kind byte, key, body, p []byte, from netip.AddrPort,
 		if d == nil || d.state != dialPeer || !bytes.Equal(key, d.nonce[:]) {
 			return true
 		}
-		if m.pub.Equal(ed25519.PublicKey(body)) {
+		if pub := body[:ed25519.PublicKeySize]; m.pub.Equal(ed25519.PublicKey(pub)) {
 			d.self = true
-		} else if s.meshRegister(from, body, d.nonce, 0, now) != nil {
+		} else if n := s.meshRegister(from, pub, d.nonce, 0, now); n != nil {
+			n.seenAs = readAddr(body[ed25519.PublicKeySize:])
 			d.state = dialDone
 		}
 	case kindAnnounce, kindPeers:
@@ -255,7 +258,7 @@ func (s *server) meshPeer(nonce, body []byte, from netip.AddrPort, now time.Time
 		return
 	}
 	if s.meshRegister(from, pub, [keyLen]byte(nonce), 1, now) != nil {
-		s.out(packet(kindPeerOK, nonce, m.pub), from)
+		s.out(packet(kindPeerOK, nonce, appendAddr(bytes.Clone(m.pub), from)), from)
 	}
 }
 
@@ -318,7 +321,9 @@ func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPor
 	var addrs []netip.AddrPort
 	var ok bool
 	if kind == kindAnnounce {
-		rooms, ok = readRooms(list)
+		if list[0]&^annClosed == 0 {
+			rooms, ok = readRooms(list[1:])
+		}
 	} else if addrs, ok = readServers(list); ok && !n.peersAt.IsZero() && now.Sub(n.peersAt) < peersMin {
 		return
 	}
@@ -333,6 +338,7 @@ func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPor
 	first := !n.active
 	n.got, n.seen, n.active = number, now, true
 	if kind == kindAnnounce {
+		n.closed = list[0]&annClosed != 0
 		for _, r := range rooms {
 			r.notice = bytes.Clone(r.notice) // p is the read buffer
 			if i := slices.IndexFunc(n.rooms, func(x remoteRoom) bool { return x.id == r.id }); i >= 0 {
@@ -473,10 +479,10 @@ func (s *server) meshAnnounce(now time.Time) {
 				}
 			}
 			for chunk := range slices.Chunk(mine, announceRooms) {
-				lists = append(lists, roomList(chunk))
+				lists = append(lists, announceList(false, chunk))
 			}
 			if lists == nil {
-				lists = [][]byte{roomList(nil)} // a sign of life
+				lists = [][]byte{announceList(false, nil)} // a sign of life
 			}
 		}
 		for _, list := range lists {
