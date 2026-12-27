@@ -4,6 +4,8 @@
 #include "dialog.h"
 #include "linkcharts.h"
 #include "net_fair.h"
+#include "net_lane.h"
+#include "rival_lane.h"
 #include "net_link.h"
 #include "net_msg.h"
 #include "net_rel.h"
@@ -34,7 +36,9 @@
 #define LEAVE_TIMES  3        /* CANCEL and BYE are not confirmed; if all are lost, TIMEOUT_MS does it */
 #define KNOWN        16
 #define PER_ADDRESS  2
-#define RATE_PER_S   1500u    /* a member sending more is dropped; a match peaks near 135, and a game stopped for almost TIMEOUT_MS reads all of it at once */
+/* A member sending more is dropped. A match peaks near 135 a second plus at most 60 of the rival's lane, and a game stopped for almost TIMEOUT_MS
+ * reads all of it at once: 195 * 15 = 2925. */
+#define RATE_PER_S   3000u
 #define PDP_QUEUE    64
 #define EV_QUEUE     32
 #ifdef METRO_NET_EDITION
@@ -66,6 +70,20 @@ static int g_live_on;                          /* EMOTIONALSENSE_METRO_RIVAL=ori
 #ifdef METRO_FN_NET_BONUS
 static net_fair g_fair;                        /* who got to each combo goal of this song first */
 #endif
+#ifdef METRO_JUDGE_OFF_KEYS
+static net_lane_mine g_lane_mine;              /* this song's keys and results, mine and the rival's */
+static net_lane_his g_lane_his;
+net_lane_his *metro_net_lane_theirs(void) { return g_live_on && g_pair.state == P_MEMBER ? &g_lane_his : NULL; }
+#else
+net_lane_his *metro_net_lane_theirs(void) { return NULL; }
+#endif
+
+static void lane_forget(void) {
+#ifdef METRO_JUDGE_OFF_KEYS
+    memset(&g_lane_mine, 0, sizeof g_lane_mine);
+    memset(&g_lane_his, 0, sizeof g_lane_his);
+#endif
+}
 static struct { uint8_t event, optlen, mac[6], opt[NET_OPT_MAX]; } g_ev[EV_QUEUE];
 static int g_ev_head, g_ev_count;
 
@@ -183,7 +201,10 @@ uint32_t metro_net_play_obj(void) { return psp_display_vblanks() - g_play_vb <= 
 #ifdef METRO_FN_NET_BONUS
 /* the game's 0C starts a song: nothing of the last one counts */
 static void fair_song(const uint8_t *game, int len) {
-    if (len >= 4 && (game[0] | game[1]) && game[2] == 0x0C && !game[3]) memset(&g_fair, 0, sizeof g_fair);
+    if (len >= 4 && (game[0] | game[1]) && game[2] == 0x0C && !game[3]) {
+        memset(&g_fair, 0, sizeof g_fair);
+        lane_forget();
+    }
 }
 
 /* the song's position, the same scale on both sides; 0: not in a song */
@@ -331,6 +352,13 @@ static void from_pair(const net_msg *m) {
             if (!metro_net_fair_hear(&g_fair, m->data + 2, len + 4, g_match.mode == 1, t)) refused("bonus message");
             break;
         }
+#ifdef METRO_JUDGE_OFF_KEYS
+        if (len >= 4 && (game[0] | game[1]) && game[2] == 0x1B && !game[3]) {
+            if (g_live_on && !metro_net_lane_hear(&g_lane_his, m->data + 2, len + 4, g_match.mode == 1, song_tick(), (uint32_t)psp_display_vblanks()))
+                refused("lane message");
+            break;
+        }
+#endif
 #endif
         int i = (g_pdp_head + g_pdp_count++) % PDP_QUEUE;
         memcpy(g_pdp[i].mac, g_pair.mac, 6);
@@ -397,11 +425,23 @@ static void live_send(uint32_t t) {
     const uint32_t judge = psp_read32(METRO_APP_PTR) + METRO_MG_OFF_JUDGE;
     if (!psp_mem_ptr(judge + METRO_JUDGE_OFF_COMBO, METRO_JUDGE_OFF_SCORE - METRO_JUDGE_OFF_COMBO + 4u)) return;
     uint8_t out[2][NLIVE_LEN];
-    if (!metro_net_live_make(&g_live, psp_read32(judge + METRO_JUDGE_OFF_SCORE), psp_read32(judge + METRO_JUDGE_OFF_COMBO), t, out)) return;
-    for (int i = 0; i < 2; i++) {
-        trace("live", g_pair.mac[5], out[i] + 4, NLIVE_LEN - 4);
-        send_pdp(NL_PDP, metro_net_rel_loose(&g_rel), out[i], NLIVE_LEN);
+    if (metro_net_live_make(&g_live, psp_read32(judge + METRO_JUDGE_OFF_SCORE), psp_read32(judge + METRO_JUDGE_OFF_COMBO), t, out)) {
+        for (int i = 0; i < 2; i++) {
+            trace("live", g_pair.mac[5], out[i] + 4, NLIVE_LEN - 4);
+            send_pdp(NL_PDP, metro_net_rel_loose(&g_rel), out[i], NLIVE_LEN);
+        }
     }
+#ifdef METRO_JUDGE_OFF_KEYS
+    /* the keys and the last results, for the rival's small lane: under the same conditions as the score */
+    uint8_t keys, lane[NLANE_MAX];
+    uint16_t total;
+    if (!g_live.on || g_live.over || t - g_live.game >= NLIVE_IDLE || !metro_rival_lane_mine(&g_lane_mine, &keys, &total)) return;
+    const int len = metro_net_lane_make(&g_lane_mine, g_live.head, song_tick(), total, keys, t, (uint32_t)psp_display_vblanks(), lane);
+    if (len) {
+        trace("live", g_pair.mac[5], lane + 4, len - 4);
+        send_pdp(NL_PDP, metro_net_rel_loose(&g_rel), lane, len);
+    }
+#endif
 }
 #endif
 
@@ -498,6 +538,7 @@ static void hle_NetInit(void) {
 #ifdef METRO_FN_NET_BONUS
         memset(&g_fair, 0, sizeof g_fair);
 #endif
+        lane_forget();
         const char *rival = getenv("EMOTIONALSENSE_METRO_RIVAL");
         g_live_on = !(rival && !strcmp(rival, "original"));
         g_ev_head = g_ev_count = 0;
@@ -690,6 +731,7 @@ static void hle_MatchingSelectTarget(void) {   /* (id, mac, optLen, opt): a chil
 #ifdef METRO_FN_NET_BONUS
     memset(&g_fair, 0, sizeof g_fair);
 #endif
+    lane_forget();
     if (g_match.mode == 1) {   /* ACCEPT: under the guest's secret, carrying ours for it */
         g_pair.state = P_MEMBER;
         memcpy(g_pair.tx, k->secret, NET_SECRET);

@@ -134,6 +134,7 @@
 #define METRO_JUDGE_OFF_COMBO          0x00000110u  /* u32 current combo (272 -> MG+0x344BC) */
 #define METRO_JUDGE_OFF_SCORE          0x0000011Cu  /* u32 current score (284 -> MG+0x344C8) */
 #define METRO_JUDGE_OFF_HP             0x00000120u  /* f32 current HP/life (+0x124 is max_hp = 100.0f) */
+#define METRO_JUDGE_OFF_KEYS           176u         /* u8 keys held, bit = the panel's lane */
 #define METRO_JUDGE_OFF_COUNTS         0x00000128u  /* u32[14] judge buckets (296 -> MG+0x344D4):
                                                      * [1]=BREAK, [2]=MAX1%, [3]=MAX10%..[11]=MAX90%, [12]=MAX100% */
 

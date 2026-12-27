@@ -166,6 +166,7 @@
 #define METRO_JUDGE_OFF_MAX_COMBO      0x00000140u  /* the Judge fields move by +0x34 (CE 0x10C) */
 #define METRO_JUDGE_OFF_COMBO          0x00000144u  /* CE 0x110 */
 #define METRO_JUDGE_OFF_SCORE          0x00000158u  /* CE 0x11C */
+#define METRO_JUDGE_OFF_KEYS           180u         /* u8 keys held, CE 176 */
 #define METRO_JUDGE_OFF_COUNTS         0x00000164u  /* u32[14], CE 0x128 */
 #define METRO_MG_OFF_FEVER             0x000348C0u  /* CE 0x34824 */
 #define METRO_FEVER_OFF_ACTIVE         0x00000014u

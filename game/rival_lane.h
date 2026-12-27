@@ -1,6 +1,6 @@
 #ifndef METRO_RIVAL_LANE_H
 #define METRO_RIVAL_LANE_H
-#include <stdint.h>
+#include "net_lane.h"
 
 /* The small lane in the rival's panel (PSP pixels): box, judgment line, and the key row under it */
 #define METRO_RLANE_X0   367.f
@@ -17,6 +17,9 @@ int metro_rival_lane_column(uint32_t pattern, uint32_t code, float *x0, float *x
 int metro_rival_lane_span(int32_t dt, uint32_t len, float px, float *y0, float *y1);
 
 uint32_t metro_net_play_obj(void);                  /* net_adhoc.c; 0 before the first frame of a match */
+net_lane_his *metro_net_lane_theirs(void);          /* net_adhoc.c; NULL: nobody to show */
+/* my keys and the results of my notes, from the game's memory, into m; 0: not in a song */
+int  metro_rival_lane_mine(net_lane_mine *m, uint8_t *keys, uint16_t *total);
 void metro_rival_lane_over(void);                   /* the rival's GAME OVER was drawn in this frame */
 void metro_rival_lane_draw(float z);                /* box and notes, in the game's display list */
 void metro_rival_lane_combo(int side, uint32_t font);
