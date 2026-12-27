@@ -37,6 +37,8 @@ type stats struct {
 	sessions, rooms, matches int
 	meshServers, meshRooms   int // active neighbours and the rooms they advertise
 	maxRooms, maxKbps        int
+	port, router             string
+	cgnat, punch             string
 	output                   float64 // average, bit/s
 	memory                   uint64
 	goroutines               int
@@ -50,6 +52,10 @@ func (s *server) stats(now time.Time) stats {
 	st := stats{sessions: len(s.sessions), rooms: len(s.rooms), maxRooms: s.maxRooms, maxKbps: s.maxKbps,
 		output: s.bps, goroutines: runtime.NumGoroutine(), packets: s.packets, octets: s.octets,
 		drops: s.drops, refused: s.refused, at: now, started: s.started}
+	st.port, st.router, st.cgnat, st.punch = portUnknown, s.routed().state, s.cgnat(), s.punch()
+	if s.mesh != nil {
+		st.port = s.mesh.reach.state()
+	}
 	for _, r := range s.rooms {
 		if r.guest != nil {
 			st.matches++
@@ -72,18 +78,22 @@ func (s *server) stats(now time.Time) stats {
 type changes struct {
 	sessions, rooms, matches int
 	meshServers, meshRooms   int
+	port, router             string
+	cgnat, punch             string
 	drops                    drops
 	refused                  [len(reasons)]uint64
 }
 
 func (st *stats) changes() changes {
-	return changes{st.sessions, st.rooms, st.matches, st.meshServers, st.meshRooms, st.drops, st.refused}
+	return changes{st.sessions, st.rooms, st.matches, st.meshServers, st.meshRooms,
+		st.port, st.router, st.cgnat, st.punch, st.drops, st.refused}
 }
 
 func (st *stats) line() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "sessions=%d rooms=%d/%d matches=%d mesh=%d remote_rooms=%d output=%.0f/%d kbit/s dropped:",
-		st.sessions, st.rooms, st.maxRooms, st.matches, st.meshServers, st.meshRooms, st.output/1000, st.maxKbps)
+	fmt.Fprintf(&b, "sessions=%d rooms=%d/%d matches=%d mesh=%d remote_rooms=%d output=%.0f/%d kbit/s port=%s router=%s cgnat=%s punch=%s dropped:",
+		st.sessions, st.rooms, st.maxRooms, st.matches, st.meshServers, st.meshRooms, st.output/1000, st.maxKbps,
+		st.port, st.router, st.cgnat, st.punch)
 	for _, c := range st.drops.counts() {
 		fmt.Fprintf(&b, " %s=%d", c.name, c.n)
 	}

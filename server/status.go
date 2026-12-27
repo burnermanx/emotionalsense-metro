@@ -45,6 +45,10 @@ func statusText(st *stats, now time.Time) string {
 	line("matches", st.matches)
 	line("mesh_servers", st.meshServers)
 	line("mesh_rooms", st.meshRooms)
+	line("port", st.port)
+	line("router", st.router)
+	line("cgnat", st.cgnat)
+	line("punch", st.punch)
 	line("output_bps", int64(st.output))
 	line("output_limit_bps", int64(st.maxKbps)*1000)
 	for _, c := range st.drops.counts() {

@@ -85,9 +85,17 @@ func listen(address string) (*net.UDPConn, error) {
 }
 
 func socketServer(conn *net.UDPConn, maxRooms, maxKbps int) *server {
-	return newServer(maxRooms, maxKbps, func(p []byte, to netip.AddrPort) {
+	s := newServer(maxRooms, maxKbps, func(p []byte, to netip.AddrPort) {
 		conn.WriteToUDPAddrPort(p, to) // a lost datagram: the client repeats its request
 	})
+	ip := conn.LocalAddr().(*net.UDPAddr).IP
+	s.knock = func(p []byte, to netip.AddrPort) {
+		if other, err := net.ListenUDP("udp4", &net.UDPAddr{IP: ip}); err == nil {
+			other.WriteToUDPAddrPort(p, to)
+			other.Close()
+		}
+	}
+	return s
 }
 
 // safeHandle keeps one bad packet from taking every match down. The line never carries the packet.
@@ -263,6 +271,10 @@ func run() error {
 	log.Printf("listening on UDP port %d, max rooms %d, max %d kbit/s", conn.LocalAddr().(*net.UDPAddr).Port, c.maxRooms, c.maxKbps)
 	s := socketServer(conn, c.maxRooms, c.maxKbps)
 	s.router = &routed
+	s.port = conn.LocalAddr().(*net.UDPAddr).AddrPort().Port()
+	if pm != nil {
+		s.poke = pm.poke
+	}
 	if err := s.joinMesh(os.Getenv("METRO_MESH")); err != nil {
 		return err
 	}

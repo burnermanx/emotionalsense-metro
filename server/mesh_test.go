@@ -31,6 +31,7 @@ type network struct {
 	cut     func(from, to netip.AddrPort) bool
 	clients map[netip.AddrPort][][]byte // what arrived at whoever is not a server
 	rng     *mrand.Rand
+	nats    map[netip.Addr]*nat // who is behind a router, by address
 }
 
 type datagram struct {
@@ -56,14 +57,17 @@ func newNetwork(t *testing.T, entries ...netip.AddrPort) *network {
 // start runs a server at an address; starting again there is a restart.
 func (w *network) start(a netip.AddrPort) *server {
 	var s *server
-	s = newServer(500, 100_000, func(p []byte, to netip.AddrPort) {
-		if w.servers[a] != s {
-			return
+	from := func(port netip.AddrPort) func([]byte, netip.AddrPort) {
+		return func(p []byte, to netip.AddrPort) {
+			if w.servers[a] != s {
+				return
+			}
+			w.log = append(w.log, w.post(p, port, to, w.now.Add(w.delay)))
 		}
-		m := datagram{bytes.Clone(p), a, to, w.now.Add(w.delay)}
-		w.log = append(w.log, m)
-		w.queue = append(w.queue, m)
-	})
+	}
+	s = newServer(500, 100_000, from(a))
+	s.knock = from(netip.AddrPortFrom(a.Addr(), 50000)) // another socket
+	s.port = a.Port()
 	s.mesh = newMesh()
 	s.mesh.updates <- w.list
 	if _, ok := w.servers[a]; !ok {
@@ -73,6 +77,16 @@ func (w *network) start(a netip.AddrPort) *server {
 	s.tick(w.now)
 	w.deliver()
 	return s
+}
+
+// post puts a datagram on the way, through the sender's router.
+func (w *network) post(p []byte, from, to netip.AddrPort, at time.Time) datagram {
+	if n := w.nats[from.Addr()]; n != nil {
+		from = n.out(from, to)
+	}
+	m := datagram{bytes.Clone(p), from, to, at}
+	w.queue = append(w.queue, m)
+	return m
 }
 
 func (w *network) stop(a netip.AddrPort) {
@@ -91,10 +105,17 @@ func (w *network) deliver() {
 		if w.cut != nil && w.cut(m.from, m.to) || w.loss > 0 && w.rng.Float64() < w.loss {
 			continue
 		}
-		if s := w.servers[m.to]; s != nil {
+		to := m.to
+		if n := w.nats[to.Addr()]; n != nil {
+			var ok bool
+			if to, ok = n.in(m.from, to); !ok {
+				continue
+			}
+		}
+		if s := w.servers[to]; s != nil {
 			s.handle(bytes.Clone(m.p), m.from, w.now)
 		} else {
-			w.clients[m.to] = append(w.clients[m.to], m.p)
+			w.clients[to] = append(w.clients[to], m.p)
 		}
 	}
 }
@@ -135,13 +156,17 @@ type player struct {
 // ask sends one packet and returns what came back.
 func (p *player) ask(kind byte, body ...byte) [][]byte {
 	p.w.clients[p.addr] = nil
-	p.w.queue = append(p.w.queue, datagram{packet(kind, p.token, body), p.addr, p.server, p.w.now})
+	p.w.post(packet(kind, p.token, body), p.addr, p.server, p.w.now)
 	p.w.run(2*p.w.delay + step)
 	return p.w.clients[p.addr]
 }
 
 func (w *network) join(server netip.AddrPort, id int, edition byte) *player {
-	p := &player{w: w, addr: node4(30, 0, byte(id), 1), server: server, token: nonceOf(byte(id))}
+	return w.joinAt(node4(30, 0, byte(id), 1), server, id, edition)
+}
+
+func (w *network) joinAt(addr, server netip.AddrPort, id int, edition byte) *player {
+	p := &player{w: w, addr: addr, server: server, token: nonceOf(byte(id))}
 	for _, m := range p.ask(kindHello, make([]byte, 16)...) {
 		if m[5] != kindChallenge {
 			continue

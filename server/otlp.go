@@ -33,6 +33,16 @@ type obj = map[string]any
 
 func text(k, v string) obj { return obj{"key": k, "value": obj{"stringValue": v}} }
 
+// reached marks a point with what the check from outside came to.
+func reached(point obj, st *stats) obj {
+	state := st.port
+	if st.cgnat == "yes" && state != portOpen {
+		state = "cgnat"
+	}
+	point["attributes"] = []obj{text("state", state)}
+	return point
+}
+
 // payload is the ExportMetricsServiceRequest in its JSON form: 64-bit integers go as text.
 func payload(st *stats, instance string) []byte {
 	now := strconv.FormatInt(st.at.UnixNano(), 10)
@@ -59,6 +69,7 @@ func payload(st *stats, instance string) []byte {
 		gauge("metro.rooms.limit", "", uint64(st.maxRooms)),
 		gauge("metro.mesh.servers", "", uint64(st.meshServers)),
 		gauge("metro.mesh.rooms", "", uint64(st.meshRooms)),
+		obj{"name": "metro.port", "unit": "", "gauge": obj{"dataPoints": []obj{reached(point(1), st)}}},
 		gauge("metro.output.rate", "bit/s", uint64(st.output)),
 		gauge("metro.output.limit", "bit/s", uint64(st.maxKbps)*1000),
 		sum("metro.packets", "", "direction", []count{{"in", st.packets[0]}, {"out", st.packets[1]}}),

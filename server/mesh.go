@@ -55,6 +55,8 @@ type node struct {
 	seenAs netip.AddrPort // this server, as the neighbour saw it (PEER_OK)
 	closed bool           // it says nobody can reach it
 	rate   bucket
+	checks bucket           // CHECKs passed on for it
+	peers  []netip.AddrPort // its last PEERS
 
 	nextAnnounce, nextPeers, peersAt time.Time
 	rooms                            []remoteRoom
@@ -86,6 +88,7 @@ type mesh struct {
 	dials   []*attempt
 
 	hellos, peers bucket
+	reach         reach
 }
 
 func newMesh() *mesh {
@@ -194,7 +197,9 @@ func (s *server) servers(c *session) {
 	var addrs []netip.AddrPort
 	if s.mesh != nil {
 		for _, n := range s.mesh.active() {
-			addrs = append(addrs, n.addr)
+			if !n.closed {
+				addrs = append(addrs, n.addr)
+			}
 		}
 	}
 	s.out(packet(kindServerList, c.token[:], serverList(addrs)), c.addr)
@@ -227,7 +232,9 @@ func (s *server) meshPacket(kind byte, key, body, p []byte, from netip.AddrPort,
 			n.seenAs = readAddr(body[ed25519.PublicKeySize:])
 			d.state = dialDone
 		}
-	case kindAnnounce, kindPeers:
+	case kindKnock:
+		s.knocked(key, from)
+	case kindAnnounce, kindPeers, kindCheck:
 		s.meshSigned(kind, key, body, p, from, now)
 	default:
 		return false
@@ -300,7 +307,7 @@ func (s *server) meshRegister(from netip.AddrPort, key []byte, nonce [keyLen]byt
 	return n
 }
 
-// meshSigned takes an ANNOUNCE or PEERS. The cheap checks come first: whoever does not see the traffic
+// meshSigned takes an ANNOUNCE, PEERS or CHECK. The cheap checks come first: whoever does not see the traffic
 // cannot make the server verify signatures.
 func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPort, now time.Time) {
 	m := s.mesh
@@ -320,12 +327,17 @@ func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPor
 	var rooms []remote
 	var addrs []netip.AddrPort
 	var ok bool
-	if kind == kindAnnounce {
+	switch kind {
+	case kindAnnounce:
 		if list[0]&^annClosed == 0 {
 			rooms, ok = readRooms(list[1:])
 		}
-	} else if addrs, ok = readServers(list); ok && !n.peersAt.IsZero() && now.Sub(n.peersAt) < peersMin {
-		return
+	case kindPeers:
+		if addrs, ok = readServers(list); ok && !n.peersAt.IsZero() && now.Sub(n.peersAt) < peersMin {
+			return
+		}
+	default:
+		ok = true // parse() checked it
 	}
 	if !ok {
 		s.drops.malformed++
@@ -337,7 +349,8 @@ func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPor
 	}
 	first := !n.active
 	n.got, n.seen, n.active = number, now, true
-	if kind == kindAnnounce {
+	switch kind {
+	case kindAnnounce:
 		n.closed = list[0]&annClosed != 0
 		for _, r := range rooms {
 			r.notice = bytes.Clone(r.notice) // p is the read buffer
@@ -345,16 +358,17 @@ func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPor
 				n.rooms[i] = remoteRoom{r, now}
 			} else if len(n.rooms) < maxNodeRooms {
 				n.rooms = append(n.rooms, remoteRoom{r, now})
-			} else {
 			}
 		}
-	} else {
-		n.peersAt = now
+	case kindPeers:
+		n.peersAt, n.peers = now, addrs
 		for _, a := range addrs {
 			if len(m.dials) < maxDials && m.usable(a) && m.node(a) == nil && m.dial(a) == nil {
 				m.dials = append(m.dials, &attempt{addr: a, next: now})
 			}
 		}
+	case kindCheck:
+		s.meshCheck(n, list, now)
 	}
 	if first {
 		s.meshSendPeers(n, now)
@@ -365,7 +379,7 @@ func (s *server) meshSendPeers(n *node, now time.Time) {
 	m := s.mesh
 	var addrs []netip.AddrPort
 	for _, x := range m.active() {
-		if x != n {
+		if x != n && !x.closed {
 			addrs = append(addrs, x.addr)
 		}
 	}
@@ -414,7 +428,14 @@ func (s *server) meshDial(now time.Time) {
 	m.dials = slices.DeleteFunc(m.dials, func(d *attempt) bool {
 		return !d.entry && !d.gaveUp.IsZero() && now.Sub(d.gaveUp) >= forgetAfter
 	})
+	hold := m.reach.holding(now)
+	if hold && (now.Before(m.reach.nextHop) || len(m.active()) > 0) {
+		return
+	}
 	for _, entry := range []bool{true, false} {
+		if hold && !entry {
+			return
+		}
 		for _, d := range m.dials {
 			if d.entry != entry || d.self || !d.gaveUp.IsZero() || now.Before(d.next) || m.node(d.addr) != nil {
 				continue
@@ -431,6 +452,10 @@ func (s *server) meshDial(now time.Time) {
 			d.next = now.Add(min(firstRetry<<min(d.tries, 6), maxRetry))
 			d.tries++
 			s.out(packet(kindHello, d.nonce[:], make([]byte, keyLen)), d.addr)
+			if hold {
+				m.reach.nextHop = now.Add(entryEvery)
+				return
+			}
 		}
 	}
 }
@@ -460,6 +485,7 @@ func (s *server) meshTick(now time.Time) {
 		}
 		return true
 	})
+	s.reachTick(now)
 	s.meshDial(now)
 	s.meshAnnounce(now)
 }
@@ -479,10 +505,10 @@ func (s *server) meshAnnounce(now time.Time) {
 				}
 			}
 			for chunk := range slices.Chunk(mine, announceRooms) {
-				lists = append(lists, announceList(false, chunk))
+				lists = append(lists, announceList(m.reach.port == portClosed, chunk))
 			}
 			if lists == nil {
-				lists = [][]byte{announceList(false, nil)} // a sign of life
+				lists = [][]byte{announceList(m.reach.port == portClosed, nil)} // a sign of life
 			}
 		}
 		for _, list := range lists {

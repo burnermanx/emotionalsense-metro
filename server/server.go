@@ -78,6 +78,9 @@ type drops struct{ source, malformed, rate, auth, nopeer, panics uint64 }
 
 type server struct {
 	send     func(p []byte, to netip.AddrPort)
+	knock    func(p []byte, to netip.AddrPort) // from a port nobody was written to
+	port     uint16                            // listened on, for the log
+	poke     chan struct{}                     // asks the router again; may be nil
 	maxRooms int
 	maxKbps  int
 
@@ -89,6 +92,7 @@ type server struct {
 	seed                          maphash.Seed
 	hellos, badCodes              [ipSlots]bucket // by hash of the address: memory does not grow with spoofed ones
 	allHellos, allOpens, allCodes bucket
+	knocks                        bucket
 
 	sent     int // bytes since the last tick
 	lastTick time.Time
@@ -103,7 +107,7 @@ type server struct {
 }
 
 func newServer(maxRooms, maxKbps int, send func([]byte, netip.AddrPort)) *server {
-	s := &server{send: send, maxRooms: maxRooms, maxKbps: maxKbps,
+	s := &server{send: send, knock: send, maxRooms: maxRooms, maxKbps: maxKbps,
 		sessions: map[netip.AddrPort]*session{}, seed: maphash.MakeSeed()}
 	rand.Read(s.secret[:])
 	return s
