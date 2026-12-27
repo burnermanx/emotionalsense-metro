@@ -95,4 +95,7 @@ feature: off unless the variable is set, no launcher option, no warning to the p
 - **Black Square:** the three play options (wrong key, green notes, analog intro) do nothing in a Network match
   (`docs/bs-play-options.md`). `scripts/routes/bs_network_menu.script` walks from the title to the Network menu; it needs
   the variable, so it is not part of the script battery.
+- **The rival's panel (Clazziquai only):** in a match it is drawn tall and on the right on both machines, with the
+  guest's own values on the left (`game/rival_panel.c`, `tests/test_rival_panel.c`).
+  `EMOTIONALSENSE_METRO_RIVAL=original` draws it as the disc does.
 - Without the variable, entering Network freezes the game (it did before this test mode too).
