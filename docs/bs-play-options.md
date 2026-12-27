@@ -17,6 +17,9 @@ Precedência: CLI > variável de ambiente > `launcher.json` > padrão. Todas val
 (valem na próxima música) e aparecem no launcher na aba Regras, só quando a edição escolhida é o Black Square.
 O código está em `game/bsplay.c`; os endereços, em `game/editions/bs_kr.h` (BS-KR 1.13).
 
+No **Network** (modo de teste, `docs/diagnostics.md`) as três ficam desligadas: os dois jogadores jogam pelas regras do
+disco (byte de modo `10`).
+
 ## O que o disco faz (medido)
 
 - **Nota de abertura.** Toda fase tem uma nota na pista analógica (pista 13) com tipo 10 no tick 768, exatamente uma por

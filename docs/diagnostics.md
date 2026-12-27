@@ -41,7 +41,8 @@ Two choices: **Open folder** (opens the report's folder in the file manager) and
 ## Network mode prototype (test only)
 
 `game/net_adhoc.c` and `game/net_link.c` stand in for the PSP's ad hoc libraries over UDP, so two machines on the same
-local network (or two instances on one computer) can play the Clazziquai Edition's Network mode. Not a finished
+local network (or two instances on one computer) can play the Network mode of the Clazziquai Edition or of Black Square
+(KR), each only with itself. Not a finished
 feature: off unless the variable is set, no launcher option, no warning to the player.
 
 - `EMOTIONALSENSE_METRO_NET=lan` uses the private network the computer is on (IPv4); `=local` only 127.0.0.0/8, for
@@ -72,9 +73,11 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   never change, so a room notice of another version is still recognised and reported. Every packet the game reads is checked first (`game/net_msg.c`, `tests/test_net_msg.c`):
   channel, then messages with a fixed size per type, sent by the right side, with the player byte, the sender's
   address and every field the game uses as an index, a count or a string in range. The room notice is checked too.
-  CE-KR only: an edition without the table leaves the network off. Still unchecked: info byte 41 of messages 04/05 (a
+  CE-KR and BS-KR only (their edition byte is 1 and 2): an edition without the table leaves the network off. Black
+  Square has five key modes in Network (values 1 to 5), Clazziquai four (1 to 4). Still unchecked: info byte 41 of messages 04/05 (a
   pointer table index of unknown size) and byte 11 of the room notice (its reader was not found).
-- **Same notes on both sides:** the room notice carries one byte with what changes the charts (Link Charts, Season 2).
+- **Same notes on both sides:** the room notice carries one byte with what changes the charts (Link Charts, Season 2;
+  on Black Square, its Install Data instead of Season 2).
   A room that differs, or one of another protocol version, is not listed or joined: a box in the game says what differs
   (once per search) and the log has `net: room refused: ...`. Unlocked songs, saves and file contents are not compared.
 - **Autoplay** (`EMOTIONALSENSE_METRO_AUTOPLAY=1`) does nothing while the Network is open (`autoplay: off in the
@@ -89,4 +92,7 @@ feature: off unless the variable is set, no launcher option, no warning to the p
 - **Testing a bad network (Linux, no root):** inside `unshare -Urn`, join two network namespaces with a `veth` pair, run
   one instance with `=lan` in each, and on both ends add, for example,
   `tc qdisc add dev <veth> root netem delay 50ms 10ms loss 5% duplicate 5%` (the delay is one way).
+- **Black Square:** the three play options (wrong key, green notes, analog intro) do nothing in a Network match
+  (`docs/bs-play-options.md`). `scripts/routes/bs_network_menu.script` walks from the title to the Network menu; it needs
+  the variable, so it is not part of the script battery.
 - Without the variable, entering Network freezes the game (it did before this test mode too).
