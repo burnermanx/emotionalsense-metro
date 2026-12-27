@@ -40,6 +40,11 @@ Mapeados via `EMOTIONALSENSE_TEX_DUMP` (título, seleção de modo/música, paus
 - `0xb68b249335656c16` (`128×16`): barra de velocidade (`L` e `R`).
 - `0x715f0a6a82cf075c` (`128×64`): rodapé do mapa do Club Tour (`□`, `✕`, `○`).
 - `0xd53a62765d6ac16f` (`128×64`): `✕` e `○` dos popups do Club Tour.
+- `0xc1aadb1851c9a55a` (`256×256`): menu do Network e "CANCEL" ao conectar (`○`, `✕`).
+- `0xc75231ba2da4742b` (`128×64`): rodapé da sala (`□`, `✕`, `○`, pílulas `SELECT` e `START`; a de `START` não apareceu nas telas percorridas).
+- `0xb58b54a17ef617d4` (`64×32`): `△` do `EFFECTOR` na sala.
+- `0xd960cf331aea4281` (`128×128`): `EQUIPMENT` (`✕`, `○`).
+- `0x5ee4d3db165d41f9` (`256×256`): pílula `START` do `HANDICAP` (legível com o ícone de menu).
 
 ## Black Square (BS-KR, Rodada 34)
 Mesmo mecanismo (`game/buttons.c`), regras próprias em `game/editions/bs_kr_glyphs.inc` (`METRO_GLYPH_RULES_INC`, flag `METRO_HAS_BUTTONS`): 15 regras em 7 texturas, só números. As chaves vieram de `EMOTIONALSENSE_TEX_DUMP` e `EMOTIONALSENSE_DRAW_TRACE` nas telas do próprio disco (rotas `scripts/dump/bs_kr/`), e os retângulos de uma análise de componentes conexos do alfa dos PNGs do dump (fora do repositório). O rodapé do BS é em coreano ("□ 장비 ✕ 취소 ○ 결정"); o texto não é tocado, só os ícones.

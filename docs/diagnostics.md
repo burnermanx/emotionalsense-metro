@@ -46,6 +46,7 @@ feature: off unless the variable is set, no launcher option, no warning to the p
 
 - `EMOTIONALSENSE_METRO_NET=lan` uses the private network the computer is on (IPv4); `=local` only 127.0.0.0/8, for
   two instances on one computer (each needs its own data folder). Unset, the single-player stubs stay as before.
+- The Network plays by the disc's rules on both ends, whatever the Respect options say (`docs/respect-options.md`).
 - Sockets exist only while the game is in Network and are closed when it leaves. Each session draws a new random
   address. No outside server, no typed IP, no IPv6.
 - **Ports:** UDP 47300 (room notices, shared by the instances) and the first free one of 47301 to 47309. A firewall

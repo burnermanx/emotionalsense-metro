@@ -16,6 +16,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 - Test aid, off by default: `EMOTIONALSENSE_METRO_NET=lan` (or `local`) lets two machines on the same network, or two instances on one computer, play the Clazziquai Edition's Network mode over UDP 47300-47309, only while the game is in Network (`docs/diagnostics.md`). It replaces `EMOTIONALSENSE_METRO_NET_ID`. Not a multiplayer feature yet.
 - That test mode checks every packet and room notice it receives (version, edition, type, size, sender and field ranges) before the game reads it.
+- In the Network both players now play by the game's original rules, as in the Club Tour: the Respect speed, Fever, score and judgment options do not apply there.
+- The Network screens show your controller's buttons instead of the PSP symbols.
 
 ## [0.2.0] - 2026-12-26
 
