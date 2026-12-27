@@ -110,8 +110,15 @@ func status(path string, out, errOut io.Writer) int {
 }
 
 // watch calls die when the loop has published nothing for limit, and returns.
-func watch(latest *atomic.Pointer[stats], every, limit time.Duration, die func()) {
-	for range time.Tick(every) {
+func watch(latest *atomic.Pointer[stats], every, limit time.Duration, die func(), stop <-chan struct{}) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+		}
 		if time.Since(latest.Load().at) > limit {
 			die()
 			return
@@ -124,7 +131,11 @@ func (s *server) monitor(c config) (stop func()) {
 	s.started = time.Now()
 	st := s.stats(s.started)
 	s.latest.Store(&st)
-	go watch(&s.latest, 10*time.Second, deadAfter, func() { log.Fatal("the server loop stalled") })
+	done := make(chan struct{})
+	go watch(&s.latest, 10*time.Second, deadAfter, func() { log.Fatal("the server loop stalled") }, done)
+	if c.metrics != "" {
+		go export(&s.latest, c.metrics, exportEvery, exportTimeout, done)
+	}
 	path, err := socketPath(c.listen)
 	var l net.Listener
 	if err == nil {
@@ -135,7 +146,7 @@ func (s *server) monitor(c config) (stop func()) {
 			err = op.Err // without the address
 		}
 		log.Printf("status is not available: %v", err)
-		return func() {}
+		return func() { close(done) }
 	}
-	return func() { l.Close() }
+	return func() { close(done); l.Close() }
 }

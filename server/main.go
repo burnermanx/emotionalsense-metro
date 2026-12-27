@@ -25,6 +25,7 @@ const (
 type config struct {
 	listen            string
 	maxRooms, maxKbps int
+	metrics           string // where OTLP metrics go; empty: nowhere
 }
 
 func loadConfig(getenv func(string) string) (config, error) {
@@ -49,6 +50,12 @@ func loadConfig(getenv func(string) string) (config, error) {
 			return c, fmt.Errorf("%s=%q: want a whole number from %d to %d", o.name, v, o.min, o.max)
 		}
 		*o.to = n
+	}
+	if v := getenv("OTEL_EXPORTER_OTLP_ENDPOINT"); v != "" {
+		var err error
+		if c.metrics, err = metricsURL(v); err != nil {
+			return c, err
+		}
 	}
 	return c, nil
 }

@@ -18,7 +18,7 @@ func TestProgram(t *testing.T) {
 	if *bin == "" {
 		t.Skip("no -bin")
 	}
-	for _, bad := range []string{"METRO_MAX_ROOMS=0", "METRO_MAX_KBPS=x", "METRO_LISTEN=nonsense"} {
+	for _, bad := range []string{"METRO_MAX_ROOMS=0", "METRO_MAX_KBPS=x", "METRO_LISTEN=nonsense", "OTEL_EXPORTER_OTLP_ENDPOINT=nonsense"} {
 		cmd := exec.Command(*bin)
 		cmd.Env = []string{bad}
 		out, err := cmd.CombinedOutput()

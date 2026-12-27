@@ -125,7 +125,7 @@ func TestWatchdog(t *testing.T) {
 	at := time.Now()
 	latest.Store(&stats{at: at})
 	died := make(chan time.Duration, 1)
-	go watch(&latest, 5*time.Millisecond, 50*time.Millisecond, func() { died <- time.Since(at) })
+	go watch(&latest, 5*time.Millisecond, 50*time.Millisecond, func() { died <- time.Since(at) }, nil)
 	select {
 	case d := <-died:
 		if d < 50*time.Millisecond {
@@ -158,7 +158,7 @@ func TestNothingLeaks(t *testing.T) {
 	status(path, &out, &out)
 	b.ask(packet(kindLeave, b.token, room.id[:]), kindState)
 	a.expect(kindState)
-	shown := logged.String() + st.line() + out.String()
+	shown := logged.String() + st.line() + out.String() + exported(st)
 	secrets := []string{"127.0.0.", server.String(), strconv.Itoa(a.conn.LocalAddr().(*net.UDPAddr).Port), room.code,
 		notice, "secret-data"}
 	for _, key := range [][]byte{a.token, b.token, room.id[:], nonceOf(1)} {
