@@ -68,11 +68,21 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   does not see the match's traffic from interfering. It does **not** protect from one that does (a sniffer on the same
   network can copy it, end the match or take a free room), and nothing is encrypted. Use it on a network you trust.
 - **Packets:** another protocol version or edition, unknown kinds and wrong sizes are dropped
-  (`tests/test_net_link.c`); build 2 does not talk to build 1. Every packet the game reads is checked first (`game/net_msg.c`, `tests/test_net_msg.c`):
+  (`tests/test_net_link.c`). The protocol is version 3; it does not talk to 1 or 2. The first 7 bytes of the header
+  never change, so a room notice of another version is still recognised and reported. Every packet the game reads is checked first (`game/net_msg.c`, `tests/test_net_msg.c`):
   channel, then messages with a fixed size per type, sent by the right side, with the player byte, the sender's
   address and every field the game uses as an index, a count or a string in range. The room notice is checked too.
   CE-KR only: an edition without the table leaves the network off. Still unchecked: info byte 41 of messages 04/05 (a
   pointer table index of unknown size) and byte 11 of the room notice (its reader was not found).
+- **Same notes on both sides:** the room notice carries one byte with what changes the charts (Link Charts, Season 2).
+  A room that differs, or one of another protocol version, is not listed or joined: a box in the game says what differs
+  (once per search) and the log has `net: room refused: ...`. Unlocked songs, saves and file contents are not compared.
+- **Autoplay** (`EMOTIONALSENSE_METRO_AUTOPLAY=1`) does nothing while the Network is open (`autoplay: off in the
+  Network`).
+- **Leaving the app (Android):** leaving while in a room or a match ends it (the rival gets a goodbye) and the player is
+  told on return (`net: left the app, match ended`). SDL holds the game's thread while the app is in the background, so
+  the goodbye may only go out on return; until then the rival waits for the 15 s of silence (not measured on a device).
+  Pause buttons do not pause a Network song, as on the PSP.
 - `EMOTIONALSENSE_METRO_TRACE_NET=1` logs `net: t=<ms> <what> peer=<last byte of the address> len=<n> <hex>` for every
   packet and matching event (`send` and `recv` once per message, not per resend). When the sockets close, a line says
   how many messages were sent again and how many discarded on arrival. The logs hold the game's packets: keep them out of the repository and out of reports.
