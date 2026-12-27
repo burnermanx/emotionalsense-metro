@@ -35,10 +35,18 @@
 #endif
 
 /* EMOTIONALSENSE_METRO_AUTOPLAY=1 (a dump-route aid, off by default): GPI bit 7 turns on the game's own debug autoplay
- * (docs/timing-ce.md), so a scripted route finishes a song and reaches the Result screen. */
+ * (docs/timing-ce.md), so a scripted route finishes a song and reaches the Result screen. Off in the Network. */
 static void hle_GetGPI(void) {
     const char *v = getenv("EMOTIONALSENSE_METRO_AUTOPLAY");
-    psp_ret(v && *v && strcmp(v, "0") ? 128 : 0);
+    const int on = v && *v && strcmp(v, "0");
+    if (on && metro_net_active()) {   /* it would score against a person */
+        static int said;
+        if (!said) psp_log("autoplay: off in the Network\n");
+        said = 1;
+        psp_ret(0);
+        return;
+    }
+    psp_ret(on ? 128 : 0);
 }
 static void hle_ok(void) { psp_ret(SCE_KERNEL_ERROR_OK); }
 
