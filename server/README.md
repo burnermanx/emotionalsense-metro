@@ -45,8 +45,9 @@ network's), on an AMD Ryzen 7 5800X3D. Each player sends 60 packets of 100 bytes
 |---|---|---|---|---|
 | Idle | 0.1 to 0.3% | 5 MiB (15 MiB) | 0 | |
 | 4 matches, 10 s | 0.4% | 8 MiB (15 MiB) | 0.58 Mbit/s | 0 |
+| 100 matches, 120 s | 4.3% | 8 MiB (15 MiB) | 14.7 Mbit/s | 0 of 1440000 |
 
-100 matches have not been measured yet. To measure any number of them:
+To measure any number of matches:
 
     go test -run '^TestLoad$' -v -target 127.0.0.1:47310 -matches 100 -seconds 120 .
 
