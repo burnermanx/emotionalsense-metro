@@ -24,7 +24,11 @@ func startServer(t testing.TB) (netip.AddrPort, *net.UDPConn) {
 }
 
 func dial(t testing.TB, server netip.AddrPort) *peer {
-	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	return dialFrom(t, server, net.IPv4(127, 0, 0, 1))
+}
+
+func dialFrom(t testing.TB, server netip.AddrPort, ip net.IP) *peer {
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: ip})
 	if err != nil {
 		t.Fatal(err)
 	}

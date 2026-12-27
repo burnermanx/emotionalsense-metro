@@ -32,6 +32,20 @@ takes the place of `METRO_PORT`.
 With `OTEL_EXPORTER_OTLP_ENDPOINT` set, counts are sent every 15 s by OTLP over HTTP (JSON), without
 authentication. [grafana/metro-server.json](grafana/metro-server.json) is a dashboard for them.
 
+## Load
+
+Measured with the image and the limits of `compose.yml`, over loopback (the server's own cost, not a
+network's), on an AMD Ryzen 7 5800X3D. Each player sends 60 packets of 100 bytes a second.
+
+| | CPU (of one core) | Memory (peak) | Bandwidth each way, with headers | Lost |
+|---|---|---|---|---|
+| Idle | 0.1 to 0.3% | 5 MiB (15 MiB) | 0 | |
+| 4 matches, 10 s | 0.4% | 8 MiB (15 MiB) | 0.58 Mbit/s | 0 |
+
+100 matches have not been measured yet. To measure any number of them:
+
+    go test -run '^TestLoad$' -v -target 127.0.0.1:47310 -matches 100 -seconds 120 .
+
 ## Limits and privacy
 
 The per-address and per-session limits are in [PROTOCOL.md](PROTOCOL.md#limits). The server ends
