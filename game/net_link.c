@@ -13,7 +13,8 @@ int metro_net_parse(const uint8_t *p, size_t n, uint8_t edition, net_msg *out) {
     case NL_HELLO: if (len > NET_OPT_MAX) return 0; break;
     case NL_JOIN: case NL_ACCEPT: if (len != NET_SECRET) return 0; break;
     case NL_CANCEL: case NL_BYE: case NL_PING: if (len != 0) return 0; break;
-    case NL_PDP: if (len < 4 + 1 || len > 4 + NET_DATA_MAX) return 0; break;
+    case NL_PDP: case NL_PDPR: if (len < NET_PDP_HEAD + 1 || len > NET_PDP_HEAD + NET_DATA_MAX) return 0; break;
+    case NL_ACK: if (len != 2) return 0; break;
     default: return 0;
     }
     out->kind = kind; out->len = (uint16_t)len; out->mac = p + 9; out->secret = p + 15; out->data = p + NET_HEADER;
@@ -23,7 +24,7 @@ int metro_net_parse(const uint8_t *p, size_t n, uint8_t edition, net_msg *out) {
 int metro_net_build(uint8_t *p, uint8_t edition, uint8_t kind, const uint8_t mac[6], const uint8_t secret[NET_SECRET],
                     const void *data, int len) {
     net_msg m;
-    if (len < 0 || len > 4 + NET_DATA_MAX) return 0;
+    if (len < 0 || len > NET_PDP_HEAD + NET_DATA_MAX) return 0;
     memcpy(p, "MTRN", 4);
     p[4] = NET_VERSION; p[5] = edition; p[6] = kind; p[7] = (uint8_t)len; p[8] = (uint8_t)(len >> 8);
     memcpy(p + 9, mac, 6);

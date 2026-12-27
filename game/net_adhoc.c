@@ -3,6 +3,7 @@
 #include "net_adhoc.h"
 #include "net_link.h"
 #include "net_msg.h"
+#include "net_rel.h"
 #include "edition.h"
 
 #include <psprecomp/dispatch.h>
@@ -50,6 +51,7 @@ static struct { uint32_t mode, handler, last_hello, last_ping; int created, runn
 static struct known { int used; uint8_t mac[6], secret[NET_SECRET]; net_addr addr; uint32_t seen, told; } g_known[KNOWN];
 /* the one on the other side. tx goes in our packets, rx must come in theirs */
 static struct { int state; uint8_t mac[6], tx[NET_SECRET], rx[NET_SECRET]; net_addr addr; uint32_t seen, window, count; } g_pair;
+static net_rel g_rel;
 static struct { uint8_t event, optlen, mac[6], opt[NET_OPT_MAX]; } g_ev[EV_QUEUE];
 static int g_ev_head, g_ev_count;
 
@@ -129,6 +131,13 @@ static struct known *remember(const net_msg *m, const net_addr *from, const uint
 
 static void pair_send(uint8_t kind, const void *data, int len) { metro_net_link_send(&g_pair.addr, kind, g_pair.tx, data, len); }
 
+/* one message of the game, as NL_PDP or NL_PDPR: the number, then the ports and the bytes */
+static void send_pdp(uint8_t kind, uint16_t seq, const uint8_t *body, int len) {
+    uint8_t buf[NET_PDP_HEAD + NET_DATA_MAX] = { (uint8_t)seq, (uint8_t)(seq >> 8) };
+    memcpy(buf + 2, body, (size_t)len);
+    pair_send(kind, buf, len + 2);
+}
+
 static void pair_drop(int event) {
     g_pair.state = P_NONE;
     if (event) push_event(event, g_pair.mac, NULL, 0);
@@ -197,18 +206,25 @@ static void from_pair(const net_msg *m) {
         break;
     case NL_CANCEL: pair_drop(g_match.mode == 2 ? EV_DENY : EV_CANCEL); break;
     case NL_BYE: if (g_pair.state == P_MEMBER) pair_drop(EV_BYE); break;
-    case NL_PDP: {
-        uint32_t sport = m->data[0] | (uint32_t)m->data[1] << 8, dport = m->data[2] | (uint32_t)m->data[3] << 8;
-        if (g_pair.state != P_MEMBER || !g_pdp_port || dport != g_pdp_port) break;
-        trace("recv", g_pair.mac[5], m->data + 4, m->len - 4);
-        if (g_pdp_count == PDP_QUEUE) { refused("PDP queue full"); break; }
+    case NL_PDP: case NL_PDPR: {
+        uint16_t seq = (uint16_t)(m->data[0] | m->data[1] << 8);
+        uint32_t sport = m->data[2] | (uint32_t)m->data[3] << 8, dport = m->data[4] | (uint32_t)m->data[5] << 8;
+        int len = m->len - NET_PDP_HEAD;
+        if (g_pair.state != P_MEMBER) break;
+        int open = g_pdp_port && dport == g_pdp_port, room = open && g_pdp_count < PDP_QUEUE;
+        if (open && !room) refused("PDP queue full");
+        if (!metro_net_rel_take(&g_rel, m->kind == NL_PDPR, seq, room)) break;
+        trace("recv", g_pair.mac[5], m->data + NET_PDP_HEAD, len);
         int i = (g_pdp_head + g_pdp_count++) % PDP_QUEUE;
         memcpy(g_pdp[i].mac, g_pair.mac, 6);
         g_pdp[i].sport = (uint16_t)sport;
-        g_pdp[i].len = (uint8_t)(m->len - 4);
-        memcpy(g_pdp[i].data, m->data + 4, (size_t)(m->len - 4));
+        g_pdp[i].len = (uint8_t)len;
+        memcpy(g_pdp[i].data, m->data + NET_PDP_HEAD, (size_t)len);
         break;
     }
+    case NL_ACK:
+        if (g_pair.state == P_MEMBER) metro_net_rel_ack(&g_rel, (uint16_t)(m->data[0] | m->data[1] << 8), t);
+        break;
     default: break;   /* NL_PING only refreshes `seen` */
     }
 }
@@ -226,6 +242,11 @@ static void receive(void) {
             from_pair(&m);
         else
             from_stranger(&m, &from);
+    }
+    uint16_t expected;   /* one confirmation for all that just arrived */
+    if (g_pair.state == P_MEMBER && metro_net_rel_ack_due(&g_rel, &expected)) {
+        const uint8_t ack[2] = { (uint8_t)expected, (uint8_t)(expected >> 8) };
+        pair_send(NL_ACK, ack, 2);
     }
 }
 
@@ -261,6 +282,12 @@ void metro_net_tick(void) {
         }
         if (g_pair.state == P_MEMBER) {
             if (t - g_match.last_ping >= PING_MS) { g_match.last_ping = t; pair_send(NL_PING, NULL, 0); }
+            for (int i = 0, n = metro_net_rel_due(&g_rel, t); i < n; i++) {
+                uint16_t seq;
+                int len;
+                const uint8_t *body = metro_net_rel_pending(&g_rel, i, &seq, &len);
+                send_pdp(NL_PDPR, seq, body, len);
+            }
             if (t - g_pair.seen > TIMEOUT_MS) pair_drop(EV_TIMEOUT);
         }
     }
@@ -291,7 +318,7 @@ static void net_close(void) {
     g_open = 0;
     g_pdp_port = 0;
     g_pdp_head = g_pdp_count = 0;
-    psp_log("net: closed\n");
+    psp_log("net: closed, %u messages sent again, %u discarded on arrival\n", (unsigned)g_rel.resent, (unsigned)g_rel.dropped);
 }
 
 /* the game gives up on the mode when sceNetInit fails */
@@ -306,6 +333,7 @@ static void hle_NetInit(void) {
         memset(&g_match, 0, sizeof g_match);
         memset(&g_pair, 0, sizeof g_pair);
         memset(g_known, 0, sizeof g_known);
+        memset(&g_rel, 0, sizeof g_rel);
         g_ev_head = g_ev_count = 0;
         const uint8_t *m = metro_net_link_mac();
         psp_log("net: open (%s), UDP %d and %d, address %02x:%02x:%02x:%02x:%02x:%02x\n", g_local ? "local" : "lan",
@@ -374,7 +402,16 @@ static void hle_PdpSend(void) {         /* (id, mac, port, data, len, timeout, n
         uint8_t buf[4 + NET_DATA_MAX] = { (uint8_t)g_pdp_port, (uint8_t)(g_pdp_port >> 8), (uint8_t)dport, (uint8_t)(dport >> 8) };
         for (uint32_t i = 0; i < len; i++) buf[4 + i] = (uint8_t)psp_read8(src + i);
         trace("send", g_pair.mac[5], buf + 4, (int)len);
-        pair_send(NL_PDP, buf, (int)len + 4);
+        uint16_t seq;
+        if (!metro_net_rel_guaranteed(buf + 4, (int)len))
+            send_pdp(NL_PDP, metro_net_rel_loose(&g_rel), buf, (int)len + 4);
+        else if (metro_net_rel_push(&g_rel, buf, (int)len + 4, now_ms(), &seq))
+            send_pdp(NL_PDPR, seq, buf, (int)len + 4);
+        else {
+            refused("the rival confirms nothing, dropped");
+            pair_send(NL_BYE, NULL, 0);
+            pair_drop(EV_TIMEOUT);
+        }
     }
     psp_ret(0);
 }
@@ -478,6 +515,7 @@ static void hle_MatchingSelectTarget(void) {   /* (id, mac, optLen, opt): a chil
     g_pair.seen = g_pair.window = now_ms();
     g_pair.count = 0;
     g_pdp_head = g_pdp_count = 0;
+    metro_net_rel_reset(&g_rel);
     if (g_match.mode == 1) {   /* ACCEPT: under the guest's secret, carrying ours for it */
         g_pair.state = P_MEMBER;
         memcpy(g_pair.tx, k->secret, NET_SECRET);

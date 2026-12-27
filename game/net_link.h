@@ -7,24 +7,25 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define NET_VERSION   1
+#define NET_VERSION   2
 #define NET_OPT_MAX   15     /* the room's matching hello data */
 #define NET_DATA_MAX  127    /* the game's receive buffer is 128 bytes and it asks for at most 127 */
 #define NET_SECRET    8
 #define NET_HEADER    23     /* "MTRN", version, edition, kind, payload length (LE), sender's address (6), secret (8) */
-#define NET_PKT_MAX   (NET_HEADER + 4 + NET_DATA_MAX)
+#define NET_PDP_HEAD  6      /* number (LE), source port, destination port (LE), before the game bytes */
+#define NET_PKT_MAX   (NET_HEADER + NET_PDP_HEAD + NET_DATA_MAX)
 
 #define NET_FIND_PORT  47300   /* room notices only, shared between instances */
 #define NET_DATA_FIRST 47301   /* each instance takes the first free one */
 #define NET_DATA_LAST  47309
 
-enum { NL_HELLO = 1, NL_JOIN, NL_ACCEPT, NL_CANCEL, NL_BYE, NL_PING, NL_PDP };
+enum { NL_HELLO = 1, NL_JOIN, NL_ACCEPT, NL_CANCEL, NL_BYE, NL_PING, NL_PDP, NL_PDPR, NL_ACK };   /* NL_PDPR: guaranteed; NL_ACK: next number expected (LE) */
 
 typedef struct {
     uint8_t kind;
     uint16_t len;
     const uint8_t *mac, *secret;
-    const uint8_t *data;   /* NL_HELLO: the room data; NL_JOIN, NL_ACCEPT: a new secret; NL_PDP: source port, destination port (LE), game bytes */
+    const uint8_t *data;   /* NL_HELLO: the room data; NL_JOIN, NL_ACCEPT: a new secret; NL_PDP, NL_PDPR: number, ports (NET_PDP_HEAD), game bytes */
 } net_msg;
 
 typedef struct { uint32_t ip; uint16_t port; } net_addr;   /* host order */

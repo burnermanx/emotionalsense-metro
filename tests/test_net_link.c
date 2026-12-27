@@ -14,29 +14,31 @@ static uint32_t rnd(void) {
 }
 
 int main(void) {
-    uint8_t p[NET_PKT_MAX + 1] = { 0 }, data[4 + NET_DATA_MAX + 1] = { 0 };
+    uint8_t p[NET_PKT_MAX + 1] = { 0 }, data[NET_PDP_HEAD + NET_DATA_MAX + 1] = { 0 };
     const uint8_t mac[6] = { 2, 0, 0, 1, 0, 9 }, secret[NET_SECRET] = { 1, 2, 3 };
     net_msg m;
 #define BUILD(kind, len) metro_net_build(p, 1, kind, mac, secret, data, len)
-    int n = BUILD(NL_PDP, 4 + NET_DATA_MAX);
-    assert(n == NET_PKT_MAX && metro_net_parse(p, (size_t)n, 1, &m) && m.len == 4 + NET_DATA_MAX);
+    int n = BUILD(NL_PDP, NET_PDP_HEAD + NET_DATA_MAX);
+    assert(n == NET_PKT_MAX && metro_net_parse(p, (size_t)n, 1, &m) && m.len == NET_PDP_HEAD + NET_DATA_MAX);
     assert(!memcmp(m.mac, mac, 6) && !memcmp(m.secret, secret, NET_SECRET) && m.data == p + NET_HEADER);
     assert(!metro_net_parse(p, (size_t)n - 1, 1, &m));        /* shorter than it says */
     assert(!metro_net_parse(p, (size_t)n + 1, 1, &m));        /* longer than any packet */
     assert(!metro_net_parse(p, NET_HEADER - 1, 1, &m));
     assert(!metro_net_parse(p, (size_t)n, 2, &m));            /* another edition */
     p[4]++; assert(!metro_net_parse(p, (size_t)n, 1, &m)); p[4]--;   /* another version */
-    p[6] = NL_PDP + 1; assert(!metro_net_parse(p, (size_t)n, 1, &m));
+    p[6] = NL_ACK + 1; assert(!metro_net_parse(p, (size_t)n, 1, &m));
     p[6] = NL_PDP; p[0] = 'X'; assert(!metro_net_parse(p, (size_t)n, 1, &m));
-    assert(!BUILD(0, 0) && !BUILD(NL_PDP + 1, 0));
+    assert(!BUILD(0, 0) && !BUILD(NL_ACK + 1, 0));
     assert(!BUILD(NL_PING, 1) && BUILD(NL_PING, 0) == NET_HEADER);
     assert(!BUILD(NL_JOIN, 0) && BUILD(NL_JOIN, NET_SECRET) && !BUILD(NL_ACCEPT, NET_SECRET + 1));
     assert(!BUILD(NL_HELLO, NET_OPT_MAX + 1) && BUILD(NL_HELLO, NET_OPT_MAX));
-    assert(!BUILD(NL_PDP, 4) && !BUILD(NL_PDP, 4 + NET_DATA_MAX + 1));
+    for (int k = NL_PDP; k <= NL_PDPR; k++)
+        assert(!BUILD(k, NET_PDP_HEAD) && BUILD(k, NET_PDP_HEAD + 1) && !BUILD(k, NET_PDP_HEAD + NET_DATA_MAX + 1));
+    assert(!BUILD(NL_ACK, 0) && !BUILD(NL_ACK, 3) && BUILD(NL_ACK, 2) == NET_HEADER + 2);
 
     /* a million random and mutated packets, each in a buffer of its exact size (ASan sees a read past it) */
     for (int i = 0; i < 1000000; i++) {
-        int len = BUILD(NL_PDP, 5 + (int)(rnd() % NET_DATA_MAX));
+        int len = BUILD(NL_PDP, NET_PDP_HEAD + 1 + (int)(rnd() % NET_DATA_MAX));
         size_t size = rnd() % 4 ? (size_t)len : rnd() % (NET_PKT_MAX + 8);
         uint8_t *q = malloc(size ? size : 1);
         assert(q);

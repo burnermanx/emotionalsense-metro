@@ -86,6 +86,9 @@ add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
     target_compile_definitions(test_net_link PRIVATE NET_LINK_PARSER_ONLY=1)
     add_test(NAME net_link COMMAND test_net_link)
 
+    add_executable(test_net_rel tests/test_net_rel.c game/net_rel.c)
+    add_test(NAME net_rel COMMAND test_net_rel)
+
     add_executable(test_net_msg tests/test_net_msg.c game/net_msg.c)
     add_test(NAME net_msg COMMAND test_net_msg)
 
