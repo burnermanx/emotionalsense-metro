@@ -53,6 +53,9 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         @JvmStatic
         external fun nativeGetTouchContext(): Int
 
+        @JvmStatic
+        external fun nativeLeft()
+
         fun safeSetTouchState(buttons: Int, lx: Int, ly: Int, triggers: Int) {
             try {
                 nativeSetTouchState(buttons, lx, ly, triggers)
@@ -69,6 +72,13 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         fun safeOpenOptions() {
             try {
                 nativeOpenOptions()
+            } catch (_: UnsatisfiedLinkError) {
+            }
+        }
+
+        fun safeLeft() {
+            try {
+                nativeLeft()
             } catch (_: UnsatisfiedLinkError) {
             }
         }
@@ -323,6 +333,11 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         overlay?.resetState()
         safeSetTouchState(0, 128, 128, 0)
         super.onPause()
+    }
+
+    override fun onStop() {
+        safeLeft()   // ends a Network match; not onPause, which also runs for a mere dialog over the game
+        super.onStop()
     }
 
     override fun onDestroy() {

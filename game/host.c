@@ -16,6 +16,7 @@
 #include "edition.h"
 #include "linkcharts.h"
 #include "linkdisc.h"
+#include "net_adhoc.h"
 #include "sosfull.h"
 #include "av_offset.h"
 #include "bsplay.h"
@@ -88,6 +89,13 @@ Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeOpenOptions(JNIEnv *
     (void)env;
     (void)cls;
     metro_dialog_request_options();
+}
+
+JNIEXPORT void JNICALL
+Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeLeft(JNIEnv *env, jclass cls) {
+    (void)env;
+    (void)cls;
+    metro_net_left();
 }
 
 /* Packed touch UI context:
