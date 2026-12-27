@@ -1,0 +1,39 @@
+# The server mesh
+
+Servers find each other and share their **public** rooms: a player connected to any of them sees all the
+rooms, and a private code says which server its room is on. A match stays on one server; the player
+talks to it directly. The protocol is in [PROTOCOL.md](PROTOCOL.md), "Between servers".
+
+## METRO_MESH
+| Value | Effect |
+|---|---|
+| empty | the list is `server/servers.json` of the project's `main` branch on GitHub |
+| `https://...` | another list |
+| `off` | not in a mesh: 6-character codes, nothing is sent that a player did not ask for |
+| anything else | a local file; if it cannot be read at start, the server does not start |
+
+`http://` is refused. A list from the network is read every 30 minutes (after a failure, 1 minute,
+doubling up to 30); the last good copy is kept, and until there is one the copy built into the program.
+
+## servers.json
+```json
+{"format": 1, "servers": [{"host": "metro.example.org", "port": 47310}], "blocked": ["203.0.113.7", "198.51.100.0/24"]}
+```
+At most 16 servers, 1024 blocked addresses and 64 KiB; names in lowercase, ports from 1024. One wrong
+item refuses the whole file. A blocked address is cut at once. A server only needs to know one other:
+it learns the rest from it.
+
+**Closed network:** a local file with `"private": true` also allows private and loopback addresses.
+It is ignored in a list from the network.
+
+## Ports
+Neighbours are answered at the address their packets come from, so **the outgoing port must be the
+listening one**. With Docker, publish the same port on both sides (`-p 47310:47310/udp`).
+
+## Risks
+- The owner of a server sees the IP of whoever connects to it, and can read and alter the matches on it.
+  Any server can join the mesh and advertise rooms.
+- A server can copy another's rooms and advertise them as its own.
+- Whoever has many IPs can take the 48 places not kept for the list's entries.
+- With much packet loss a server leaves a neighbour's list for some seconds and comes back.
+- A closed room may stay up to 10 s in the other servers' lists.

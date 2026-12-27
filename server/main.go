@@ -156,7 +156,9 @@ func run() error {
 	go func() { <-stop; conn.Close() }()
 	log.Printf("listening on UDP port %d, max rooms %d, max %d kbit/s", conn.LocalAddr().(*net.UDPAddr).Port, c.maxRooms, c.maxKbps)
 	s := socketServer(conn, c.maxRooms, c.maxKbps)
-	// (S2: status and metrics start here)
+	if err := s.joinMesh(os.Getenv("METRO_MESH")); err != nil {
+		return err
+	}
 	defer s.monitor(c)()
 	return serve(conn, s)
 }

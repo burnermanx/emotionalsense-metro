@@ -3,9 +3,15 @@ package main
 import (
 	"bytes"
 	"crypto/ed25519"
+	"fmt"
 	mrand "math/rand/v2"
 	"net/netip"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -756,5 +762,182 @@ func TestMeshMalicious(t *testing.T) {
 	w.run(30*time.Second, each)
 	if n := mesh2.node(nth(1)); n == nil || !n.active || n.key.Equal(mark.mesh.pub) {
 		t.Error("the restarted entry is out", n)
+	}
+}
+
+// TestMeshProgram runs real servers on three loopback addresses, a closed network. It needs -bin.
+func TestMeshProgram(t *testing.T) {
+	if *bin == "" {
+		t.Skip("no -bin")
+	}
+	start := time.Now()
+	for _, bad := range []string{"/nonexistent", "http://example.org/servers.json"} {
+		cmd := exec.Command(*bin)
+		cmd.Env = []string{"METRO_LISTEN=127.0.0.1:0", "METRO_MESH=" + bad}
+		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "METRO_MESH") {
+			t.Errorf("%s: %v %s", bad, err, out)
+		}
+	}
+	list := filepath.Join(t.TempDir(), "servers.json")
+	os.WriteFile(list, []byte(`{"format":1,"private":true,"servers":[{"host":"127.0.0.1","port":47310}]}`), 0o600)
+	at := func(i int) netip.AddrPort {
+		return netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, byte(i)}), 47310)
+	}
+	logs := map[int]*bytes.Buffer{}
+	run := func(i int, mesh string) *exec.Cmd {
+		logs[i] = &bytes.Buffer{}
+		cmd := exec.Command(*bin)
+		cmd.Env = []string{"METRO_LISTEN=" + at(i).String(), "METRO_MESH=" + mesh}
+		cmd.Stderr = logs[i] // read only after Wait
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+		return cmd
+	}
+	// open retries until the server is up
+	open := func(i int) *peer {
+		c := dial(t, at(i))
+		buf := make([]byte, 2048)
+		for range 50 {
+			c.conn.WriteToUDPAddrPort(packet(kindHello, nonceOf(1), make([]byte, 16)), c.server)
+			c.conn.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+			if n, _, err := c.conn.ReadFromUDPAddrPort(buf); err == nil && buf[5] == kindChallenge {
+				c.conn.SetDeadline(time.Now().Add(time.Minute))
+				c.token = c.ask(packet(kindOpen, nonceOf(1), append(bytes.Clone(buf[headerLen:n]), 1)), kindWelcome)[headerLen:]
+				return c
+			}
+		}
+		t.Fatal("server", i, "is not up")
+		return nil
+	}
+	// next is the next packet of a type: STATE and late CHALLENGEs may be in between
+	next := func(c *peer, kind byte) []byte {
+		for {
+			if r := c.read(make([]byte, 2048)); r[5] == kind {
+				return r[headerLen:]
+			}
+		}
+	}
+	// listed pings the sessions and returns notice -> entry of ROOMS as c sees it
+	var players []*peer
+	ping := func() {
+		for _, p := range players {
+			p.write(packet(kindPing, p.token, nil))
+		}
+	}
+	listed := func(c *peer) map[string]listing {
+		c.write(packet(kindList, c.token, []byte{0}))
+		b := next(c, kindRooms)
+		out := map[string]listing{}
+		for i, n := 4, int(b[3]); n > 0; n-- {
+			r := listing{id: [8]byte(b[i:]), notice: b[i+15 : i+15+int(b[i+14])]}
+			if a := readAddr(b[i+8:]); a.Port() != 0 {
+				r.addr = a
+			}
+			i += 15 + len(r.notice)
+			out[string(r.notice)] = r
+		}
+		return out
+	}
+	until := func(what string, limit time.Duration, done func() bool) {
+		t.Helper()
+		for end := time.Now().Add(limit); !done(); time.Sleep(700 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("never:", what)
+			}
+			ping()
+		}
+		t.Logf("%s at %v", what, time.Since(start).Round(time.Millisecond))
+	}
+
+	servers := map[int]*exec.Cmd{}
+	var code []byte
+	var owner []*peer
+	for i := 1; i <= 3; i++ {
+		servers[i] = run(i, list)
+		c := open(i)
+		c.write(packet(kindHost, c.token, []byte{0, byte('0' + i)}))
+		next(c, kindState)
+		players, owner = append(players, c), append(owner, c)
+	}
+	secret := open(1)
+	secret.write(packet(kindHost, secret.token, []byte{optPrivate, 's'}))
+	st := readState(packet(kindState, secret.token, next(secret, kindState)))
+	code = []byte("\x01" + st.code)
+	players = append(players, secret)
+	viewers := []*peer{open(1), open(2), open(3)}
+	players = append(players, viewers...)
+	until("everyone sees the three rooms", 30*time.Second, func() bool {
+		return len(listed(viewers[0])) == 3 && len(listed(viewers[1])) == 3 && len(listed(viewers[2])) == 3
+	})
+
+	// the player of the third enters the second's room by the address in ROOMS
+	there := listed(viewers[2])["2"]
+	if there.addr != at(2) {
+		t.Fatal("room 2 at", there.addr)
+	}
+	guest := open(2)
+	players = append(players, guest)
+	guest.write(packet(kindEnter, guest.token, append([]byte{0}, there.id[:]...)))
+	next(guest, kindState)
+	guest.write(packet(kindData, guest.token, []byte("hi")))
+	if got := next(owner[1], kindData); string(got) != "hi" {
+		t.Fatalf("DATA %q", got)
+	}
+	// a code of the first asked at the third
+	viewers[2].write(packet(kindEnter, viewers[2].token, code))
+	if to := readAddr(next(viewers[2], kindMoved)); to != at(1) {
+		t.Fatal("MOVED", to)
+	}
+	viewers[0].write(packet(kindEnter, viewers[0].token, code))
+	if b := next(viewers[0], kindState); b[2] != roleGuest {
+		t.Fatal("not in by code", b)
+	}
+
+	// the second dies
+	servers[2].Process.Kill()
+	servers[2].Wait()
+	players = []*peer{owner[0], owner[2], secret, viewers[0], viewers[2]}
+	until("the dead server's room is gone", 12*time.Second, func() bool {
+		_, one := listed(viewers[0])["2"]
+		_, three := listed(viewers[2])["2"]
+		return !one && !three
+	})
+	// a fourth joins
+	run(4, list)
+	late := open(4)
+	players = append(players, late)
+	late.write(packet(kindHost, late.token, []byte{0, '4'}))
+	next(late, kindState)
+	until("the new server is seen", 30*time.Second, func() bool {
+		_, one := listed(viewers[0])["4"]
+		_, three := listed(viewers[2])["4"]
+		return one && three && len(listed(late)) == 3
+	})
+	if d := time.Since(start); d > time.Minute {
+		t.Error("took", d)
+	}
+
+	// outside a mesh: a short code
+	run(5, "off")
+	alone := open(5)
+	alone.write(packet(kindHost, alone.token, []byte{optPrivate, 'x'}))
+	if st := readState(packet(kindState, alone.token, next(alone, kindState))); len(st.code) != codeLen {
+		t.Error("code", st.code)
+	}
+
+	for i, cmd := range map[int]*exec.Cmd{1: servers[1], 3: servers[3]} {
+		cmd.Process.Signal(syscall.SIGTERM)
+		if err := cmd.Wait(); err != nil {
+			t.Errorf("server %d: %v", i, err)
+		}
+		log := logs[i].String()
+		t.Logf("server %d:\n%s", i, log)
+		for _, s := range []string{"127.0.0.", st.code, string(secret.token), fmt.Sprintf("%x", secret.token)} {
+			if strings.Contains(log, s) {
+				t.Errorf("log of %d carries %q", i, s)
+			}
+		}
 	}
 }
