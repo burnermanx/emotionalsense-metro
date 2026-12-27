@@ -231,6 +231,29 @@
 #define METRO_RA_BAR_SPRITE            0x00068F50u   /* the sprite routine calling RECT_1COL */
 #define METRO_RA_BAR_LOOP              0x0006F6D4u   /* the bar line loop calling that routine */
 #define METRO_FN_PANEL_RENDER          000704A8     /* Panel::Render(panel): cross-TU from metro_funcs_047.c */
+/* The rival's panel in a Network match (rival_panel.c): the HUD's scene draw, its quad draw and the name text */
+#define METRO_FN_SCENE_DRAW            0000E22C
+#define METRO_FN_GUM_DRAW              0011C550
+#define METRO_FN_TEXT                  00020368
+#define METRO_RA_HUD_SCENE             0x00060918u   /* the match's loop over scenes 1..11 calling SCENE_DRAW */
+#define METRO_RA_HUD_PART              0x0000A43Cu   /* one part of a scene is one quad */
+#define METRO_HUD_PART_SP              28u           /* the part number, on the stack at that call */
+#define METRO_RA_NAME_P0               0x000609ACu   /* the two calls drawing the players' names */
+#define METRO_RA_NAME_P1               0x000609F4u
+#define METRO_NET_OBJ_PTR              0x00141CF0u
+#define METRO_NET_OFF_SIDE             25716u        /* u8: 4 room owner (player 0, left), 3 guest */
+#define METRO_RIVAL_UP                 71.f          /* rival_panel.c geometry: see ce_kr.h */
+#define METRO_RIVAL_DOWN               37.f
+#define METRO_RIVAL_LOW_CY             207.f         /* SCORELEADER is centred at 195 and goes up whole */
+#define METRO_RIVAL_NAME_DX            298.f
+#define METRO_RIVAL_DX_PHOTO           425.f
+#define METRO_RIVAL_DX_LEVEL           298.f
+#define METRO_RIVAL_DX_LABEL           351.f
+/* the frames (parts 6 and 17) are two identical quads drawn under the art: swapping them would change no pixel, so they stay */
+#define METRO_RIVAL_FRAME_L            0u
+#define METRO_RIVAL_FRAME_R            0u
+#define METRO_RIVAL_STRIP_L            0u            /* the BS has no strip behind the label */
+#define METRO_RIVAL_STRIP_R            0u
 
 /* ---- Supersonic tribute (Round 33; docs/tribute.md). Supersonic is in the 4B list of the BS (CE: 5B only), song byte 27 (the CE has 28).
  * Its 4B chart (MainGame + 0x20 -> events from +77740, 36 bytes, the CE layout; BPM event 156.0 at tick 0; 521 note events, lanes 3..6):

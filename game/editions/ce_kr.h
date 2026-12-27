@@ -258,10 +258,23 @@
 #define METRO_FN_TEXT                  000B8708
 #define METRO_RA_HUD_SCENE             0x00046AF8u   /* the match's loop over scenes 1..11 calling SCENE_DRAW */
 #define METRO_RA_HUD_PART              0x00009CA4u   /* one part of a scene is one quad */
+#define METRO_HUD_PART_SP              16u           /* the part number, on the stack at that call */
 #define METRO_RA_NAME_P0               0x00046B94u   /* the two calls drawing the players' names */
 #define METRO_RA_NAME_P1               0x00046BDCu
 #define METRO_NET_OBJ_PTR              0x00135408u
 #define METRO_NET_OFF_SIDE             25716u        /* u8: 4 room owner (player 0, left), 3 guest */
+/* rival_panel.c geometry, in PSP pixels */
+#define METRO_RIVAL_UP                 64.f          /* the header goes up */
+#define METRO_RIVAL_DOWN               44.f          /* the footer goes down */
+#define METRO_RIVAL_LOW_CY             197.f         /* outside the panel's art, a quad centred below this is the footer's */
+#define METRO_RIVAL_NAME_DX            297.f         /* between the two names */
+#define METRO_RIVAL_DX_PHOTO           426.f
+#define METRO_RIVAL_DX_LEVEL           297.f
+#define METRO_RIVAL_DX_LABEL           344.f
+#define METRO_RIVAL_FRAME_L            8u            /* photo frame parts, drawn over the panel art; 0: nothing to do */
+#define METRO_RIVAL_FRAME_R            19u
+#define METRO_RIVAL_STRIP_L            10u           /* parts behind the local player's label; 0: none */
+#define METRO_RIVAL_STRIP_R            21u
 #define METRO_PANEL_OFF_TPB            6700u      /* ticks per beat */
 #define METRO_PANEL_OFF_LINE_Y         3924u      /* f32 */
 #define METRO_RA_BAR_SPRITE            0x00052B08u   /* the sprite routine calling RECT_1COL */

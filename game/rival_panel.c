@@ -1,18 +1,16 @@
-/* rival_panel.c -- the CE's Network match: the rival's panel is drawn tall and on the right, on both machines; the guest's own values take the left.
+/* rival_panel.c -- the Network match: the rival's panel is drawn tall and on the right, on both machines; the guest's own values take the left.
  * Only the game's quads and name positions change. EMOTIONALSENSE_METRO_RIVAL=original draws the match as the disc does. */
 #include "rival_panel.h"
-#ifndef METRO_RIVAL_PURE_ONLY
 #include "edition.h"
-#endif
 
-#if defined(METRO_RIVAL_PURE_ONLY) || defined(METRO_FN_GUM_DRAW)
+#if defined(METRO_FN_GUM_DRAW)
 
-/* In PSP pixels: the header goes up 64, the footer down 44, and only the blank strip A..B is stretched between them. */
+/* In PSP pixels: the header goes UP, the footer DOWN, and only the blank strip A..B is stretched between them. */
 #define CUT_A 194.5f
 #define CUT_B 196.5f
 #define CUT_F 200.f
-#define UP    64.f
-#define DOWN  44.f
+#define UP    METRO_RIVAL_UP
+#define DOWN  METRO_RIVAL_DOWN
 
 float metro_rival_tall_y(float y) {
     if (y <= CUT_A) return y - UP;
@@ -23,10 +21,10 @@ float metro_rival_tall_y(float y) {
 /* the two panels are mirrored, not shifted, so each group of parts has its own distance */
 float metro_rival_pair_dx(int scene, uint32_t part) {
     if (scene != 1) return 344.f;                                   /* digits, fever, leader, game over, bonus effect */
-    if (part == 8 || part == 19 || part == 23 || part == 29) return 426.f;       /* photo and its frame */
-    if (part == 24 || part == 30 || part == 28 || part == 34) return 297.f;      /* level and its label */
-    if (part == 10 || part == 21) return 377.f;                     /* behind the local player's label */
-    return (part >= 25 && part <= 27) || (part >= 31 && part <= 33) ? 344.f : 0.f;
+    if (part == METRO_RIVAL_FRAME_L || part == METRO_RIVAL_FRAME_R || part == 23 || part == 29) return METRO_RIVAL_DX_PHOTO;  /* photo and its frame */
+    if (part == 24 || part == 30 || part == 28 || part == 34) return METRO_RIVAL_DX_LEVEL;      /* level and its label */
+    if (part == METRO_RIVAL_STRIP_L || part == METRO_RIVAL_STRIP_R) return 377.f;                    /* behind the local player's label */
+    return (part >= 25 && part <= 27) || (part >= 31 && part <= 33) ? METRO_RIVAL_DX_LABEL : 0.f;
 }
 
 #endif
@@ -41,7 +39,6 @@ float metro_rival_pair_dx(int scene, uint32_t part) {
 
 #define FOOT     190.f     /* art starting here is the footer's */
 #define STAMP_UP 39.f      /* the bonus stamp goes up only as far as the screen allows */
-#define NAME_DX  297.f
 
 static int g_scene;
 
@@ -77,10 +74,10 @@ static uint32_t getmem(uint32_t size) {
 static int moves(int scene) { return (scene >= 1 && scene <= 3) || (scene >= 5 && scene <= 9); }
 
 static void draw_quad(int side) {
-    const uint32_t v = psp_cpu.r[8], part = psp_read32(psp_cpu.r[29] + 16u);
+    const uint32_t v = psp_cpu.r[8], part = psp_read32(psp_cpu.r[29] + METRO_HUD_PART_SP);
     const int swapped = side == 3;
-    /* the guest's left frame would move right and be covered by the panel's later parts: part 19 is drawn on both sides instead */
-    if (swapped && g_scene == 1 && part == 8) return;
+    /* the guest's left frame would move right and be covered by the panel's later parts: the right one is drawn on both sides instead */
+    if (swapped && g_scene == 1 && part == METRO_RIVAL_FRAME_L) return;
     vtx q[4];
     for (int i = 0; i < 4; i++) {
         const uint32_t a = v + 24u * (uint32_t)i;
@@ -93,12 +90,12 @@ static void draw_quad(int side) {
         dx = p ? -metro_rival_pair_dx(g_scene, part) : metro_rival_pair_dx(g_scene, part);
         p = 1 - p;
     }
-    if (swapped && g_scene == 1 && part == 21) {      /* the left side's label strip has its texture the other way round */
+    if (swapped && g_scene == 1 && part == METRO_RIVAL_STRIP_R) {      /* the left side's label strip has its texture the other way round */
         for (int i = 0; i < 2; i++) { const float u = q[i].u; q[i].u = q[i + 2].u; q[i + 2].u = u; }
         for (int i = 0; i < 4; i++) wf(v + 24u * (uint32_t)i, q[i].u);
     }
     for (int i = 0; i < 4; i++) wf(v + 24u * (uint32_t)i + 12, q[i].x + dx);
-    if (swapped && g_scene == 1 && part == 19) {
+    if (swapped && g_scene == 1 && part == METRO_RIVAL_FRAME_R) {
         const psp_cpu_state keep = psp_cpu;
         const uint32_t mem = getmem(96u);
         if (mem) {
@@ -113,7 +110,7 @@ static void draw_quad(int side) {
     if (p != 1 || g_scene == 9) { METRO_REAL(METRO_FN_GUM_DRAW)(); return; }      /* GAME OVER stays: lifted, it leaves the screen */
     const int straight = q[0].y == q[2].y && q[1].y == q[3].y && y1 > y0;
     if (g_scene != 1 || !straight || y1 <= CUT_A) {      /* one piece: up with the header or down with the footer */
-        const float d = g_scene == 5 ? -STAMP_UP : (g_scene == 1 ? y0 >= FOOT : cy >= 197.f) ? DOWN : -UP;
+        const float d = g_scene == 5 ? -STAMP_UP : (g_scene == 1 ? y0 >= FOOT : cy >= METRO_RIVAL_LOW_CY) ? DOWN : -UP;
         for (int i = 0; i < 4; i++) wf(v + 24u * (uint32_t)i + 16, q[i].y + d);
         METRO_REAL(METRO_FN_GUM_DRAW)();
         return;
@@ -166,7 +163,7 @@ void METRO_WRAP(METRO_FN_TEXT)(void) {
     const int side = ra == METRO_RA_NAME_P0 || ra == METRO_RA_NAME_P1 ? rival_side() : 0;
     if (side) {
         int p = ra == METRO_RA_NAME_P1;
-        if (side == 3) { psp_cpu.f[12] += p ? -NAME_DX : NAME_DX; p = 1 - p; }
+        if (side == 3) { psp_cpu.f[12] += p ? -METRO_RIVAL_NAME_DX : METRO_RIVAL_NAME_DX; p = 1 - p; }
         if (p == 1) psp_cpu.f[13] -= UP;
     }
     METRO_REAL(METRO_FN_TEXT)();
