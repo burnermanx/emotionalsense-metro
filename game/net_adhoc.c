@@ -180,6 +180,8 @@ static void send_pdp(uint8_t kind, uint16_t seq, const uint8_t *body, int len) {
 }
 
 static void pair_drop(int event) {
+    struct known *k = g_online ? known_of(g_pair.mac) : NULL;
+    if (k) k->used = 0;   /* or the slot it empties reads as one more cancel */
     metro_net_link_drop(&g_pair.addr);
     g_pair.state = P_NONE;
     if (event) push_event(event, g_pair.mac, NULL, 0);
