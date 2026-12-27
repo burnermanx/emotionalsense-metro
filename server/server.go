@@ -340,7 +340,7 @@ func (s *server) list(c *session, page byte) {
 			continue
 		}
 		if total/pageRooms == int(page) {
-			out = append(out, listing{r.id, r.notice})
+			out = append(out, listing{id: r.id, notice: r.notice})
 		}
 		total++
 	}

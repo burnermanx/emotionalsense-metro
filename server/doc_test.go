@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"encoding/hex"
+	"net/netip"
 	"os"
 	"strings"
 	"testing"
@@ -41,10 +43,22 @@ func examples() (names []string, packets map[string][]byte) {
 	add("CHALLENGE", kindChallenge, nonce, cookie)
 	add("WELCOME", kindWelcome, nonce, token)
 	add("VERSION", kindVersion, nil, []byte{1, 1})
-	add("ROOMS", kindRooms, token, roomsBody(0, 1, []listing{{id, notice}}))
+	add("ROOMS", kindRooms, token, roomsBody(0, 1, []listing{{id: id, notice: notice}}))
 	add("STATE_OWNER", kindState, token, stateInfo{number: 2, role: roleOwner, slot: 1, id: id, code: "ABC234"}.body())
 	add("STATE_GUEST", kindState, token, stateInfo{number: 2, role: roleGuest, slot: 1, id: id, notice: notice}.body())
 	add("ERROR", kindError, token, []byte{kindEnter, errNoRoom})
+	other := netip.MustParseAddrPort("93.184.216.34:47310")
+	add("SERVERS", kindServers, token)
+	add("SERVERLIST", kindServerList, token, serverList([]netip.AddrPort{other}))
+	add("MOVED", kindMoved, token, appendAddr(nil, other))
+	// two servers, keys from fixed seeds: a signs for b
+	a, b := ed25519.NewKeyFromSeed(seq(0x10, 32)), ed25519.NewKeyFromSeed(seq(0x30, 32))
+	pubA, pubB := []byte(a.Public().(ed25519.PublicKey)), []byte(b.Public().(ed25519.PublicKey))
+	add("PEER", kindPeer, nonce, cookie, pubA)
+	add("PEER_OK", kindPeerOK, nonce, pubB)
+	names = append(names, "ANNOUNCE", "PEERS")
+	packets["ANNOUNCE"] = signedPacket(kindAnnounce, nonce, 1, roomList([]remote{{id, 1, notice}}), a, pubB)
+	packets["PEERS"] = signedPacket(kindPeers, nonce, 2, serverList([]netip.AddrPort{other}), a, pubB)
 	return
 }
 

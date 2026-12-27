@@ -18,8 +18,8 @@ import (
 var version = "dev"
 
 const (
-	readBuffer = maxPacket + 1 // one more, so parse() refuses a cut datagram
-	maxErrors  = 1000          // consecutive read errors
+	readBuffer = maxRoomsPkt + 1 // one more, so parse() refuses a cut datagram
+	maxErrors  = 1000            // consecutive read errors
 )
 
 type config struct {

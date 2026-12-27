@@ -148,8 +148,11 @@ func (c *client) list(page byte) (total int, rooms []listing) {
 	total = int(binary.LittleEndian.Uint16(b[1:]))
 	for i, n := 4, int(b[3]); n > 0; n-- {
 		r := listing{id: [8]byte(b[i:])}
-		r.notice = b[i+9 : i+9+int(b[i+8])]
-		i += 9 + len(r.notice)
+		if a := readAddr(b[i+8:]); a.Port() != 0 {
+			r.addr = a
+		}
+		r.notice = b[i+15 : i+15+int(b[i+14])]
+		i += 15 + len(r.notice)
 		rooms = append(rooms, r)
 	}
 	return
@@ -308,7 +311,7 @@ func TestPublicRooms(t *testing.T) {
 		ids = append(ids, o.stateOf(o.host(0, string(rune('a'+i%26)))).id)
 	}
 	var got [][8]byte
-	for page, want := range []int{16, 16, 8, 0} {
+	for page, want := range []int{14, 14, 12, 0} {
 		total, rooms := me.list(byte(page))
 		if total != 40 || len(rooms) != want {
 			t.Fatalf("page %d: %d of %d", page, len(rooms), total)
