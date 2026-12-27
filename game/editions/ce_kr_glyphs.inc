@@ -19,3 +19,14 @@
 { 0xd53a62765d6ac16fULL, 128,  64,  21, 45, 18, 18, 'o', 0 }, /* Club Tour popups: Circle (OK) */
 { 0xb6ed6ecae2d248ecULL, 128,  64,   1, 45, 18, 18, 'x', 0 }, /* Club Tour popups, English: Cross (Cancel) */
 { 0xb6ed6ecae2d248ecULL, 128,  64,  21, 45, 18, 18, 'o', 0 }, /* Club Tour popups, English: Circle (OK) */
+{ 0xc1aadb1851c9a55aULL, 256, 256, 234,  89, 18, 18, 'o', 0 }, /* Network menu and "CANCEL" while connecting: Circle */
+{ 0xc1aadb1851c9a55aULL, 256, 256, 234, 109, 18, 18, 'x', 0 }, /* Network menu and "CANCEL" while connecting: Cross */
+{ 0xc75231ba2da4742bULL, 128,  64,   1,   1, 18, 18, 's', 0 }, /* Network room footer: Square */
+{ 0xc75231ba2da4742bULL, 128,  64,  21,   1, 18, 18, 'x', 0 }, /* Network room footer: Cross */
+{ 0xc75231ba2da4742bULL, 128,  64,  41,   1, 18, 18, 'o', 0 }, /* Network room footer: Circle */
+{ 0xc75231ba2da4742bULL, 128,  64,   5,  26, 26,  7, 'E', 0 }, /* Network room footer: SELECT pill */
+{ 0xc75231ba2da4742bULL, 128,  64,  44,  26, 22,  7, 'S', 0 }, /* Network room footer: START pill */
+{ 0xb58b54a17ef617d4ULL,  64,  32,   0,  14, 14, 14, 't', 0 }, /* Network room: Triangle (Effector) */
+{ 0xd960cf331aea4281ULL, 128, 128, 109,  89, 18, 18, 'x', 0 }, /* Network EQUIPMENT: Cross */
+{ 0xd960cf331aea4281ULL, 128, 128, 109, 109, 18, 18, 'o', 0 }, /* Network EQUIPMENT: Circle */
+{ 0x5ee4d3db165d41f9ULL, 256, 256,  94, 245, 16,  5, 'S', 0 }, /* Network room, HANDICAP: START pill */
