@@ -1,0 +1,28 @@
+# The Network mode's server: docker compose up -d. See README.md.
+services:
+  metro-server:
+    build:
+      context: .
+      network: none # the build downloads nothing
+    image: emotionalsense-metro-server
+    pull_policy: build # no published image yet
+    ports:
+      # both sides the same: it is the port players and other servers are told
+      - "${METRO_PORT:-47310}:${METRO_PORT:-47310}/udp"
+    environment:
+      METRO_LISTEN: ":${METRO_PORT:-47310}"
+      METRO_MAX_ROOMS: ${METRO_MAX_ROOMS:-}
+      METRO_MAX_KBPS: ${METRO_MAX_KBPS:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    read_only: true
+    tmpfs: ["/tmp:mode=1777,size=1m,noexec,nosuid,nodev"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 128
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: "3"
