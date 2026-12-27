@@ -109,6 +109,16 @@
     X("Who can join this room?", "Quem pode entrar nesta sala?", "¿Quién puede entrar en esta sala?", "この部屋に入れる人は？", "누가 이 방에 들어올 수 있나요?") \
     X("Public: anyone", "Pública: qualquer pessoa", "Pública: cualquiera", "公開：誰でも", "공개: 누구나") \
     X("Private: only with the code", "Privada: só com o código", "Privada: solo con el código", "非公開：コードが必要", "비공개: 코드 필요") \
+    X("Enter a code", "Entrar com código", "Entrar con código", "コードで入る", "코드로 입장") \
+    X("Enter the room code", "Digite o código da sala", "Escribe el código de la sala", "部屋のコードを入力", "방 코드를 입력하세요") \
+    X("Looking for the room...", "Procurando a sala...", "Buscando la sala...", "部屋を探しています...", "방을 찾는 중...") \
+    X("No room has this code.", "Nenhuma sala tem esse código.", "Ninguna sala tiene ese código.", "このコードの部屋はありません。", "이 코드의 방이 없습니다.") \
+    X("Check it with your friend.", "Confira com seu amigo.", "Compruébalo con tu amigo.", "友だちに確認してください。", "친구에게 확인하세요.") \
+    X("The room is busy.", "A sala está ocupada.", "La sala está ocupada.", "部屋は使用中です。", "방이 사용 중입니다.") \
+    X("Too many wrong codes.", "Muitos códigos errados.", "Demasiados códigos incorrectos.", "コードの間違いが多すぎます。", "잘못된 코드가 너무 많습니다.") \
+    X("Wait a minute and try again.", "Espere um minuto e tente de novo.", "Espera un minuto e inténtalo de nuevo.", "1分ほど待ってから再試行してください。", "1분 후 다시 시도하세요.") \
+    X("This code is for another game.", "Esse código é de outro jogo.", "Ese código es de otro juego.", "別のゲームのコードです。", "다른 게임의 코드입니다.") \
+    X("This room is on another server.", "Essa sala está em outro servidor.", "Esa sala está en otro servidor.", "別のサーバーの部屋です。", "다른 서버의 방입니다.") \
     X("Room code:", "Código da sala:", "Código de la sala:", "部屋コード：", "방 코드:") \
     X("Online", "Online", "En línea", "オンライン", "온라인") \
     X("Connecting to the server...", "Conectando ao servidor...", "Conectando con el servidor...", "サーバーに接続中...", "서버에 연결 중...") \

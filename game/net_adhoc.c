@@ -278,7 +278,7 @@ static void incompatible(unsigned diff) {
     static const char *const why[] = { "another version", "different songs (Link Charts)", "different songs (" METRO_MS_TPA_NAME ")",
                                        "different songs (Link Charts, " METRO_MS_TPA_NAME ")" };
     const int version = !diff || (diff & ~(NET_RULE_LINK_CHARTS | NET_RULE_SEASON2)) != 0;   /* a rule we do not know is a newer game */
-    if (g_online) {
+    if (g_online && !metro_net_link_by_code()) {   /* a public room is skipped in silence; one asked for by code is told */
         if (!g_warned) psp_log("net: room refused: %s\n", why[version ? 0 : diff]);
         g_warned = 1;
         return;
@@ -580,6 +580,7 @@ static void match_stop(void);
 static void net_close(void) {
     if (!g_open) return;
     match_stop();
+    metro_net_link_search(NULL);
     metro_dialog_net_menu(METRO_MENU_CLOSED);
     metro_net_link_close();
     g_open = 0;
@@ -755,7 +756,6 @@ static void match_stop(void) {
     if (g_asking) metro_dialog_net_menu(METRO_MENU_CLOSED);
     g_asking = g_private = 0;
     metro_net_link_private(0);
-    metro_net_link_search(NULL);
     metro_dialog_net_code(NULL);
 }
 
@@ -781,6 +781,7 @@ static void hle_MatchingStart(void) {   /* (id, evPri, evStack, inPri, inStack, 
     g_match.running = 1;
     g_warned = 0;
     trace("matching start", 0, g_match.opt, g_match.optlen);
+    if (g_match.mode == 1) metro_net_link_search(NULL);   /* our own room: the friend's code is done with */
     g_match.last_hello = g_match.last_ping = 0;
     if (g_online && g_match.mode == 1 && !g_asking) {   /* before the room exists on the server */
         g_asking = 1;
@@ -880,6 +881,7 @@ static void hle_NetconfInitStart(void) {
     const uint32_t params = psp_arg(0);
     if (params) psp_write32(params + 44, 0);   /* the result */
     g_netconf = 2;
+    metro_net_link_search(NULL);   /* a new visit to the Network */
     window(METRO_MENU_CHOICE);
     psp_log("net: window, scene %u, vblank %llu\n", (unsigned)psp_read32(METRO_SCENE_WORD), (unsigned long long)psp_display_vblanks());
     psp_ret(0);
@@ -896,17 +898,32 @@ static void read_pad(void) {
     psp_cpu = saved;
 }
 
+/* out of the server, back to a screen of the window */
+static void window_back(int state) {
+    metro_net_link_offline(now_ms());
+    metro_net_link_search(NULL);
+    g_online = 0;
+    window(state);
+}
+
+static void go_online(int state) {
+    if (g_server_port && metro_net_link_online(g_server_ip, g_server_port, now_ms())) {
+        g_online = 1;
+        g_lost = 0;
+        window(state);
+    } else (void)metro_dialog_net_note(METRO_NOTE_NO_SERVER);
+}
+
 static void hle_NetconfUpdate(void) {
     if (g_netconf != 2) { psp_ret(0); return; }
     read_pad();
     metro_net_tick();
     const int answer = metro_dialog_net_answer();
     if (answer == METRO_ANSWER_CANCEL) {
-        if (g_window == METRO_MENU_CONNECTING) {   /* back to the choice */
-            metro_net_link_offline(now_ms());
-            g_online = 0;
-            window(METRO_MENU_CHOICE);
-        } else {
+        if (g_window == METRO_MENU_CONNECTING) window_back(METRO_MENU_CHOICE);
+        else if (g_window == METRO_MENU_SEARCH) window_back(METRO_MENU_CODE);
+        else if (g_window == METRO_MENU_CODE) window(METRO_MENU_CHOICE);
+        else {
             psp_log("net: window cancelled\n");
             window(METRO_MENU_CLOSED);
             g_netconf = 0;
@@ -920,24 +937,31 @@ static void hle_NetconfUpdate(void) {
             g_netconf = 3;
         } else (void)metro_dialog_net_note(METRO_NOTE_NO_LAN);
     } else if (answer == METRO_ANSWER_ONLINE) {
-        if (g_server_port && metro_net_link_online(g_server_ip, g_server_port, now_ms())) {
-            g_online = 1;
-            g_lost = 0;
-            window(METRO_MENU_CONNECTING);
-        } else (void)metro_dialog_net_note(METRO_NOTE_NO_SERVER);
+        go_online(METRO_MENU_CONNECTING);
+    } else if (answer == METRO_ANSWER_TYPE) {
+        if (g_server_port) window(METRO_MENU_CODE);
+        else (void)metro_dialog_net_note(METRO_NOTE_NO_SERVER);
+    } else if (answer == METRO_ANSWER_CODE) {
+        metro_net_link_search(metro_dialog_net_typed());   /* kept for the session about to start */
+        go_online(METRO_MENU_SEARCH);
     }
-    if (g_window == METRO_MENU_CONNECTING) {
-        const int state = metro_net_link_state();
-        if (state == MTRS_UP) {
-            psp_log("net: online\n");
-            window(METRO_MENU_CLOSED);
-            g_netconf = 3;
-        } else if (state >= MTRS_NO_ANSWER) {
+    if (g_window == METRO_MENU_CONNECTING || g_window == METRO_MENU_SEARCH) {
+        static const int k_find_note[] = { [MTRS_FIND_ABSENT] = METRO_NOTE_CODE_ABSENT, [MTRS_FIND_BUSY] = METRO_NOTE_CODE_BUSY,
+            [MTRS_FIND_TRIES] = METRO_NOTE_CODE_TRIES, [MTRS_FIND_EDITION] = METRO_NOTE_CODE_EDITION, [MTRS_FIND_ELSEWHERE] = METRO_NOTE_CODE_ELSEWHERE };
+        const int searching = g_window == METRO_MENU_SEARCH, back = searching ? METRO_MENU_CODE : METRO_MENU_CHOICE;
+        const int state = metro_net_link_state(), found = metro_net_link_found();
+        if (state >= MTRS_NO_ANSWER) {
             psp_log("net: no session with the server (%d)\n", state);
             (void)metro_dialog_net_note(state == MTRS_FULL ? METRO_NOTE_FULL : state == MTRS_OTHER_VERSION ? METRO_NOTE_SERVER_VERSION : METRO_NOTE_NO_ANSWER);
-            metro_net_link_offline(now_ms());
-            g_online = 0;
-            window(METRO_MENU_CHOICE);
+            window_back(back);
+        } else if (searching && found > MTRS_FIND_FOUND) {
+            psp_log("net: no room by this code (%d)\n", found);
+            (void)metro_dialog_net_note(k_find_note[found]);
+            window_back(back);
+        } else if (searching ? found == MTRS_FIND_FOUND : state == MTRS_UP) {
+            psp_log(searching ? "net: online, room found by its code\n" : "net: online\n");
+            window(METRO_MENU_CLOSED);
+            g_netconf = 3;
         }
     }
     psp_ret(0);

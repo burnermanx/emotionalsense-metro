@@ -52,6 +52,8 @@ void metro_net_link_tick(uint32_t now);                                  /* onli
 /* both are kept here and given again to every new session: our next room is private; the code in use (NULL: none) */
 void metro_net_link_private(int on);
 void metro_net_link_search(const char *code);
+int  metro_net_link_by_code(void);                                       /* 1: a code is in use */
+int  metro_net_link_found(void);                                         /* MTRS_FIND_*; NONE when not online */
 const char *metro_net_link_code(void);                                   /* our room's code; "" without one */
 int  metro_net_link_state(void);                                         /* MTRS_*; MTRS_OFF when not online */
 int  metro_net_link_full(void);                                          /* 1 once: the server refused the room */

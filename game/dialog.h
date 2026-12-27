@@ -21,13 +21,18 @@ void metro_dialog_request_options(void);
 
 /* The box with one OK button, for the Network mode. 1 when shown; 0 when another one is already open. */
 enum { METRO_NOTE_SONGS = 3, METRO_NOTE_VERSION = 6, METRO_NOTE_LEFT,
-       METRO_NOTE_NO_SERVER, METRO_NOTE_NO_ANSWER, METRO_NOTE_LOST, METRO_NOTE_FULL, METRO_NOTE_SERVER_VERSION, METRO_NOTE_NO_LAN };   /* SONGS + NET_RULE_* that differ - 1 */
+       METRO_NOTE_NO_SERVER, METRO_NOTE_NO_ANSWER, METRO_NOTE_LOST, METRO_NOTE_FULL, METRO_NOTE_SERVER_VERSION, METRO_NOTE_NO_LAN,
+       METRO_NOTE_CODE_ABSENT, METRO_NOTE_CODE_BUSY, METRO_NOTE_CODE_TRIES, METRO_NOTE_CODE_EDITION, METRO_NOTE_CODE_ELSEWHERE };   /* SONGS + NET_RULE_* that differ - 1 */
 int metro_dialog_net_note(int note);
 /* the connection window of the network mode (net_adhoc.c): the state to show, and what the player pressed since the last call */
-enum { METRO_MENU_CLOSED, METRO_MENU_CHOICE, METRO_MENU_CONNECTING, METRO_MENU_ROOM };   /* ROOM: who can join ours */
-enum { METRO_ANSWER_NONE, METRO_ANSWER_LAN, METRO_ANSWER_ONLINE, METRO_ANSWER_CANCEL, METRO_ANSWER_PUBLIC, METRO_ANSWER_PRIVATE };
+enum { METRO_MENU_CLOSED, METRO_MENU_CHOICE, METRO_MENU_CONNECTING, METRO_MENU_ROOM,
+       METRO_MENU_CODE, METRO_MENU_SEARCH };   /* ROOM: who can join ours; CODE: typing a room's code; SEARCH: looking for it */
+enum { METRO_ANSWER_NONE, METRO_ANSWER_LAN, METRO_ANSWER_ONLINE, METRO_ANSWER_CANCEL, METRO_ANSWER_PUBLIC, METRO_ANSWER_PRIVATE,
+       METRO_ANSWER_TYPE, METRO_ANSWER_CODE };   /* TYPE: "Enter a code" was chosen; CODE: one was typed */
 void metro_dialog_net_menu(int state);
 int metro_dialog_net_answer(void);
+/* what was typed, after METRO_ANSWER_CODE */
+const char *metro_dialog_net_typed(void);
 /* the banner of a private room with nobody in it; NULL or "": none */
 void metro_dialog_net_code(const char *code);
 

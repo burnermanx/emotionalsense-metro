@@ -250,6 +250,10 @@ void metro_net_link_search(const char *code) {
     if (g_online) metro_mtrs_search(&g_srv, code, g_now);
 }
 
+int metro_net_link_by_code(void) { return g_find_code[0] != 0; }
+
+int metro_net_link_found(void) { return g_online ? g_srv.search : MTRS_FIND_NONE; }
+
 const char *metro_net_link_code(void) { return g_online && g_srv.status == MTRS_UP ? g_srv.code : ""; }
 
 int metro_net_link_state(void) { return g_online ? g_srv.status : MTRS_OFF; }

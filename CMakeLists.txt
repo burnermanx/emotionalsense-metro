@@ -86,6 +86,10 @@ add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
     target_compile_definitions(test_net_link PRIVATE NET_LINK_PARSER_ONLY=1)
     add_test(NAME net_link COMMAND test_net_link)
 
+    add_executable(test_code_entry tests/test_code_entry.c)
+    target_include_directories(test_code_entry PRIVATE game)
+    add_test(NAME code_entry COMMAND test_code_entry)
+
     add_executable(test_net_mtrs tests/test_net_mtrs.c game/net_mtrs.c)
     if(NOT MSVC)
         target_compile_options(test_net_mtrs PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
