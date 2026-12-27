@@ -37,7 +37,59 @@ static void post_sure(net_rel *r, uint32_t now, int to, int i) {
     post(now, to, SURE, seq, v);
 }
 
+/* ports 1 and 2, channel 200, one message of the game: its type, the player and a value */
+static int body(uint8_t *b, int type, uint32_t value) {
+    const uint8_t x[14] = { 1, 0, 2, 0, 200, 0, (uint8_t)type, 0, 1, 0, (uint8_t)value, (uint8_t)(value >> 8), 0, 0 };
+    memcpy(b, x, sizeof x);
+    return type == 0x0F || type == 0x10 ? 14 : 10;
+}
+
+static void live(void) {
+    static net_live l;
+    uint8_t b[14], out[2][NLIVE_LEN];
+    const uint8_t want[2][NLIVE_LEN] = { { 1, 0, 2, 0, 200, 0, 0x0F, 0, 1, 0, 0x78, 0x56, 0x34, 0x12 },
+                                        { 1, 0, 2, 0, 200, 0, 0x10, 0, 1, 0, 0x2A, 0, 0, 0 } };
+    assert(!metro_net_live_make(&l, 1, 1, 5000, out));                       /* nothing before the game's first 0F */
+    metro_net_live_note(&l, b, body(b, 0x0F, 7), 0, 5000);                   /* the rival's 0F starts nothing */
+    assert(!metro_net_live_make(&l, 1, 1, 5000, out));
+    metro_net_live_note(&l, b, body(b, 0x0F, 7), 1, 5000);
+    assert(metro_net_live_make(&l, 0x12345678u, 42, 5000, out) && !memcmp(out, want, sizeof want));
+    assert(!metro_net_live_make(&l, 1, 1, 5000 + NLIVE_MS - 1, out) && metro_net_live_make(&l, 1, 1, 5000 + NLIVE_MS, out));
+    assert(metro_net_live_make(&l, 1, 1, 5000 + NLIVE_IDLE - 1, out) && !metro_net_live_make(&l, 1, 1, 5000 + NLIVE_IDLE + NLIVE_MS, out));
+
+    for (int type = 0x13; type <= 0x15; type++)
+        for (int sending = 0; sending < 2; sending++) {
+            metro_net_live_note(&l, b, body(b, 0x0F, 7), 1, 6000);
+            assert(!metro_net_live_late(&l, b, 14));
+            metro_net_live_note(&l, b, body(b, type, 0), sending, 6000);
+            assert(!metro_net_live_make(&l, 1, 1, 6100, out));
+            assert(metro_net_live_late(&l, b, body(b, 0x0F, 7)) && metro_net_live_late(&l, b, body(b, 0x10, 7)));
+            assert(!metro_net_live_late(&l, b, body(b, 0x14, 0)));
+            metro_net_live_note(&l, b, body(b, 0x0F, 7), 1, 6100);           /* a late one of ours changes nothing */
+            assert(!metro_net_live_make(&l, 1, 1, 6200, out));
+            metro_net_live_note(&l, b, body(b, sending ? 0x0D : 0x0E, 0), sending, 6200);   /* the next song */
+            assert(!metro_net_live_late(&l, b, body(b, 0x0F, 7)));
+        }
+
+    /* the 32-bit clock goes round */
+    memset(&l, 0, sizeof l);
+    metro_net_live_note(&l, b, body(b, 0x0F, 7), 1, 0xFFFFFFF0u);
+    assert(metro_net_live_make(&l, 1, 1, 0xFFFFFFF8u, out) && !metro_net_live_make(&l, 1, 1, 2, out) && metro_net_live_make(&l, 1, 1, 8, out));
+
+    /* short, or channel 0: ignored */
+    memset(&l, 0, sizeof l);
+    body(b, 0x0F, 7);
+    metro_net_live_note(&l, b, 13, 1, 100);
+    b[4] = 0;
+    metro_net_live_note(&l, b, 14, 1, 100);
+    assert(!l.on);
+    body(b, 0x14, 0);
+    metro_net_live_note(&l, b, 7, 1, 100);
+    assert(!l.over && !metro_net_live_late(&l, b, 7));
+}
+
 int main(void) {
+    live();
     static net_rel r[2];
     uint32_t sent[2] = { 0 }, got[2] = { 0 }, loose[2] = { 0 }, loose_got[2] = { 0 }, loose_n[2] = { 0 }, now;
     for (now = 0; got[0] < TOTAL || got[1] < TOTAL; now++) {

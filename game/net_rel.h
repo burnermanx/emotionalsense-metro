@@ -33,4 +33,14 @@ void metro_net_rel_ack(net_rel *r, uint16_t expected, uint32_t now);
 int  metro_net_rel_take(net_rel *r, int guaranteed, uint16_t seq, int room);
 int  metro_net_rel_ack_due(net_rel *r, uint16_t *expected);         /* 1 once: send a confirmation */
 
+/* the game's own 0F (score) and 10 (combo), sent again with the value of the moment.
+ * body: the two ports and the game bytes, as kept for sending */
+#define NLIVE_LEN    (4 + 10)   /* the two ports and one message with its channel, as the game sends it */
+#define NLIVE_MS     12u        /* at most one per vblank */
+#define NLIVE_IDLE   1000u      /* the game stopped sending its own: stop too */
+typedef struct { uint8_t head[7]; int on, over; uint32_t game, sent; } net_live;   /* head: ports, channel, player */
+void metro_net_live_note(net_live *l, const uint8_t *body, int len, int sending, uint32_t now);
+int  metro_net_live_make(net_live *l, uint32_t score, uint32_t combo, uint32_t now, uint8_t out[2][NLIVE_LEN]);   /* 0F and 10; 0: nothing to send now */
+int  metro_net_live_late(const net_live *l, const uint8_t *body, int len);   /* 1: a 0F or 10 after the match was decided */
+
 #endif

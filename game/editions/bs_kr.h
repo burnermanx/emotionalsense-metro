@@ -157,8 +157,8 @@
 #define METRO_PANEL_OFF_LANES          0x00001B44u  /* u32 lane count of the mode (5 in 4B): the host writes only those lanes (the CE has no such limit) */
 #define METRO_MG_OFF_JUDGE             0x000343F8u  /* CE 0x343AC */
 #define METRO_JUDGE_OFF_WINDOW_MULT    0x00000204u  /* f32 difficulty factor the windows are multiplied by (CE 0x1B8) */
-#define METRO_JUDGE_OFF_MAX_COMBO      0x0000014Cu  /* the Judge fields move by +0x3C (CE 0x10C) */
-#define METRO_JUDGE_OFF_COMBO          0x00000150u
+#define METRO_JUDGE_OFF_MAX_COMBO      0x00000140u  /* the Judge fields move by +0x34 (CE 0x10C) */
+#define METRO_JUDGE_OFF_COMBO          0x00000144u  /* CE 0x110 */
 #define METRO_JUDGE_OFF_SCORE          0x00000158u  /* CE 0x11C */
 #define METRO_JUDGE_OFF_COUNTS         0x00000164u  /* u32[14], CE 0x128 */
 #define METRO_MG_OFF_FEVER             0x000348C0u  /* CE 0x34824 */

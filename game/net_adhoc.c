@@ -33,7 +33,7 @@
 #define LEAVE_TIMES  3        /* CANCEL and BYE are not confirmed; if all are lost, TIMEOUT_MS does it */
 #define KNOWN        16
 #define PER_ADDRESS  2
-#define RATE_PER_S   300u     /* a member sending more is dropped; a match peaks near 12 */
+#define RATE_PER_S   1500u    /* a member sending more is dropped; a match peaks near 135, and a game stopped for almost TIMEOUT_MS reads all of it at once */
 #define PDP_QUEUE    64
 #define EV_QUEUE     32
 #ifdef METRO_NET_EDITION
@@ -60,6 +60,8 @@ static struct known { int used; uint8_t mac[6], secret[NET_SECRET]; net_addr add
 /* the one on the other side. tx goes in our packets, rx must come in theirs */
 static struct { int state; uint8_t mac[6], tx[NET_SECRET], rx[NET_SECRET]; net_addr addr; uint32_t seen, window, count, asked, joined; } g_pair;
 static net_rel g_rel;
+static net_live g_live;                        /* our score and combo, repeated every vblank of a match */
+static int g_live_on;                          /* EMOTIONALSENSE_METRO_RIVAL=original turns it off with the tall panel */
 static struct { uint8_t event, optlen, mac[6], opt[NET_OPT_MAX]; } g_ev[EV_QUEUE];
 static int g_ev_head, g_ev_count;
 
@@ -250,6 +252,8 @@ static void from_pair(const net_msg *m) {
         int open = g_pdp_port && dport == g_pdp_port, room = open && g_pdp_count < PDP_QUEUE;
         if (open && !room) refused("PDP queue full");
         if (!metro_net_rel_take(&g_rel, m->kind == NL_PDPR, seq, room)) break;
+        if (m->kind == NL_PDP && metro_net_live_late(&g_live, m->data + 2, len + 4)) break;   /* it would change who won */
+        metro_net_live_note(&g_live, m->data + 2, len + 4, 0, t);
         trace("recv", g_pair.mac[5], m->data + NET_PDP_HEAD, len);
         int i = (g_pdp_head + g_pdp_count++) % PDP_QUEUE;
         memcpy(g_pdp[i].mac, g_pair.mac, 6);
@@ -309,6 +313,21 @@ static void call_handler(int event, const uint8_t *peer, const uint8_t *opt, int
     psp_cpu = saved;
 }
 
+#ifdef METRO_JUDGE_OFF_COMBO
+/* the game's own 0F and 10 take turns with 11, one each 100 ms: the rival would see the score move three times a second */
+static void live_send(uint32_t t) {
+    if (g_pair.state != P_MEMBER || !g_live_on || psp_read32(METRO_SCENE_WORD) != METRO_SCENE_MAINGAME) return;
+    const uint32_t judge = psp_read32(METRO_APP_PTR) + METRO_MG_OFF_JUDGE;
+    if (!psp_mem_ptr(judge + METRO_JUDGE_OFF_COMBO, METRO_JUDGE_OFF_SCORE - METRO_JUDGE_OFF_COMBO + 4u)) return;
+    uint8_t out[2][NLIVE_LEN];
+    if (!metro_net_live_make(&g_live, psp_read32(judge + METRO_JUDGE_OFF_SCORE), psp_read32(judge + METRO_JUDGE_OFF_COMBO), t, out)) return;
+    for (int i = 0; i < 2; i++) {
+        trace("live", g_pair.mac[5], out[i] + 4, NLIVE_LEN - 4);
+        send_pdp(NL_PDP, metro_net_rel_loose(&g_rel), out[i], NLIVE_LEN);
+    }
+}
+#endif
+
 void metro_net_tick(void) {
     static int busy;
     if (!g_open || busy) return;
@@ -342,6 +361,9 @@ void metro_net_tick(void) {
                 send_pdp(NL_PDPR, seq, body, len);
             }
             if (t - g_pair.seen > TIMEOUT_MS) pair_drop(EV_TIMEOUT);
+#ifdef METRO_JUDGE_OFF_COMBO
+            live_send(t);
+#endif
         }
     }
     /* what was queued when we started; anything a handler causes waits for the next vblank */
@@ -388,6 +410,9 @@ static void hle_NetInit(void) {
         memset(&g_pair, 0, sizeof g_pair);
         memset(g_known, 0, sizeof g_known);
         memset(&g_rel, 0, sizeof g_rel);
+        memset(&g_live, 0, sizeof g_live);
+        const char *rival = getenv("EMOTIONALSENSE_METRO_RIVAL");
+        g_live_on = !(rival && !strcmp(rival, "original"));
         g_ev_head = g_ev_count = 0;
         const uint8_t *m = metro_net_link_mac();
         psp_log("net: open (%s), UDP %d and %d, address %02x:%02x:%02x:%02x:%02x:%02x\n", g_local ? "local" : "lan",
@@ -461,6 +486,7 @@ static void hle_PdpSend(void) {         /* (id, mac, port, data, len, timeout, n
         uint8_t buf[4 + NET_DATA_MAX] = { (uint8_t)g_pdp_port, (uint8_t)(g_pdp_port >> 8), (uint8_t)dport, (uint8_t)(dport >> 8) };
         for (uint32_t i = 0; i < len; i++) buf[4 + i] = (uint8_t)psp_read8(src + i);
         trace("send", g_pair.mac[5], buf + 4, (int)len);
+        metro_net_live_note(&g_live, buf, (int)len + 4, 1, now_ms());
         uint16_t seq;
         if (!metro_net_rel_guaranteed(buf + 4, (int)len))
             send_pdp(NL_PDP, metro_net_rel_loose(&g_rel), buf, (int)len + 4);
@@ -576,6 +602,7 @@ static void hle_MatchingSelectTarget(void) {   /* (id, mac, optLen, opt): a chil
     g_pair.count = 0;
     g_pdp_head = g_pdp_count = 0;
     metro_net_rel_reset(&g_rel);
+    memset(&g_live, 0, sizeof g_live);
     if (g_match.mode == 1) {   /* ACCEPT: under the guest's secret, carrying ours for it */
         g_pair.state = P_MEMBER;
         memcpy(g_pair.tx, k->secret, NET_SECRET);
