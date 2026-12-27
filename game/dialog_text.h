@@ -104,6 +104,19 @@
     X("Use the same version on both.", "Use a mesma versão nos dois.", "Usad la misma versión en los dos.", "両方で同じバージョンを使ってください。", "두 기기에서 같은 버전을 사용하세요.") \
     X("The match ended because", "A partida terminou porque", "La partida terminó porque", "ゲームを離れたため、", "게임에서 나갔기 때문에") \
     X("you left the game.", "você saiu do jogo.", "saliste del juego.", "対戦が終了しました。", "대전이 종료되었습니다.") \
+    X("How do you want to play?", "Como você quer jogar?", "¿Cómo quieres jugar?", "どうやって遊びますか？", "어떻게 플레이할까요?") \
+    X("Local network", "Rede local", "Red local", "ローカルネットワーク", "로컬 네트워크") \
+    X("Online", "Online", "En línea", "オンライン", "온라인") \
+    X("Connecting to the server...", "Conectando ao servidor...", "Conectando con el servidor...", "サーバーに接続中...", "서버에 연결 중...") \
+    X("No server is configured.", "Nenhum servidor configurado.", "No hay ningún servidor configurado.", "サーバーが設定されていません。", "설정된 서버가 없습니다.") \
+    X("The server did not answer.", "O servidor não respondeu.", "El servidor no respondió.", "サーバーから応答がありません。", "서버가 응답하지 않습니다.") \
+    X("Try again or use the local network.", "Tente de novo ou use a rede local.", "Inténtalo de nuevo o usa la red local.", "再試行するか、ローカルネットワークを使ってください。", "다시 시도하거나 로컬 네트워크를 사용하세요.") \
+    X("The connection to the server was lost.", "A conexão com o servidor caiu.", "Se perdió la conexión con el servidor.", "サーバーとの接続が切れました。", "서버와의 연결이 끊어졌습니다.") \
+    X("The server is full.", "O servidor está cheio.", "El servidor está lleno.", "サーバーが満員です。", "서버가 가득 찼습니다.") \
+    X("Try again later.", "Tente de novo mais tarde.", "Inténtalo más tarde.", "しばらくしてから再試行してください。", "나중에 다시 시도하세요.") \
+    X("The server uses another version.", "O servidor usa outra versão.", "El servidor usa otra versión.", "サーバーのバージョンが異なります。", "서버 버전이 다릅니다.") \
+    X("Update the game.", "Atualize o jogo.", "Actualiza el juego.", "ゲームを更新してください。", "게임을 업데이트하세요.") \
+    X("No local network was found.", "Nenhuma rede local foi encontrada.", "No se encontró ninguna red local.", "ローカルネットワークが見つかりません。", "로컬 네트워크를 찾을 수 없습니다.") \
     X("Linking discs...", "Conectando os discos...", "Enlazando los discos...", "ディスクを接続中...", "디스크 연결 중...") \
     X("Track 2", "Track 2", "Track 2", "Track 2", "Track 2") \
     X("Track 3", "Track 3", "Track 3", "Track 3", "Track 3") \

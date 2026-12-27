@@ -38,8 +38,23 @@ int metro_net_other_version(const uint8_t *pkt, size_t n, uint8_t edition);   /*
 int metro_net_build(uint8_t *pkt, uint8_t edition, uint8_t kind, const uint8_t mac[6], const uint8_t secret[NET_SECRET],
                     const void *data, int len);                                     /* packet size, 0 when refused */
 
-/* 1 on success. local: loopback addresses only. Draws this session's address. */
-int  metro_net_link_open(int local, uint8_t edition);
+/* NET_LINK_MENU: the connection window decides later; only the data socket opens. */
+enum { NET_LINK_LAN, NET_LINK_LOCAL, NET_LINK_MENU };
+/* 1 on success. LOCAL: loopback addresses only. Draws this session's address. */
+int  metro_net_link_open(int mode, uint8_t edition);
+/* MENU only: "local network" was chosen. 0 when there is no usable network. */
+int  metro_net_link_lan(void);
+/* MENU only: a session with the server (ip in host order), or give it up. From here send/recv speak through it: each public room is a
+ * neighbour at {room number, 1} and the guest of our room is {0, slot}. */
+int  metro_net_link_online(uint32_t ip, uint16_t port, uint32_t now);
+void metro_net_link_offline(uint32_t now);
+void metro_net_link_tick(uint32_t now);                                  /* online: sends what is due */
+int  metro_net_link_state(void);                                         /* MTRS_*; MTRS_OFF when not online */
+int  metro_net_link_full(void);                                          /* 1 once: the server refused the room */
+/* online: 0 once that room or guest is gone; on the local network always 1 */
+int  metro_net_link_alive(const net_addr *a);
+void metro_net_link_leave(void);                                         /* give up our room, or the one we are in */
+void metro_net_link_drop(const net_addr *a);                             /* remove that guest, or leave that room */
 void metro_net_link_close(void);
 int  metro_net_link_random(uint8_t *p, size_t n);                        /* 1 on success */
 const uint8_t *metro_net_link_mac(void);

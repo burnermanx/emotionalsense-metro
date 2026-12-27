@@ -8,6 +8,7 @@
 #include "rival_lane.h"
 #include "net_link.h"
 #include "net_msg.h"
+#include "net_mtrs.h"
 #include "net_rel.h"
 #include "edition.h"
 
@@ -51,7 +52,10 @@
 enum { EV_HELLO = 1, EV_REQUEST, EV_LEAVE, EV_DENY, EV_CANCEL, EV_ACCEPT, EV_ESTABLISHED, EV_TIMEOUT, EV_ERROR, EV_BYE };
 enum { P_NONE, P_ASKED, P_MEMBER };
 
-static int g_local, g_open, g_trace;
+static int g_mode, g_open, g_trace;            /* g_mode: NET_LINK_* */
+static uint32_t g_server_ip;                   /* from EMOTIONALSENSE_METRO_SERVER; port 0: none */
+static uint16_t g_server_port;
+static int g_online, g_lost;                   /* online was chosen; g_lost: the loss has been told */
 static unsigned g_rules;                       /* NET_RULE_* of this game */
 static int g_warned;                           /* shortcut: one incompatibility box per search, the first room found says why */
 static atomic_int g_left;                      /* metro_net_left(), from any thread */
@@ -176,6 +180,7 @@ static void send_pdp(uint8_t kind, uint16_t seq, const uint8_t *body, int len) {
 }
 
 static void pair_drop(int event) {
+    metro_net_link_drop(&g_pair.addr);
     g_pair.state = P_NONE;
     if (event) push_event(event, g_pair.mac, NULL, 0);
 }
@@ -270,6 +275,11 @@ static void incompatible(unsigned diff) {
     static const char *const why[] = { "another version", "different songs (Link Charts)", "different songs (" METRO_MS_TPA_NAME ")",
                                        "different songs (Link Charts, " METRO_MS_TPA_NAME ")" };
     const int version = !diff || (diff & ~(NET_RULE_LINK_CHARTS | NET_RULE_SEASON2)) != 0;   /* a rule we do not know is a newer game */
+    if (g_online) {
+        if (!g_warned) psp_log("net: room refused: %s\n", why[version ? 0 : diff]);
+        g_warned = 1;
+        return;
+    }
     if (g_warned || !metro_dialog_net_note(version ? METRO_NOTE_VERSION : METRO_NOTE_SONGS - 1 + (int)diff)) return;
     g_warned = 1;
     psp_log("net: room refused: %s\n", why[version ? 0 : diff]);
@@ -445,10 +455,37 @@ static void live_send(uint32_t t) {
 }
 #endif
 
+/* online: forget what the server no longer vouches for, and come back by itself after losing it */
+static void online_check(uint32_t t) {
+    if (!g_online) return;
+    const int state = metro_net_link_state();
+    if (state == MTRS_UP) g_lost = 0;
+    if (g_pair.state != P_NONE && !metro_net_link_alive(&g_pair.addr))
+        pair_drop(state >= MTRS_NO_ANSWER ? EV_TIMEOUT : g_pair.state == P_MEMBER ? EV_BYE : EV_DENY);
+    for (int i = 0; g_match.mode == 1 && i < KNOWN; i++)   /* a request whose slot is gone: the same player comes back in another */
+        if (g_known[i].used && !g_known[i].addr.ip && !metro_net_link_alive(&g_known[i].addr)) {
+            g_known[i].used = 0;
+            push_event(EV_CANCEL, g_known[i].mac, NULL, 0);
+        }
+    if (state >= MTRS_NO_ANSWER && g_match.running) {
+        if (!g_lost && metro_dialog_net_note(state == MTRS_FULL ? METRO_NOTE_FULL : state == MTRS_OTHER_VERSION ? METRO_NOTE_SERVER_VERSION : METRO_NOTE_LOST)) {
+            g_lost = 1;
+            psp_log("net: the server is gone (%d)\n", state);
+        }
+        memset(g_known, 0, sizeof g_known);
+        metro_net_link_online(g_server_ip, g_server_port, t);
+    }
+    if (g_match.running && metro_net_link_full() && !g_warned && metro_dialog_net_note(METRO_NOTE_FULL)) {
+        g_warned = 1;
+        psp_log("net: the server is full\n");
+    }
+}
+
 void metro_net_tick(void) {
     static int busy;
     if (!g_open || busy) return;
     busy = 1;
+    metro_net_link_tick(now_ms());
     /* before receive(): an app that was away long would otherwise report a timeout */
     if (atomic_exchange(&g_left, 0) && g_pair.state != P_NONE) {
         psp_log("net: left the app, match ended\n");
@@ -458,6 +495,7 @@ void metro_net_tick(void) {
     }
     receive();
     uint32_t t = now_ms();
+    online_check(t);
     if (g_match.running) {
         if (g_match.mode == 1 && t - g_match.last_hello >= HELLO_MS) {
             g_match.last_hello = t;
@@ -490,6 +528,7 @@ void metro_net_tick(void) {
 #endif
         }
     }
+    metro_net_link_tick(now_ms());   /* what this tick asked of the server */
     /* what was queued when we started; anything a handler causes waits for the next vblank */
     for (int n = g_ev_count; n > 0 && g_ev_count; n--) {
         int i = g_ev_head;
@@ -513,8 +552,10 @@ static void match_stop(void);
 static void net_close(void) {
     if (!g_open) return;
     match_stop();
+    metro_dialog_net_menu(METRO_MENU_CLOSED);
     metro_net_link_close();
     g_open = 0;
+    g_online = 0;
     g_pdp_port = 0;
     g_pdp_head = g_pdp_count = 0;
     psp_log("net: closed, %u messages sent again, %u discarded on arrival\n", (unsigned)g_rel.resent, (unsigned)g_rel.dropped);
@@ -523,7 +564,7 @@ static void net_close(void) {
 /* the game gives up on the mode when sceNetInit fails */
 static void hle_NetInit(void) {
     if (!g_open) {
-        if (!metro_net_link_open(g_local, NET_EDITION)) {
+        if (!metro_net_link_open(g_mode, NET_EDITION)) {
             psp_log("net: no usable network or no free UDP port (%d, %d to %d)\n", NET_FIND_PORT, NET_DATA_FIRST, NET_DATA_LAST);
             psp_ret(ERR_NOT_READY);
             return;
@@ -542,8 +583,11 @@ static void hle_NetInit(void) {
         const char *rival = getenv("EMOTIONALSENSE_METRO_RIVAL");
         g_live_on = !(rival && !strcmp(rival, "original"));
         g_ev_head = g_ev_count = 0;
+        g_online = g_lost = 0;
         const uint8_t *m = metro_net_link_mac();
-        psp_log("net: open (%s), UDP %d and %d, address %02x:%02x:%02x:%02x:%02x:%02x\n", g_local ? "local" : "lan",
+        if (g_mode == NET_LINK_MENU) psp_log("net: open (menu), UDP %d, address %02x:%02x:%02x:%02x:%02x:%02x\n",
+                metro_net_link_port(), m[0], m[1], m[2], m[3], m[4], m[5]);
+        else psp_log("net: open (%s), UDP %d and %d, address %02x:%02x:%02x:%02x:%02x:%02x\n", g_mode == NET_LINK_LOCAL ? "local" : "lan",
                 NET_FIND_PORT, metro_net_link_port(), m[0], m[1], m[2], m[3], m[4], m[5]);
     }
     atomic_store(&g_left, 0);   /* leaving the app outside the Network ends nothing */
@@ -676,6 +720,7 @@ static void match_stop(void) {
     if (g_match.running) trace("matching stop", 0, NULL, 0);
     if (g_match.running && g_pair.state == P_MEMBER) send_leave(&g_pair.addr, NL_BYE, g_pair.tx);
     g_pair.state = P_NONE;
+    metro_net_link_leave();   /* after the BYE */
     memset(g_known, 0, sizeof g_known);
     g_match.running = 0;
     g_ev_head = g_ev_count = 0;
@@ -758,6 +803,7 @@ static void hle_MatchingCancelTarget(void) {
         pair_drop(0);
     } else if (k && g_match.mode == 1) {
         send_leave(&k->addr, NL_CANCEL, k->secret);
+        metro_net_link_drop(&k->addr);
         k->used = 0;
     } else { psp_ret(ERR_ADHOC_ARG); return; }
     psp_ret(0);
@@ -782,6 +828,96 @@ static void hle_MatchingGetMembers(void) {   /* (id, int *size, buf) */
     psp_ret(0);
 }
 
+/* ---- the connection window (EMOTIONALSENSE_METRO_NET=menu): in the place of the PSP's, whose loop asks for GetStatus and Update every
+ * frame until 3 (connected) or a negative Update (cancelled), and never reads the pad itself ---- */
+
+static uint32_t g_netconf;          /* 0 none, 2 running, 3 finished, 4 shutting down */
+static int g_window;                /* METRO_MENU_* */
+
+static void window(int state) {
+    g_window = state;
+    metro_dialog_net_menu(state);
+}
+
+static void hle_NetconfInitStart(void) {
+    const uint32_t params = psp_arg(0);
+    if (params) psp_write32(params + 44, 0);   /* the result */
+    g_netconf = 2;
+    window(METRO_MENU_CHOICE);
+    psp_log("net: window, scene %u, vblank %llu\n", (unsigned)psp_read32(METRO_SCENE_WORD), (unsigned long long)psp_display_vblanks());
+    psp_ret(0);
+}
+
+/* one read of the pad as the game would do it: the script, the button swap and our window's filter */
+static void read_pad(void) {
+    const psp_hle_fn read = psp_hle_get(0x1F803938u);
+    if (!read) return;
+    psp_cpu_state saved = psp_cpu;
+    psp_cpu.r[PSP_REG_A0] = (psp_cpu.r[PSP_REG_SP] - 64u) & ~15u;   /* one SceCtrlData below the caller's stack */
+    psp_cpu.r[PSP_REG_A1] = 1;
+    read();
+    psp_cpu = saved;
+}
+
+static void hle_NetconfUpdate(void) {
+    if (g_netconf != 2) { psp_ret(0); return; }
+    read_pad();
+    metro_net_tick();
+    const int answer = metro_dialog_net_answer();
+    if (answer == METRO_ANSWER_CANCEL) {
+        if (g_window == METRO_MENU_CONNECTING) {   /* back to the choice */
+            metro_net_link_offline(now_ms());
+            g_online = 0;
+            window(METRO_MENU_CHOICE);
+        } else {
+            psp_log("net: window cancelled\n");
+            window(METRO_MENU_CLOSED);
+            g_netconf = 0;
+            psp_ret(0xFFFFFFFFu);
+            return;
+        }
+    } else if (answer == METRO_ANSWER_LAN) {
+        if (metro_net_link_lan()) {
+            psp_log("net: local network\n");
+            window(METRO_MENU_CLOSED);
+            g_netconf = 3;
+        } else (void)metro_dialog_net_note(METRO_NOTE_NO_LAN);
+    } else if (answer == METRO_ANSWER_ONLINE) {
+        if (g_server_port && metro_net_link_online(g_server_ip, g_server_port, now_ms())) {
+            g_online = 1;
+            g_lost = 0;
+            window(METRO_MENU_CONNECTING);
+        } else (void)metro_dialog_net_note(METRO_NOTE_NO_SERVER);
+    }
+    if (g_window == METRO_MENU_CONNECTING) {
+        const int state = metro_net_link_state();
+        if (state == MTRS_UP) {
+            psp_log("net: online\n");
+            window(METRO_MENU_CLOSED);
+            g_netconf = 3;
+        } else if (state >= MTRS_NO_ANSWER) {
+            psp_log("net: no session with the server (%d)\n", state);
+            (void)metro_dialog_net_note(state == MTRS_FULL ? METRO_NOTE_FULL : state == MTRS_OTHER_VERSION ? METRO_NOTE_SERVER_VERSION : METRO_NOTE_NO_ANSWER);
+            metro_net_link_offline(now_ms());
+            g_online = 0;
+            window(METRO_MENU_CHOICE);
+        }
+    }
+    psp_ret(0);
+}
+
+static void hle_NetconfShutdownStart(void) {
+    window(METRO_MENU_CLOSED);
+    g_netconf = 4;
+    psp_ret(0);
+}
+
+static void hle_NetconfGetStatus(void) {
+    const uint32_t s = g_netconf;
+    if (s == 4) g_netconf = 0;
+    psp_ret(s);
+}
+
 /* the menus wait with the callback form, the song with the other one (hle_djmax.c ticks there) */
 static psp_hle_fn g_wait_cb;
 static void hle_WaitVblankStartCB(void) {
@@ -796,10 +932,19 @@ void metro_net_register(void) {
     psp_log("net: no message table for this edition, network stays off\n");
     return;
 #endif
-    g_local = !strcmp(v, "local");
-    if (!g_local && strcmp(v, "lan")) {
-        psp_log("net: EMOTIONALSENSE_METRO_NET is \"lan\" or \"local\", network stays off\n");
+    if (!strcmp(v, "lan")) g_mode = NET_LINK_LAN;
+    else if (!strcmp(v, "local")) g_mode = NET_LINK_LOCAL;
+    else if (!strcmp(v, "menu")) g_mode = NET_LINK_MENU;
+    else {
+        psp_log("net: EMOTIONALSENSE_METRO_NET is \"menu\", \"lan\" or \"local\", network stays off\n");
         return;
+    }
+    g_netconf = 0;
+    g_server_port = 0;
+    if (g_mode == NET_LINK_MENU) {
+        const char *server = getenv("EMOTIONALSENSE_METRO_SERVER");
+        if (!metro_mtrs_address(server, &g_server_ip, &g_server_port))
+            psp_log("net: EMOTIONALSENSE_METRO_SERVER %s, online is not possible\n", server && *server ? "is not <IPv4>:<port>" : "is not set");
     }
     g_trace = getenv("EMOTIONALSENSE_METRO_TRACE_NET") != NULL;
 
@@ -831,6 +976,12 @@ void metro_net_register(void) {
     R(0xEA3C6108, "sceNetAdhocMatching", "sceNetAdhocMatchingCancelTarget", hle_MatchingCancelTarget);
     R(0xB58E61B7, "sceNetAdhocMatching", "sceNetAdhocMatchingSetHelloOpt", hle_MatchingSetHelloOpt);
     R(0xC58BCD9E, "sceNetAdhocMatching", "sceNetAdhocMatchingGetMembers", hle_MatchingGetMembers);
+    if (g_mode == NET_LINK_MENU) {
+        R(0x4DB1E739, "sceUtility", "sceUtilityNetconfInitStart", hle_NetconfInitStart);
+        R(0x91E70E35, "sceUtility", "sceUtilityNetconfUpdate", hle_NetconfUpdate);
+        R(0xF88155F6, "sceUtility", "sceUtilityNetconfShutdownStart", hle_NetconfShutdownStart);
+        R(0x6332AA39, "sceUtility", "sceUtilityNetconfGetStatus", hle_NetconfGetStatus);
+    }
 #undef R
     g_wait_cb = psp_hle_get(0x46F186C3u);
     if (g_wait_cb) psp_hle_register(0x46F186C3u, "sceDisplay", "sceDisplayWaitVblankStartCB", hle_WaitVblankStartCB);

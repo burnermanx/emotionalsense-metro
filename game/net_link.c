@@ -38,6 +38,8 @@ int metro_net_build(uint8_t *p, uint8_t edition, uint8_t kind, const uint8_t mac
 }
 
 #ifndef NET_LINK_PARSER_ONLY
+#include "net_mtrs.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #ifdef _WIN32
@@ -68,6 +70,10 @@ static sock_t g_data = BAD_SOCK, g_find = BAD_SOCK;
 static struct { uint32_t ip, mask; } g_if[NET_IFACES];
 static int g_ifs, g_port, g_turn;
 static uint8_t g_mac[6], g_edition;
+static net_mtrs g_srv;                 /* online: the session with the server */
+static int g_online, g_full;
+static uint32_t g_srv_ip, g_now;
+static uint16_t g_srv_port;
 
 int metro_net_link_random(uint8_t *p, size_t n) {
 #ifdef _WIN32
@@ -148,7 +154,12 @@ static sock_t open_udp(int port, int shared) {
     return s;
 }
 
-int metro_net_link_open(int local, uint8_t edition) {
+static void shut_find(void) {
+    if (g_find != BAD_SOCK) sock_close(g_find);
+    g_find = BAD_SOCK;
+}
+
+int metro_net_link_open(int mode, uint8_t edition) {
     if (g_data != BAD_SOCK) return 1;
     if (!metro_net_link_random(g_mac, sizeof g_mac)) return 0;
     g_mac[0] = (uint8_t)((g_mac[0] | 0x02) & ~0x01);   /* locally administered, one station */
@@ -159,8 +170,11 @@ int metro_net_link_open(int local, uint8_t edition) {
 #endif
     for (g_port = NET_DATA_FIRST; g_port <= NET_DATA_LAST && g_data == BAD_SOCK; g_port++) g_data = open_udp(g_port, 0);
     g_port--;
+    g_ifs = 0;
+    g_online = g_full = 0;
     if (g_data != BAD_SOCK) {
-        list_ifaces(local);
+        if (mode == NET_LINK_MENU) return 1;
+        list_ifaces(mode == NET_LINK_LOCAL);
         if (g_ifs) g_find = open_udp(NET_FIND_PORT, 1);
         if (g_find != BAD_SOCK) return 1;
         sock_close(g_data);
@@ -174,9 +188,10 @@ int metro_net_link_open(int local, uint8_t edition) {
 
 void metro_net_link_close(void) {
     if (g_data == BAD_SOCK) return;
+    metro_net_link_offline(g_now);
     sock_close(g_data);
-    sock_close(g_find);
-    g_data = g_find = BAD_SOCK;
+    shut_find();
+    g_data = BAD_SOCK;
 #ifdef _WIN32
     WSACleanup();
 #endif
@@ -185,10 +200,136 @@ void metro_net_link_close(void) {
 const uint8_t *metro_net_link_mac(void) { return g_mac; }
 int metro_net_link_port(void) { return g_port; }
 
+int metro_net_link_lan(void) {
+    if (g_data == BAD_SOCK) return 0;
+    metro_net_link_offline(g_now);
+    list_ifaces(0);
+    if (g_ifs && g_find == BAD_SOCK) g_find = open_udp(NET_FIND_PORT, 1);
+    return g_find != BAD_SOCK;
+}
+
+static void to_server(const uint8_t *p, int n) {
+    struct sockaddr_in a = addr_of(g_srv_ip, g_srv_port);
+    if (n > 0) (void)sendto(g_data, (const char *)p, n, 0, (struct sockaddr *)&a, sizeof a);
+}
+
+void metro_net_link_tick(uint32_t now) {
+    uint8_t out[MTRS_SEND_MAX];
+    g_now = now;
+    if (!g_online) return;
+    for (int n, i = 0; i < 8 && (n = metro_mtrs_tick(&g_srv, now, out)) > 0; i++) to_server(out, n);
+}
+
+int metro_net_link_online(uint32_t ip, uint16_t port, uint32_t now) {
+    uint8_t nonce[MTRS_KEY];
+    if (g_data == BAD_SOCK || !metro_net_link_random(nonce, sizeof nonce)) return 0;
+    shut_find();   /* nothing but the server is heard from here on */
+    g_ifs = 0;
+    g_srv_ip = ip;
+    g_srv_port = port;
+    g_online = 1;
+    g_full = 0;
+    metro_mtrs_start(&g_srv, g_edition, nonce, now);
+    metro_net_link_tick(now);
+    return 1;
+}
+
+void metro_net_link_offline(uint32_t now) {
+    if (!g_online) return;
+    metro_mtrs_leave(&g_srv, now);
+    metro_net_link_tick(now);   /* the LEAVE; if it is lost, the server forgets a silent session by itself */
+    g_online = 0;
+}
+
+int metro_net_link_state(void) { return g_online ? g_srv.status : MTRS_OFF; }
+
+int metro_net_link_full(void) {
+    const int full = g_full;
+    g_full = 0;
+    return full;
+}
+
+int metro_net_link_alive(const net_addr *a) { return !g_online || metro_mtrs_alive(&g_srv, a->ip, a->port); }
+
+void metro_net_link_leave(void) {
+    if (g_online) metro_mtrs_leave(&g_srv, g_now);
+}
+
+void metro_net_link_drop(const net_addr *a) {
+    if (!g_online) return;
+    if (!a->ip) metro_mtrs_kick(&g_srv, a->port, g_now);
+    else if (g_srv.want == MTRS_WANT_GUEST && g_srv.want_room == a->ip) metro_mtrs_leave(&g_srv, g_now);
+}
+
+/* the game's room notice becomes our public room; a JOIN to a room enters it first, and only goes once the server says we are in */
+static void send_online(const net_addr *to, uint8_t kind, const uint8_t *pkt, int n) {
+    uint8_t out[MTRS_SEND_MAX];
+    if (!to) {
+        if (kind == NL_HELLO) metro_mtrs_host(&g_srv, pkt, n, g_now);
+        return;
+    }
+    if (kind == NL_JOIN && to->ip) {
+        uint32_t room;
+        uint16_t slot;
+        metro_mtrs_enter(&g_srv, to->ip, g_now);
+        if (!metro_mtrs_peer(&g_srv, &room, &slot) || room != to->ip) return;
+    }
+    if (metro_mtrs_alive(&g_srv, to->ip, to->port)) to_server(out, metro_mtrs_data(&g_srv, pkt, n, out));
+}
+
+/* as metro_net_link_recv, from the server alone */
+static int recv_online(net_msg *out, net_addr *from, uint8_t pkt[NET_PKT_MAX + 1], const char **why) {
+    uint8_t in[MTRS_PKT_MAX + 1];
+    for (;;) {
+        for (int i = 0; i < MTRS_ROOMS; i++) {   /* one new notice per call, as a HELLO of that neighbour */
+            mtrs_room *r = &g_srv.room[i];
+            if (!r->fresh) continue;
+            r->fresh = 0;
+            if (r->len > NET_PKT_MAX) { *why = "bad room notice"; return -1; }
+            memcpy(pkt, r->notice, r->len);
+            from->ip = r->num;
+            from->port = 1;
+            if (!metro_net_parse(pkt, r->len, g_edition, out) || out->kind != NL_HELLO) {
+                *why = "bad room notice";
+                return metro_net_other_version(pkt, r->len, g_edition) ? -2 : -1;
+            }
+            if (!memcmp(out->mac, g_mac, 6)) return -1;
+            return 1;
+        }
+        struct sockaddr_in a;
+        socklen_type al = sizeof a;
+        const int n = (int)recvfrom(g_data, (char *)in, sizeof in, 0, (struct sockaddr *)&a, &al);
+        if (n < 0) {
+#ifdef _WIN32
+            const int e = WSAGetLastError();
+            if (e == WSAECONNRESET || e == WSAEMSGSIZE) return -1;
+#endif
+            return 0;
+        }
+        if (ntohl(a.sin_addr.s_addr) != g_srv_ip || ntohs(a.sin_port) != g_srv_port) { *why = "not from the server"; return -1; }
+        const uint8_t *data;
+        int len;
+        const int got = metro_mtrs_input(&g_srv, in, (size_t)n, g_now, &data, &len);
+        if (got == MTRS_IN_HOST_REFUSED) g_full = 1;
+        if (got != MTRS_IN_DATA) continue;
+        uint32_t room;
+        uint16_t slot;
+        if (!metro_mtrs_peer(&g_srv, &room, &slot) || len > NET_PKT_MAX) return -1;
+        memcpy(pkt, data, (size_t)len);
+        from->ip = room;
+        from->port = room ? 1 : slot;
+        if (!metro_net_parse(pkt, (size_t)len, g_edition, out) || out->kind == NL_HELLO) { *why = "bad header or size"; return -1; }
+        if (!memcmp(out->mac, g_mac, 6)) return -1;
+        metro_mtrs_heard(&g_srv);
+        return 1;
+    }
+}
+
 void metro_net_link_send(const net_addr *to, uint8_t kind, const uint8_t secret[NET_SECRET], const void *data, int len) {
     uint8_t pkt[NET_PKT_MAX];
     int n = metro_net_build(pkt, g_edition, kind, g_mac, secret, data, len);
     if (g_data == BAD_SOCK || !n) return;
+    if (g_online) { send_online(to, kind, pkt, n); return; }
     if (to) {
         struct sockaddr_in a = addr_of(to->ip, to->port);
         (void)sendto(g_data, (const char *)pkt, n, 0, (struct sockaddr *)&a, sizeof a);
@@ -203,6 +344,11 @@ void metro_net_link_send(const net_addr *to, uint8_t kind, const uint8_t secret[
 int metro_net_link_recv(net_msg *out, net_addr *from, uint8_t pkt[NET_PKT_MAX + 1], const char **why) {
     *why = NULL;
     if (g_data == BAD_SOCK) return 0;
+    if (g_online) return recv_online(out, from, pkt, why);
+    if (g_find == BAD_SOCK) {   /* the window has not decided yet: what arrives is thrown away */
+        while (recvfrom(g_data, (char *)pkt, NET_PKT_MAX + 1, 0, NULL, NULL) >= 0) {}
+        return 0;
+    }
     /* the two sockets take turns: a flood on one does not starve the other */
     for (int k = 0; k < 2; k++) {
         int find = (g_turn + k) & 1;
