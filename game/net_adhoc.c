@@ -174,6 +174,12 @@ static void send_sure(const uint8_t *body, int len) {
     pair_drop(EV_TIMEOUT);
 }
 
+/* the play object of the frame loop (not METRO_NET_OBJ_PTR): combo of player p at +848 + 4 * p. Only while the loop runs: after a song
+ * its memory is reused. */
+static uint32_t g_play;
+static uint64_t g_play_vb;
+uint32_t metro_net_play_obj(void) { return psp_display_vblanks() - g_play_vb <= 4u ? g_play : 0u; }
+
 #ifdef METRO_FN_NET_BONUS
 /* the game's 0C starts a song: nothing of the last one counts */
 static void fair_song(const uint8_t *game, int len) {
@@ -199,6 +205,8 @@ static void fair_send(int goal, uint32_t tick) {
  * shortcut: a bonus still without both answers when the 14 goes out is given to nobody; hold the 14 only if a chart ends on a goal. */
 void METRO_REAL(METRO_FN_NET_BONUS)(void);
 void METRO_WRAP(METRO_FN_NET_BONUS)(void) {
+    g_play = psp_cpu.r[PSP_REG_A0];
+    g_play_vb = psp_display_vblanks();
     if (g_pair.state != P_MEMBER) {
         METRO_REAL(METRO_FN_NET_BONUS)();
         return;

@@ -106,6 +106,11 @@ add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
     target_link_libraries(test_calibrate PRIVATE m)
     add_test(NAME calibrate COMMAND test_calibrate)
 
+    add_executable(test_rival_lane tests/test_rival_lane.c game/rival_lane.c)
+    target_compile_definitions(test_rival_lane PRIVATE METRO_RIVAL_PURE_ONLY=1 "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\"")
+    target_link_libraries(test_rival_lane PRIVATE m)
+    add_test(NAME rival_lane COMMAND test_rival_lane)
+
     add_executable(test_rival_panel tests/test_rival_panel.c game/rival_panel.c)
     target_compile_definitions(test_rival_panel PRIVATE METRO_RIVAL_PURE_ONLY=1 "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\"")
     target_link_libraries(test_rival_panel PRIVATE m)

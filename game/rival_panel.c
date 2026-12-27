@@ -1,6 +1,7 @@
 /* rival_panel.c -- the Network match: the rival's panel is drawn tall and on the right, on both machines; the guest's own values take the left.
  * Only the game's quads and name positions change. EMOTIONALSENSE_METRO_RIVAL=original draws the match as the disc does. */
 #include "rival_panel.h"
+#include "rival_lane.h"
 #include "edition.h"
 
 #if defined(METRO_FN_GUM_DRAW)
@@ -41,6 +42,7 @@ float metro_rival_pair_dx(int scene, uint32_t part) {
 #define STAMP_UP 39.f      /* the bonus stamp goes up only as far as the screen allows */
 
 static int g_scene;
+static float g_z;       /* depth of the panel's quads, for the rival's lane */
 
 typedef struct { float u, v; uint32_t c; float x, y, z; } vtx;      /* the game's vertex, 24 bytes */
 
@@ -86,6 +88,7 @@ static void draw_quad(int side) {
     const float cx = (q[0].x + q[1].x + q[2].x + q[3].x) / 4.f, cy = (q[0].y + q[1].y + q[2].y + q[3].y) / 4.f;
     int p = cx < 170.f ? 0 : cx > 310.f ? 1 : -1;
     float dx = 0.f;
+    if (g_scene == 1) g_z = q[0].z;
     if (p >= 0 && swapped && metro_rival_pair_dx(g_scene, part) != 0.f) {
         dx = p ? -metro_rival_pair_dx(g_scene, part) : metro_rival_pair_dx(g_scene, part);
         p = 1 - p;
@@ -106,6 +109,7 @@ static void draw_quad(int side) {
         }
     }
     for (int i = 0; i < 4; i++) q[i].x += dx;
+    if (p == 1 && g_scene == 9) metro_rival_lane_over();
     const float y0 = q[0].y, y1 = q[1].y;
     if (p != 1 || g_scene == 9) { METRO_REAL(METRO_FN_GUM_DRAW)(); return; }      /* GAME OVER stays: lifted, it leaves the screen */
     const int straight = q[0].y == q[2].y && q[1].y == q[3].y && y1 > y0;
@@ -148,7 +152,9 @@ void METRO_REAL(METRO_FN_SCENE_DRAW)(void);
 void METRO_WRAP(METRO_FN_SCENE_DRAW)(void) {
     g_scene = psp_cpu.r[31] == METRO_RA_HUD_SCENE ? (int)psp_cpu.r[18] : 0;
     METRO_REAL(METRO_FN_SCENE_DRAW)();
+    const int drawn = g_scene;
     g_scene = 0;
+    if (drawn == 1 && rival_side()) metro_rival_lane_draw(g_z);
 }
 
 void METRO_WRAP(METRO_FN_GUM_DRAW)(void) {
@@ -159,7 +165,7 @@ void METRO_WRAP(METRO_FN_GUM_DRAW)(void) {
 
 void METRO_REAL(METRO_FN_TEXT)(void);
 void METRO_WRAP(METRO_FN_TEXT)(void) {
-    const uint32_t ra = psp_cpu.r[31];
+    const uint32_t ra = psp_cpu.r[31], font = psp_cpu.r[4];
     const int side = ra == METRO_RA_NAME_P0 || ra == METRO_RA_NAME_P1 ? rival_side() : 0;
     if (side) {
         int p = ra == METRO_RA_NAME_P1;
@@ -167,6 +173,7 @@ void METRO_WRAP(METRO_FN_TEXT)(void) {
         if (p == 1) psp_cpu.f[13] -= UP;
     }
     METRO_REAL(METRO_FN_TEXT)();
+    if (side && ra == METRO_RA_NAME_P1) metro_rival_lane_combo(side, font);
 }
 
 #endif
