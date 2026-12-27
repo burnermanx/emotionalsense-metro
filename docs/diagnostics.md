@@ -47,6 +47,17 @@ feature: off unless the variable is set, no launcher option, no warning to the p
 
 - `EMOTIONALSENSE_METRO_NET=lan` uses the private network the computer is on (IPv4); `=local` only 127.0.0.0/8, for
   two instances on one computer (each needs its own data folder). Unset, the single-player stubs stay as before.
+- `EMOTIONALSENSE_METRO_NET=menu` shows a window when the game opens its network dialog: **Local network** (the same as
+  `lan`) or **Online**, through our server (`server/`). The server's address comes from
+  `EMOTIONALSENSE_METRO_SERVER=<IPv4>:<port>`; there is no default server, so without it Online only says that none is
+  configured. Online, both players must reach the same server; neither sends anything to the other's address. There are
+  no room codes or private rooms yet: everyone on a server sees every room of the same edition and version.
+- A local server for tests: `cd server && go build -o metro-server . && METRO_MESH=off METRO_ROUTER=off
+  METRO_LISTEN=:47310 ./metro-server` (`./metro-server status`, with the same variables, prints the counts). With `off`
+  in both it talks to no router and to no other server.
+- Log lines of the window: `net: open (menu), ...`, `net: window, scene <n>, vblank <n>`, `net: local network`,
+  `net: online`, `net: window cancelled`, `net: no session with the server (<state>)`, `net: the server is gone
+  (<state>)`, `net: the server is full`, `net: room refused: <why>` (the states are those of `game/net_mtrs.h`).
 - The Network plays by the disc's rules on both ends, whatever the Respect options say (`docs/respect-options.md`).
 - Sockets exist only while the game is in Network and are closed when it leaves. Each session draws a new random
   address. No outside server, no typed IP, no IPv6.
