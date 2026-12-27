@@ -52,6 +52,15 @@ feature: off unless the variable is set, no launcher option, no warning to the p
 - **Ports:** UDP 47300 (room notices, shared by the instances) and the first free one of 47301 to 47309. A firewall
   has to let UDP 47300-47309 in from the local network. With none free, the game goes back from Network to the title
   without a message (the log says `net: no usable network or no free UDP port`).
+- **Delivery (protocol 2, `game/net_rel.c`, `tests/test_net_rel.c`):** UDP loses, repeats and reorders, and the game
+  sends most of its messages once. Every game packet carries a number. What the game repeats by itself (channel 0,
+  messages `01`, `0D` to `11`) is not confirmed, and only a late or repeated one is dropped. Everything else is kept
+  until the rival confirms it and is taken only in order (one that comes early is dropped and sent again, with no
+  reordering queue). It is confirmed only once it is in the game's queue. Resending: after 100 ms, doubling up to 1 s,
+  the 8 oldest at a time; back to 100 ms when a confirmation advances. With 64 waiting the match ends as a timeout.
+  The pace is fixed, not measured from the round trip: to be revisited for play over the internet.
+- **Joining and leaving:** the guest repeats its request every 0.5 s for up to 60 s, the owner answers a repeat from
+  its member with the same acceptance, and a cancel or goodbye goes out three times.
 - **Limits:** datagrams from outside the computer's own subnets are dropped; 16 rooms or join requests, 2 per IP
   address; a rival sending more than 300 packets a second ends the match, as does 15 s of silence; at most 20
   `net: refused: ...` lines per run.
@@ -59,11 +68,15 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   does not see the match's traffic from interfering. It does **not** protect from one that does (a sniffer on the same
   network can copy it, end the match or take a free room), and nothing is encrypted. Use it on a network you trust.
 - **Packets:** another protocol version or edition, unknown kinds and wrong sizes are dropped
-  (`tests/test_net_link.c`). Every packet the game reads is checked first (`game/net_msg.c`, `tests/test_net_msg.c`):
+  (`tests/test_net_link.c`); build 2 does not talk to build 1. Every packet the game reads is checked first (`game/net_msg.c`, `tests/test_net_msg.c`):
   channel, then messages with a fixed size per type, sent by the right side, with the player byte, the sender's
   address and every field the game uses as an index, a count or a string in range. The room notice is checked too.
   CE-KR only: an edition without the table leaves the network off. Still unchecked: info byte 41 of messages 04/05 (a
   pointer table index of unknown size) and byte 11 of the room notice (its reader was not found).
 - `EMOTIONALSENSE_METRO_TRACE_NET=1` logs `net: t=<ms> <what> peer=<last byte of the address> len=<n> <hex>` for every
-  packet and matching event. The logs hold the game's packets: keep them out of the repository and out of reports.
+  packet and matching event (`send` and `recv` once per message, not per resend). When the sockets close, a line says
+  how many messages were sent again and how many discarded on arrival. The logs hold the game's packets: keep them out of the repository and out of reports.
+- **Testing a bad network (Linux, no root):** inside `unshare -Urn`, join two network namespaces with a `veth` pair, run
+  one instance with `=lan` in each, and on both ends add, for example,
+  `tc qdisc add dev <veth> root netem delay 50ms 10ms loss 5% duplicate 5%` (the delay is one way).
 - Without the variable, entering Network freezes the game (it did before this test mode too).

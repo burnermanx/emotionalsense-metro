@@ -18,6 +18,7 @@ numbers): they become the release notes on GitHub. The technical list under
 - That test mode checks every packet and room notice it receives (version, edition, type, size, sender and field ranges) before the game reads it.
 - In the Network both players now play by the game's original rules, as in the Club Tour: the Respect speed, Fever, score and judgment options do not apply there.
 - The Network screens show your controller's buttons instead of the PSP symbols.
+- The Network test mode resends what the network loses, so a bad connection no longer leaves the two players with different results. Both need this version.
 
 ## [0.2.0] - 2026-12-26
 
