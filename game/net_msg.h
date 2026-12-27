@@ -1,4 +1,4 @@
-/* net_msg.h -- what a received game packet may carry (CE-KR). The game indexes arrays with these bytes and never checks them. */
+/* net_msg.h -- what a received game packet may carry (CE-KR and BS-KR). The game indexes arrays with these bytes and never checks them. */
 #ifndef METRO_NET_MSG_H
 #define METRO_NET_MSG_H
 
@@ -13,6 +13,7 @@ typedef struct {
     uint32_t list_count;   /* entries of the song list on screen (0: not built yet) */
     uint32_t song_count;   /* songs in the game's table */
     uint32_t icon_count;   /* info byte 41 of 04/05; 0: not known, not checked */
+    uint32_t mode_max;     /* highest key mode of the edition's rooms */
 } net_limits;
 
 /* `mac` is the sender's address: messages 04/05 carry it and must not name another.

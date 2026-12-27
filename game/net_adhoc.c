@@ -160,7 +160,7 @@ static void pair_drop(int event) {
 static const char *check_head(int *type) {
     *type = -1;
 #ifdef METRO_NET_LIST_COUNT
-    const net_limits lim = { psp_read32(METRO_NET_LIST_COUNT), psp_read32(METRO_NET_SONG_COUNT), 0 };
+    const net_limits lim = { psp_read32(METRO_NET_LIST_COUNT), psp_read32(METRO_NET_SONG_COUNT), 0, METRO_NET_MODE_MAX };
     return metro_net_msg_check(g_pdp[g_pdp_head].data, g_pdp[g_pdp_head].len, g_match.mode == 1 ? NET_GUEST : NET_OWNER,
                                g_pdp[g_pdp_head].mac, &lim, type);
 #else

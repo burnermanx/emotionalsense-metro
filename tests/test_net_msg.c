@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const net_limits lim = { 20, 30, 4 };
+static const net_limits lim = { 20, 30, 4, 4 };
 static const uint8_t mac[6] = { 0x02, 0, 0, 0x46, 0, 0 };   /* has zeros, as a real one may */
 static const char *check(const uint8_t *p, size_t n, int sender) { int t; return metro_net_msg_check(p, n, sender, mac, &lim, &t); }
 
@@ -66,6 +66,19 @@ int main(void) {
         p[2 + r[i].at]++;
         assert(check(p, n, r[i].sender));
     }
+    /* the key mode: 0..4 on the CE, 1..5 on the BS; 06 byte 9, 0C byte 2 */
+    const net_limits bs = { 20, 30, 4, 5 };
+    const int at[][2] = { { 0x06, 9 }, { 0x0C, 2 } };
+    for (int i = 0; i < 2; i++) {
+        int t2;
+        n = msg(p, at[i][0], 12, 0);
+        p[2 + at[i][1]] = 5;
+        IS("mode out of range", check(p, n, 0));
+        assert(!metro_net_msg_check(p, n, 0, mac, &bs, &t2));
+        p[2 + at[i][1]] = 6;
+        IS("mode out of range", check(p, n, 0));
+        IS("mode out of range", metro_net_msg_check(p, n, 0, mac, &bs, &t2));
+    }
     n = msg(p, 0x0E, 8, 0);
     p[6] = 60000 & 255; p[7] = 60000 >> 8; assert(!check(p, n, 0));
     p[6]++; IS("elapsed time out of range", check(p, n, 0));
@@ -76,7 +89,7 @@ int main(void) {
     n = msg(p, 0x05, 56, 0);
     p[7] = 1; IS("not the sender's address", check(p, n, 0));
     n = msg(p, 0x06, 12, 0);                      /* the list is not built yet */
-    const net_limits none = { 0, 30, 0 };
+    const net_limits none = { 0, 30, 0, 4 };
     int type;
     IS("song list cursor out of range", metro_net_msg_check(p, n, 0, mac, &none, &type));
     assert(type == 6);

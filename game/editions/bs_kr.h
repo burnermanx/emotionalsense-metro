@@ -8,6 +8,10 @@
 #define METRO_EDITION_KEY          "bs_kr"
 #define METRO_CTRL_READ_BLOCKS     1   /* R50: the BS main loop is paced by sceCtrlReadBufferPositive once the BGA has ended */
 #define METRO_DISC_ID              "ULKS46189"
+#define METRO_NET_EDITION          2             /* in the packet header: only the same edition pairs */
+#define METRO_NET_LIST_COUNT       0x001AD24Cu   /* u32: entries of the room's song list; the cursor is at +8 */
+#define METRO_NET_SONG_COUNT       0x001AF1ECu   /* u32: songs in the game's table */
+#define METRO_NET_MODE_MAX         5             /* highest key mode of a room (1..5) */
 #define METRO_DISC_TITLE           "DJMAX Portable Black Square"
 
 /* Korean release confirms with Circle in menus, as the CE (the menu footers read "X cancel / O confirm"). */
@@ -115,6 +119,10 @@
 #define METRO_GAME_PATTERN_BYTE        0x001A9B87u
 #define METRO_GAME_SONG_BYTE           0x001A9B89u
 #define METRO_STAGE_INDEX_BYTE         0x001A9B8Au
+#define METRO_SCENE_NETWORK            0x0Du        /* Network / AdHoc menu */
+#define METRO_SCENE_NETWORK_ROOM       0x0Eu        /* Network room (song pick) */
+#define METRO_SCENE_NETWORK_RESULT     0x0Fu        /* Network match result */
+#define METRO_GAME_MODE_NETWORK        10u          /* METRO_GAME_MODE_BYTE in a network song */
 #define METRO_GAME_MODE_CLUB_TOUR      12u          /* as the CE; the BS Club Tour was not walked */
 #define METRO_SCENE_CLUB_TOUR          0x10u        /* as the CE; not measured on the BS */
 #define METRO_MAX_FEVER_BYTE           0x001A9B94u

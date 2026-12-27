@@ -1,5 +1,5 @@
-/* The packet reader of the network mode: pure, no side effects. Sizes, directions and ranges come from the CE-KR code's readers
- * (docs/diagnostics.md): a field the game uses as an index, a count or a string is refused outside its range. */
+/* The packet reader of the network mode: pure, no side effects. Sizes, directions and ranges come from the CE-KR code's readers,
+ * the same in the BS-KR but for the key mode (docs/diagnostics.md): a field the game uses as an index, a count or a string is refused outside its range. */
 #include "net_msg.h"
 
 #include <string.h>
@@ -33,10 +33,10 @@ static const char *fields(const uint8_t *m, int type, const uint8_t *mac, const 
     case 0x06:
         if (u32(m + 4) >= lim->list_count) return "song list cursor out of range";
         if (m[8] > 3) return "column out of range";
-        if (m[9] > 4) return "mode out of range";
+        if (m[9] > lim->mode_max) return "mode out of range";
         break;
     case 0x0C:
-        if (m[2] > 4) return "mode out of range";
+        if (m[2] > lim->mode_max) return "mode out of range";
         if (m[3] > 3) return "pattern out of range";
         if (m[4] >= lim->song_count) return "song out of range";
         break;
