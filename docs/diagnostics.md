@@ -114,4 +114,10 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   guest's own values on the left (`game/rival_panel.c`, `tests/test_rival_panel.c`).
   `EMOTIONALSENSE_METRO_RIVAL=original` draws it as the disc does, and also stops this side from sending the score and
   combo every vblank.
+- **The rival's lane and combo:** in the tall panel a small lane shows the song's notes falling in time, with the rival's
+  combo inside it (`game/rival_lane.c`, `tests/test_rival_lane.c`). The notes come from the chart this game loaded (the
+  same song and key mode on both sides), not from the network. It does **not** show what the rival pressed, the judgments
+  or the misses: every note goes away at the line. The combo is the value the game itself received from the rival, and
+  is hidden at 0, outside the song and after the rival's GAME OVER. `EMOTIONALSENSE_METRO_RIVAL=original` turns it off
+  together with the tall panel.
 - Without the variable, entering Network freezes the game (it did before this test mode too).
