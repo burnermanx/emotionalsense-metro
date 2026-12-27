@@ -68,7 +68,7 @@ static int ram_ptr(uint32_t a) {
 }
 
 static int fever_active(void) {
-    return metro_fever_respect && !metro_club_tour_active();
+    return metro_fever_respect && !metro_original_rules();
 }
 
 int metro_fever_should_block_speedup(uint32_t ra) {
@@ -103,7 +103,7 @@ void metro_fever_tick(void) {
         g_logged_app = 0;
         return;
     }
-    if (metro_club_tour_active()) return;
+    if (metro_original_rules()) return;
 
     uint32_t app = psp_read32(METRO_APP_PTR);
     if (!ram_ptr(app)) return;

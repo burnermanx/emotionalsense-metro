@@ -43,7 +43,7 @@ static int ram_ptr(uint32_t a) {
 }
 
 static int score_active(void) {
-    return metro_score_respect && !metro_club_tour_active();
+    return metro_score_respect && !metro_original_rules();
 }
 
 /* ---- Persistence: <data>/metro_scores.json ---- */
@@ -164,7 +164,7 @@ static int read_judge_counts(uint32_t judge_addr, uint32_t out[14]) {
  * often they run; "respect" follows the current BPM, so tempo changes inside a song keep the same milliseconds. */
 void metro_judge_tick(void) {
     if (!metro_judgment || psp_read32(METRO_SCENE_WORD) != METRO_SCENE_MAINGAME) return;
-    if (metro_club_tour_active() || metro_calibrate_active()) return;
+    if (metro_original_rules() || metro_calibrate_active()) return;
     uint32_t app = psp_read32(METRO_APP_PTR);
     if (app < 0x08000000u || app >= 0x0A000000u) return;
     const uint32_t judge = app + METRO_MG_OFF_JUDGE;

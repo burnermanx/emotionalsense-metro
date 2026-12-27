@@ -69,14 +69,12 @@ static void write_f32(uint32_t addr, float f) {
     psp_write32(addr, bits);
 }
 
-int metro_club_tour_active(void) {
-    uint32_t scene = psp_read32(METRO_SCENE_WORD);
-    uint8_t mode = psp_read8(METRO_GAME_MODE_BYTE);
-    return scene == METRO_SCENE_CLUB_TOUR || mode == METRO_GAME_MODE_CLUB_TOUR;
+int metro_original_rules(void) {
+    return metro_original_rules_for(psp_read32(METRO_SCENE_WORD), psp_read8(METRO_GAME_MODE_BYTE));
 }
 
 static int speed_active(void) {
-    return metro_speed_respect && !metro_club_tour_active();
+    return metro_speed_respect && !metro_original_rules();
 }
 
 static int trace_speed(void) {
@@ -232,7 +230,7 @@ void metro_speed_tick(void) {
     if (!metro_speed_respect) return;
 
     uint32_t scene = psp_read32(METRO_SCENE_WORD);
-    if (scene == METRO_SCENE_SELECT_MUSIC && !metro_club_tour_active()) lazy_init();   /* the box shows g_v from the first frame */
+    if (scene == METRO_SCENE_SELECT_MUSIC && !metro_original_rules()) lazy_init();   /* the box shows g_v from the first frame */
     if (scene != METRO_SCENE_MAINGAME) {
         g_song_app = 0;
         g_song_applied = 0;
@@ -245,7 +243,7 @@ void metro_speed_tick(void) {
         return;
     }
 
-    if (metro_club_tour_active()) return;
+    if (metro_original_rules()) return;
 
     uint32_t app = psp_read32(METRO_APP_PTR);
     if (!ram_ptr(app)) return;
@@ -565,7 +563,7 @@ void metro_speed_init(void) {
 }
 #else /* edition without this feature: the options stay accepted and have no effect */
 int metro_speed_respect = 0;
-int metro_club_tour_active(void) { return 0; }
+int metro_original_rules(void) { return 0; }
 void metro_speed_set_dir(const char *dir) { (void)dir; }
 void metro_speed_init(void) {}
 void metro_speed_tick(void) {}

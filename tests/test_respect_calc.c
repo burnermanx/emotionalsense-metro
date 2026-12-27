@@ -26,7 +26,16 @@ static void judge_windows(void) {
     assert(!metro_judge_respect_windows(0.0f, 0.9f, w) && !metro_judge_respect_windows(150.0f, 0.0f, w));
 }
 
+static void original_rules(void) {
+    assert(metro_original_rules_for(0x10u, 0u) && metro_original_rules_for(0x0Cu, 12u));   /* Club Tour */
+    assert(metro_original_rules_for(0x0Du, 1u) && metro_original_rules_for(0x0Eu, 1u));    /* Network menu and room */
+    assert(metro_original_rules_for(0x19u, 10u) && metro_original_rules_for(0x0Fu, 10u));  /* Network song and result */
+    assert(!metro_original_rules_for(0x19u, 1u) && !metro_original_rules_for(0x0Cu, 1u));  /* Arcade */
+    assert(!metro_original_rules_for(0x1Au, 1u) && !metro_original_rules_for(0x1Bu, 1u));
+}
+
 int main(void) {
+    original_rules();
     judge_windows();
     uint64_t sum; uint32_t total;
     uint32_t c[14] = {0};

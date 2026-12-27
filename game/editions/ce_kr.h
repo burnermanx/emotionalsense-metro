@@ -69,7 +69,10 @@
 #define METRO_SCENE_BOOT               0x00u
 #define METRO_SCENE_TITLE              0x03u
 #define METRO_SCENE_SELECT_MUSIC       0x0Cu        /* FreeSelectMusic / Arcade song select */
-#define METRO_SCENE_NETWORK            0x0Du        /* Network / AdHoc */
+#define METRO_SCENE_NETWORK            0x0Du        /* Network / AdHoc menu */
+#define METRO_SCENE_NETWORK_ROOM       0x0Eu        /* Network room (song pick) */
+#define METRO_SCENE_NETWORK_RESULT     0x0Fu        /* Network match result */
+#define METRO_GAME_MODE_NETWORK        10u          /* METRO_GAME_MODE_BYTE in a network song (1 in the menu and the room) */
 #define METRO_SCENE_CLUB_TOUR          0x10u        /* Club Tour map/menu */
 /* The speed widgets the host redraws in Respect (speed.c): dump key and the region (x0, y0, x1, y1, PSP pixels) a draw must lie in.
  * Bar strip (L - box - R), the box frame sprite, the digits inside it (selection); the "SPEED x" digits of the play. */
