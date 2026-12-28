@@ -120,7 +120,9 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   Square has five key modes in Network (values 1 to 5), Clazziquai four (1 to 4). Still unchecked: info byte 41 of messages 04/05 (a
   pointer table index of unknown size) and byte 11 of the room notice (its reader was not found).
 - **Same notes on both sides:** the room notice carries one byte with what changes the charts (Link Charts, Season 2;
-  on Black Square, its Install Data instead of Season 2).
+  on Black Square, its Install Data instead of Season 2) and `NET_RULE_ALL_SONGS`: the room lists every song whatever the
+  player level (the game hides the songs whose NM level is above a limit set by it; the level shown and saved does not
+  change; log `net: song list level=L songs=N mode=M`), so a build without the rule is told "another version".
   A room that differs, or one of another protocol version, is not listed or joined: a box in the game says what differs
   (once per search) and the log has `net: room refused: ...`. Unlocked songs, saves and file contents are not compared.
 - **Autoplay** (`EMOTIONALSENSE_METRO_AUTOPLAY=1`) does nothing while the Network is open (`autoplay: off in the

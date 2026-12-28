@@ -744,7 +744,7 @@ static void hle_NetInit(void) {
             return;
         }
         g_open = 1;
-        g_rules = metro_link_charts_rules();
+        g_rules = metro_link_charts_rules() | NET_RULE_ALL_SONGS;
         memset(&g_match, 0, sizeof g_match);
         memset(&g_pair, 0, sizeof g_pair);
         memset(g_known, 0, sizeof g_known);
@@ -1135,6 +1135,19 @@ static void hle_WaitVblankStartCB(void) {
     g_wait_cb();
     metro_net_tick();
 }
+
+#ifdef METRO_FN_NET_SONGLIST
+/* In the room every song is listed: the game hides those whose NM level is above a limit set by the player level (5 and up: none).
+ * Only the argument changes; the level itself does not. Both sides must do it (the room sends positions): NET_RULE_ALL_SONGS. */
+void METRO_REAL(METRO_FN_NET_SONGLIST)(void);
+void METRO_WRAP(METRO_FN_NET_SONGLIST)(void) {
+    const int room = g_open && (psp_read32(METRO_SCENE_WORD) == METRO_SCENE_NETWORK_ROOM || psp_read32(METRO_SCENE_NEXT_WORD) == METRO_SCENE_NETWORK_ROOM);
+    const uint32_t level = psp_cpu.r[PSP_REG_A2], mode = psp_cpu.r[PSP_REG_A1] & 0xFFu;
+    if (room && (int32_t)level < 5) psp_cpu.r[PSP_REG_A2] = 5;
+    METRO_REAL(METRO_FN_NET_SONGLIST)();
+    if (room) psp_log("net: song list level=%d songs=%u mode=%u\n", (int)level, (unsigned)psp_read32(METRO_NET_LIST_COUNT), (unsigned)mode);
+}
+#endif
 
 void metro_net_register(void) {
     const char *v = getenv("EMOTIONALSENSE_METRO_NET");

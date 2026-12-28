@@ -33,6 +33,7 @@ typedef struct { uint32_t ip; uint16_t port; } net_addr;   /* host order */
 int metro_net_parse(const uint8_t *pkt, size_t n, uint8_t edition, net_msg *out);   /* 1 when well formed */
 #define NET_RULE_LINK_CHARTS 1u   /* what must be the same on both sides */
 #define NET_RULE_SEASON2     2u
+#define NET_RULE_ALL_SONGS   4u   /* no song hidden by the player level: an older build, with a shorter list, refuses it as another version */
 
 int metro_net_other_version(const uint8_t *pkt, size_t n, uint8_t edition);   /* 1: a room notice of this edition, another version */
 int metro_net_build(uint8_t *pkt, uint8_t edition, uint8_t kind, const uint8_t mac[6], const uint8_t secret[NET_SECRET],

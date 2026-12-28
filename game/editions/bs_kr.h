@@ -10,6 +10,7 @@
 #define METRO_DISC_ID              "ULKS46189"
 #define METRO_NET_EDITION          2             /* in the packet header: only the same edition pairs */
 #define METRO_NET_LIST_COUNT       0x001AD24Cu   /* u32: entries of the room's song list; the cursor is at +8 */
+#define METRO_FN_NET_SONGLIST      0001D734      /* builds the room's song list: $a1 key mode, $a2 player level (limits by NM level) */
 #define METRO_NET_SONG_COUNT       0x001AF1ECu   /* u32: songs in the game's table */
 #define METRO_NET_MODE_MAX         5             /* highest key mode of a room (1..5) */
 /* combo bonus (net_fair.c): gives it (a0 match, a1 own combo; with a1 = 0 it gives nothing), its table of 11 (combo, points) pairs,
