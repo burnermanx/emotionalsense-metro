@@ -88,6 +88,9 @@ object MetroConfig {
     // Options that only one edition has (metro_edition.EDITION_ONLY).
     val EDITION_ONLY: Map<String, String> = mapOf("key_match" to "bs_kr", "green_notes" to "bs_kr")
 
+    val RIVAL_LANE_VALUES = listOf("on", "original")
+    val NET_RTT_VALUES = listOf("off", "on")
+
     val CHOICES: Map<String, List<String>> = linkedMapOf(
         "edition" to Edition.ALL.map { it.key },
         "renderer" to RENDERER_VALUES,
@@ -111,6 +114,8 @@ object MetroConfig {
         "key_match" to BS_PLAY.getValue("key_match"),
         "green_notes" to BS_PLAY.getValue("green_notes"),
         "link_charts" to UNLOCK_VALUES,
+        "rival_lane" to RIVAL_LANE_VALUES,
+        "net_rtt" to NET_RTT_VALUES,
         "app_update_check" to UNLOCK_VALUES,
         "audio_buf" to AUDIO_BUF_VALUES,
         "language" to LANGUAGE_VALUES,
@@ -128,6 +133,7 @@ object MetroConfig {
         "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_position", "touch_haptics"),
         "rules" to listOf("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts"),
         "audio" to listOf("audio_buf", "audio_offset", "video_offset", "calibrate_av"),
+        "network" to listOf("net_name", "net_server", "rival_lane", "net_rtt"),
         "general" to listOf("edition", "language", "theme", "app_update_check", "verbose", "perf", "trace_audio", "export_logs"),
     )
     val TOUCH_MODE_VALUES = listOf("auto", "on", "off")
@@ -215,10 +221,12 @@ object MetroConfig {
     private val NET_KEYS: List<Pair<String, (String) -> Boolean>> = listOf(
         "net_name" to { v: String -> NET_NAME.matches(v) && v == v.trim(' ') },
         "net_server" to ::netAddress,
-        "rival_lane" to { v: String -> v == "on" || v == "original" },
-        "net_rtt" to { v: String -> v == "off" || v == "on" },
+        "rival_lane" to { v: String -> v in RIVAL_LANE_VALUES },
+        "net_rtt" to { v: String -> v in NET_RTT_VALUES },
         "net_ip_ok" to { v: String -> v == "list" || netAddress(v) },
     )
+
+    fun netValueOk(key: String, v: String): Boolean = NET_KEYS.any { it.first == key && it.second(v) }
 
     fun validate(raw: JSONObject): MutableMap<String, Any> {
         val cfg = CONFIG_DEFAULTS.toMutableMap()
