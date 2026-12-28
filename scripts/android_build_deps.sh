@@ -288,8 +288,9 @@ PY
 # Only the sources that read the edition's table (they include game/edition.h, directly or not) differ per edition; the others are
 # compiled once and shared. The dependency list of the first edition's compile says which is which.
 compile_host() {   # <src> <edition> <out.o> <dep file or empty>
-    local dep=()
+    local dep=() hard=()
     [[ -n "$4" ]] && dep=(-MMD -MF "$4")
+    [[ $1 == net_* ]] && hard=(-U_FORTIFY_SOURCE -fstack-protector-strong -D_FORTIFY_SOURCE=2) # as game/CMakeLists.txt
     mkdir -p "$(dirname "$3")"
     "$CC" -fPIC -O2 -fno-semantic-interposition -DNDEBUG -std=gnu11 \
         -DPSPRECOMP_REAL_THREADS=1 -DPSPRECOMP_SDL2=1 -DPSPRECOMP_VULKAN=1 \
@@ -299,7 +300,7 @@ compile_host() {   # <src> <edition> <out.o> <dep file or empty>
         -I"$STAGE/include/SDL2" \
         -I"$STAGE/include" \
         -I"$WORK/metro-cmake/generated" \
-        "${dep[@]}" -c "$ROOT/game/$1" -o "$3"
+        "${hard[@]}" "${dep[@]}" -c "$ROOT/game/$1" -o "$3"
 }
 
 FIRST_ED="${EDITIONS%% *}"

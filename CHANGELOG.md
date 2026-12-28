@@ -31,6 +31,8 @@ numbers): they become the release notes on GitHub. The technical list under
 - In that test window, Online can also take a list of servers (`EMOTIONALSENSE_METRO_SERVERS`, `docs/diagnostics.md`): it uses the one that answers first, shows the rooms of the linked servers and can enter a room on another one, even one whose server cannot be reached from outside. There is no public server yet.
 - In the Network test mode, with a list of servers the game only talks to the addresses of the list (up to 32 servers): another server cannot send you somewhere else.
 - In the Network test mode, a lost or refused message no longer closes a room or changes the rival's score.
+- `metro-server check <host:port> <key>` tests a new server from outside before it goes on a list (`server/MESH.md`). It catches an outdated, broken or misconfigured server, not one set up in bad faith.
+- The game's network files are built with stack protection and fortified libc calls.
 
 ## [0.2.0] - 2026-12-26
 

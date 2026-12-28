@@ -106,6 +106,10 @@ def build_manifest() -> dict:
         ["game/noto_jp.inc", "third_party/noto/NotoSansCJKjp-Regular-sub.otf"],
         ["game/servers_json.inc", "server/servers.json"],
     ]
+    hard = re.search(r"set\(METRO_NET_HARDENING ([^)]*)\)", gtxt)
+    net = [s for s in game if s.startswith("game/net_")]
+    if not (hard and net):
+        sys.exit("manifest: no hardened network sources in game/CMakeLists.txt")
     if not (runtime and game and shell and "ce_kr" in editions and "bs_kr" in editions and len(defs) == 3):
         sys.exit("manifest: could not read the CMake files")
     return {
@@ -127,6 +131,9 @@ def build_manifest() -> dict:
         "cflags": ["-O3", "-DNDEBUG", "-std=gnu11"],
         "runtime_warnings": ["-Wall", "-Wextra", "-Wno-unused-parameter"],
         "generated_cflags": ["-w"],
+        # What reads the network: these sources get these flags too (launcher/metro_kit.py).
+        "hardened_sources": net,
+        "hardened_cflags": ["-U_FORTIFY_SOURCE"] + hard.group(1).split(),
         "generated_glob": "metro_*.c",
         "embedded": embedded,
         "editions": editions,

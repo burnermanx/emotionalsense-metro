@@ -172,6 +172,20 @@ else()
     target_link_options(emotionalsense-metro PRIVATE ${_metro_wraps} -Wl,--build-id=sha1)
 endif()
 
+# The files that read what the network sends are hardened; scripts/make_manifest.py takes the list and the two flags from
+# here for the kit, and scripts/android_build_deps.sh does the same. The warnings only stop the build here: a new compiler's
+# warning must not leave a player without the game.
+set(METRO_NET_HARDENING -fstack-protector-strong -D_FORTIFY_SOURCE=2)
+if(NOT MSVC)
+    set(_net_srcs ${_game_srcs})
+    list(FILTER _net_srcs INCLUDE REGEX "^net_")
+    set(_net_flags -Wall -Wextra -Werror -U_FORTIFY_SOURCE ${METRO_NET_HARDENING})
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug")   # glibc warns about fortify without optimisation
+        list(REMOVE_ITEM _net_flags -D_FORTIFY_SOURCE=2)
+    endif()
+    set_source_files_properties(${_net_srcs} PROPERTIES COMPILE_OPTIONS "${_net_flags}")
+endif()
+
 option(METRO_TRACE "Build the generated code with PSPRECOMP_TRACE" OFF)
 if(METRO_TRACE)
     target_compile_definitions(emotionalsense-metro PRIVATE PSPRECOMP_TRACE=1)

@@ -405,7 +405,6 @@ static void far_tick(uint32_t now) {
 }
 
 void metro_net_link_tick(uint32_t now) {
-    uint8_t out[MTRS_SEND_MAX];
     g_now = now;
     if (!g_online) return;
     if (g_nrace) {

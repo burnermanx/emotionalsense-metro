@@ -25,7 +25,9 @@
 #define AGENT "EmotionalSense-Metro"   /* nothing of the player's goes with a request */
 #define RETRY_MS (30u * 60u * 1000u)
 
+#ifndef __ANDROID__
 static int cancelled(const atomic_int *cancel) { return cancel && atomic_load(cancel); }
+#endif
 
 #if defined(__ANDROID__)
 
