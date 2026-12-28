@@ -62,8 +62,8 @@ static int g_online, g_lost;                   /* online was chosen; g_lost: the
 static int g_waiting;                          /* online, the server list not in yet */
 static uint32_t g_listed_at;                   /* when it arrived; 0: not yet */
 static metro_server_list g_blocks;             /* our copy of the list in use: the fetch thread rewrites its own */
-static metro_candidates g_cand;                /* the list's servers and those learned from a server */
-static net_addr g_raced[2 * METRO_SERVERS_MAX];
+static metro_candidates g_cand;                /* the list's servers */
+static net_addr g_raced[METRO_SERVERS_MAX];
 static int g_nraced, g_answered;              /* the last race, and whether anyone won it */
 #define NAMES_MS 3000u                         /* what the names get after the list itself */
 static int g_asking, g_private;                /* online owner: the box is open, the room is not made yet; what was answered */
@@ -555,22 +555,23 @@ static void list_check(void) {
 static uint32_t g_netconf;          /* 0 none, 2 running, 3 finished, 4 shutting down */
 static int g_window;                /* METRO_MENU_* */
 
-/* our own server: it alone. A downloaded list: its servers, and the reserve when they fail */
+/* our own server: it alone, and its neighbours may be followed. A list: its servers, and nothing goes to an IP outside it */
 static int connect_servers(uint32_t t) {
-    net_addr a[2 * METRO_SERVERS_MAX];
+    net_addr a[METRO_SERVERS_MAX];
     if (g_server_port) {
+        g_blocks.listed = 0;
         a[0].ip = g_server_ip;
         a[0].port = g_server_port;
-        return metro_net_link_online(a, 1, 0, t);
+        return metro_net_link_online(a, 1, t);
     }
     int n = 0;
     const int all = metro_candidates_get(&g_cand, t, a);
-    for (int i = 0; i < all; i++)   /* the list's blocks count for the learned ones too; home ranges were judged on the way in */
+    for (int i = 0; i < all; i++)   /* home ranges were judged on the way in */
         if (metro_servers_usable(&g_blocks, a[i].ip, a[i].port, 1)) a[n++] = a[i];
     memcpy(g_raced, a, (size_t)n * sizeof *a);
     g_nraced = n;
     g_answered = 0;
-    return n && metro_net_link_online(a, n, strstr(g_servers, "://") != NULL, t);
+    return n && metro_net_link_online(a, n, t);
 }
 
 /* out for a minute: the server that was lost, or every one of a race nobody won. 1: there is still another to try */
@@ -578,52 +579,9 @@ static int drop_servers(uint32_t t) {
     if (g_server_port) return 0;
     if (g_answered) metro_candidates_failed(&g_cand, metro_net_link_server(), t);
     else for (int i = 0; i < g_nraced; i++) metro_candidates_failed(&g_cand, g_raced[i], t);
-    for (int l = 0; l < 2; l++)
-        for (int i = 0; i < g_cand.n[l]; i++)
-            if (!g_cand.c[l][i].failed || t - g_cand.c[l][i].at >= METRO_FAILED_MS) return 1;
+    for (int i = 0; i < g_cand.n; i++)
+        if (!g_cand.c[i].failed || t - g_cand.c[i].at >= METRO_FAILED_MS) return 1;
     return 0;
-}
-
-static int known_path(char *path, size_t max) {
-    const char *root = metro_dialog_root();
-    return *root && (size_t)snprintf(path, max, "%s/servers_known.txt", root) < max;
-}
-
-/* the servers a server told us about, last time or now: one "a.b.c.d:port" per line */
-static void known_read(void) {
-    char path[1200], line[64];
-    FILE *f = known_path(path, sizeof path) ? fopen(path, "r") : NULL;
-    if (!f) return;
-    for (int i = 0; i < 64 && fgets(line, sizeof line, f); i++) {
-        net_addr a;
-        line[strcspn(line, "\r\n")] = 0;
-        if (metro_mtrs_address(line, &a.ip, &a.port) && metro_servers_usable(&g_blocks, a.ip, a.port, 0)) metro_candidates_add(&g_cand, 1, a);
-    }
-    fclose(f);
-}
-
-static void known_learn(const net_addr *a, int n) {
-    const net_addr from = metro_net_link_server();
-    const int home = !metro_servers_usable(NULL, from.ip, from.port, 0);
-    char path[1200], tmp[1210];
-    FILE *f = NULL;
-    g_cand.n[1] = 0;
-    for (int i = 0; i < n; i++)
-        if (metro_servers_usable(&g_blocks, a[i].ip, a[i].port, home)) metro_candidates_add(&g_cand, 1, a[i]);
-    psp_log("net: %d more servers known\n", g_cand.n[1]);
-    if (!g_cand.n[1] || !known_path(path, sizeof path)) return;   /* nothing new: the old file stays */
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    if (!(f = fopen(tmp, "w"))) return;
-    int ok = 1;
-    for (int i = 0; i < g_cand.n[1]; i++) {
-        const net_addr e = g_cand.c[1][i].a;
-        ok = fprintf(f, "%u.%u.%u.%u:%u\n", e.ip >> 24, e.ip >> 16 & 255, e.ip >> 8 & 255, e.ip & 255, e.port) > 0 && ok;
-    }
-    ok = !fclose(f) && ok;
-#ifdef _WIN32
-    if (ok) remove(path);   /* rename() does not replace there */
-#endif
-    if (!ok || rename(tmp, path)) remove(tmp);
 }
 
 static void window_back(int state);
@@ -637,9 +595,13 @@ static void list_wait(uint32_t t) {
         if (!atomic_load(&l->done) && t - g_listed_at < NAMES_MS) return;
         g_blocks = l->list;
         metro_net_link_blocks(&g_blocks);
-        g_cand.n[0] = 0;
-        for (int i = 0, n = atomic_load(&l->resolved); i < n; i++) metro_candidates_add(&g_cand, 0, l->addr[i]);
-        if (strstr(g_servers, "://")) known_read();
+        g_cand.n = 0;
+        g_blocks.listed = 1;
+        g_blocks.nip = atomic_load(&l->resolved);
+        for (int i = 0; i < g_blocks.nip; i++) {
+            g_blocks.ip[i] = l->addr[i].ip;
+            metro_candidates_add(&g_cand, l->addr[i]);
+        }
     }
     g_waiting = 0;
     if (l && connect_servers(t)) return;
@@ -669,14 +631,12 @@ static void online_check(uint32_t t) {
         (void)drop_servers(t);
         (void)connect_servers(t);
     }
-    int index, total, n;
+    int index, total;
     uint32_t ms;
     if (metro_net_link_winner(&index, &total, &ms)) {
         g_answered = 1;
         psp_log("net: server %d of %d answered first in %u ms\n", index + 1, total, (unsigned)ms);
     }
-    net_addr learned[64];
-    if (metro_net_link_reserve(learned, &n)) known_learn(learned, n);
     if (g_match.running && metro_net_link_full() && !g_warned && metro_dialog_net_note(METRO_NOTE_FULL)) {
         g_warned = 1;
         psp_log("net: the server is full\n");

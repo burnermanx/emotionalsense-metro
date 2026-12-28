@@ -18,7 +18,7 @@ import (
 
 const (
 	maxNodes     = 64
-	entryPlaces  = 16 // of maxNodes, kept for the list's entries
+	entryPlaces  = 32 // of maxNodes, kept for the list's entries
 	maxNodesIP   = 2
 	maxNodeRooms = 64
 	maxDials     = 128

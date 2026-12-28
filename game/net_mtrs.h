@@ -18,7 +18,7 @@
 #define MTRS_CODE_MAX   12
 
 enum { MTRS_OFF, MTRS_CONNECTING, MTRS_UP, MTRS_NO_ANSWER, MTRS_OTHER_VERSION, MTRS_FULL, MTRS_LOST };   /* from NO_ANSWER on: over */
-enum { MTRS_IN_NONE, MTRS_IN_DATA, MTRS_IN_ROOMS, MTRS_IN_HOST_REFUSED, MTRS_IN_SERVERS, MTRS_IN_MOVED, MTRS_IN_OWNER_MOVED };
+enum { MTRS_IN_NONE, MTRS_IN_DATA, MTRS_IN_ROOMS, MTRS_IN_HOST_REFUSED, MTRS_IN_MOVED, MTRS_IN_OWNER_MOVED };
 enum { MTRS_WANT_NONE, MTRS_WANT_OWN, MTRS_WANT_GUEST, MTRS_WANT_SEARCH };
 /* how a search for a code went; anything but NONE, SEARCHING and FOUND has put the code out of use */
 enum { MTRS_FIND_NONE, MTRS_FIND_SEARCHING, MTRS_FIND_FOUND, MTRS_FIND_ABSENT, MTRS_FIND_BUSY, MTRS_FIND_TRIES, MTRS_FIND_EDITION,
@@ -67,7 +67,6 @@ int metro_mtrs_tick(net_mtrs *s, uint32_t now, uint8_t out[MTRS_SEND_MAX]);
 int metro_mtrs_input(net_mtrs *s, const uint8_t *p, size_t n, uint32_t now, const uint8_t **data, int *len);
 /* a DATA packet; 0 when there is no session */
 int metro_mtrs_data(const net_mtrs *s, const void *body, int len, uint8_t out[MTRS_SEND_MAX]);
-int metro_mtrs_servers(const net_mtrs *s, uint8_t out[MTRS_SEND_MAX]);
 /* ask this server to introduce us to the server of a room: id, or (id NULL) the code */
 int metro_mtrs_meet(const net_mtrs *s, uint32_t ip, uint16_t port, const uint8_t ticket[8], const uint8_t *id, const char *code,
                     uint8_t out[MTRS_SEND_MAX]);

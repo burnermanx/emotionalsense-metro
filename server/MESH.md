@@ -19,9 +19,14 @@ doubling up to 30); the last good copy is kept, and until there is one the copy 
 ```json
 {"format": 1, "servers": [{"host": "metro.example.org", "port": 47310}], "blocked": ["203.0.113.7", "198.51.100.0/24"]}
 ```
-At most 16 servers, 1024 blocked addresses and 64 KiB; names in lowercase, ports from 1024. One wrong
+At most 32 servers, 1024 blocked addresses and 64 KiB; names in lowercase, ports from 1024. One wrong
 item refuses the whole file. A blocked address is cut at once. A server only needs to know one other:
 it learns the rest from it.
+
+**Who the game talks to:** only the IPs of the list's names (not the ports: a server behind CGNAT changes them). An
+address that a server gives the game for any other IP is ignored. So a server has to be in the list to receive players.
+The game does not check a server's key: it has no signature code, and trusts the list and the address. A server of the
+player's own (`EMOTIONALSENSE_METRO_SERVER`) is followed to its neighbours, internal and blocked addresses still refused.
 
 **Closed network:** a local file with `"private": true` also allows private and loopback addresses.
 It is ignored in a list from the network.

@@ -530,7 +530,6 @@ static void addresses(void) {
     assert(!metro_mtrs_address(NULL, &ip, &port));
 }
 
-#define E_SERVERS   "4d54525301090000a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
 #define E_LIST_OF   "4d54525301870700a0a1a2a3a4a5a6a7a8a9aaabacadaeaf015db8d822ceb8"
 #define E_MOVED     "4d54525301880600a0a1a2a3a4a5a6a7a8a9aaabacadaeaf5db8d822ceb8"
 #define E_MEET      "4d545253010a1700a0a1a2a3a4a5a6a7a8a9aaabacadaeaf5db8d822ceb8e0e1e2e3e4e5e6e7005051525354555657"
@@ -557,23 +556,11 @@ static void mesh(void) {
     uint32_t ip;
     uint16_t port;
     up(&s);
-    size_t n = unhex(E_SERVERS, want);
-    assert(metro_mtrs_servers(&s, out) == (int)n && !memcmp(out, want, n));
-    n = unhex(E_MEET, want);
+    size_t n = unhex(E_MEET, want);
     assert(metro_mtrs_meet(&s, FAR_IP, 47310, ticket, id, NULL, out) == (int)n && !memcmp(out, want, n));
     assert(metro_mtrs_meet(&s, FAR_IP, 47310, ticket, NULL, "ABCD", out) == MTRS_HEADER + 15 + 4 && out[MTRS_HEADER + 14] == 1);
-    n = unhex(E_LIST_OF, p);
-    assert(metro_mtrs_input(&s, p, n, 1, &data, &len) == MTRS_IN_SERVERS && len == 6);
-    metro_mtrs_entry(data, 0, &ip, &port);
-    assert(ip == FAR_IP && port == 47310);
-    for (size_t cut = 0; cut < n; cut++) {   /* cut at every size, the header agreeing or not */
-        assert(give_bytes(&s, p, cut, 1) == MTRS_IN_NONE);
-        if (cut < MTRS_HEADER) continue;
-        uint8_t q[128];
-        memcpy(q, p, cut);
-        q[6] = (uint8_t)(cut - MTRS_HEADER);
-        assert(give_bytes(&s, q, cut, 1) == MTRS_IN_NONE);
-    }
+    n = unhex(E_LIST_OF, p);   /* a list of servers nobody asked for: ignored */
+    assert(give_bytes(&s, p, n, 1) == MTRS_IN_NONE);
     assert(give(&s, E_KNOCK, 1) == MTRS_IN_NONE);
 
     /* another server's room: listed, and only entered through a session there */

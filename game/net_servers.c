@@ -242,35 +242,31 @@ int metro_servers_usable(const metro_server_list *l, uint32_t ip, uint16_t port,
         if ((ip & mask(k[i].bits)) == k[i].net && !(k[i].home && private_)) return 0;
     for (int i = 0; l && i < l->nblocked; i++)
         if ((ip & mask(l->blocked[i].bits)) == l->blocked[i].net) return 0;
-    return 1;
+    if (!l || !l->listed) return 1;
+    for (int i = 0; i < l->nip; i++)
+        if (l->ip[i] == ip) return 1;
+    return 0;
 }
 
 static int same(net_addr a, net_addr b) { return a.ip == b.ip && a.port == b.port; }
 
-void metro_candidates_add(metro_candidates *m, int reserve, net_addr a) {
-    const int k = !!reserve;
-    for (int l = 0; l <= k; l++)   /* the reserve never repeats the list */
-        for (int i = 0; i < m->n[l]; i++)
-            if (same(m->c[l][i].a, a)) return;
-    if (m->n[k] >= METRO_SERVERS_MAX) return;
-    m->c[k][m->n[k]].a = a;
-    m->c[k][m->n[k]++].failed = 0;
+void metro_candidates_add(metro_candidates *m, net_addr a) {
+    for (int i = 0; i < m->n; i++)
+        if (same(m->c[i].a, a)) return;
+    if (m->n >= METRO_SERVERS_MAX) return;
+    m->c[m->n].a = a;
+    m->c[m->n++].failed = 0;
 }
 
 void metro_candidates_failed(metro_candidates *m, net_addr a, uint32_t now) {
-    for (int l = 0; l < 2; l++)
-        for (int i = 0; i < m->n[l]; i++)
-            if (same(m->c[l][i].a, a)) { m->c[l][i].failed = 1; m->c[l][i].at = now; }
+    for (int i = 0; i < m->n; i++)
+        if (same(m->c[i].a, a)) { m->c[i].failed = 1; m->c[i].at = now; }
 }
 
-int metro_candidates_get(const metro_candidates *m, uint32_t now, net_addr out[2 * METRO_SERVERS_MAX]) {
+int metro_candidates_get(const metro_candidates *m, uint32_t now, net_addr out[METRO_SERVERS_MAX]) {
     int n = 0;
-    for (int l = 0; l < 2 && !n; l++)
-        for (int i = 0; i < m->n[l]; i++)
-            if (!m->c[l][i].failed || now - m->c[l][i].at >= METRO_FAILED_MS) out[n++] = m->c[l][i].a;
-    for (int l = 0; l < 2 && !n; l++) {
-        for (int i = 0; i < m->n[0]; i++) out[n++] = m->c[0][i].a;
-        for (int i = 0; i < m->n[1]; i++) out[n++] = m->c[1][i].a;
-    }
+    for (int i = 0; i < m->n; i++)
+        if (!m->c[i].failed || now - m->c[i].at >= METRO_FAILED_MS) out[n++] = m->c[i].a;
+    if (!n) for (; n < m->n; n++) out[n] = m->c[n].a;
     return n;
 }

@@ -409,11 +409,6 @@ int metro_mtrs_input(net_mtrs *s, const uint8_t *p, size_t n, uint32_t now, cons
             }
         }
         return MTRS_IN_NONE;
-    case K_SERVERLIST:
-        if (size < 1 || b[0] > 64 || size != 1u + 6u * b[0]) return MTRS_IN_NONE;
-        *data = b + 1;
-        *len = 6 * b[0];
-        return MTRS_IN_SERVERS;
     case K_MOVED:   /* 6: the code is of another server's room; 14: take our room, nobody in it yet, to that server */
         if (size == 14) {
             if (s->want != MTRS_WANT_OWN || s->role != 1 || s->slot) return MTRS_IN_NONE;
@@ -447,10 +442,6 @@ void metro_mtrs_entry(const uint8_t *data, int i, uint32_t *ip, uint16_t *port) 
     const uint8_t *e = data + 6 * i;
     *ip = (uint32_t)e[0] << 24 | (uint32_t)e[1] << 16 | (uint32_t)e[2] << 8 | e[3];
     *port = le16(e + 4);
-}
-
-int metro_mtrs_servers(const net_mtrs *s, uint8_t out[MTRS_SEND_MAX]) {
-    return s->status == MTRS_UP ? packet(out, K_SERVERS, s->token, NULL, 0) : 0;
 }
 
 int metro_mtrs_meet(const net_mtrs *s, uint32_t ip, uint16_t port, const uint8_t ticket[8], const uint8_t *id, const char *code,

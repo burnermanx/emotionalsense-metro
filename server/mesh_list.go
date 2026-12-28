@@ -25,7 +25,7 @@ var embeddedList []byte
 const (
 	listURL     = "https://raw.githubusercontent.com/burnermanx/emotionalsense-metro/main/server/servers.json"
 	maxList     = 64 << 10
-	maxEntries  = 16
+	maxEntries  = 32
 	maxBlocked  = 1024
 	listTimeout = 10 * time.Second
 	listRefresh = 30 * time.Minute

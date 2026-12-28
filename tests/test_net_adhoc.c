@@ -61,9 +61,8 @@ const char *metro_net_opts_dest(void) { return "list"; }
 /* ---- the wire ---- */
 int metro_net_link_open(int m, uint8_t e) { (void)m; (void)e; return 1; }
 int metro_net_link_lan(void) { return 1; }
-int metro_net_link_online(const net_addr *s, int n, int ask, uint32_t now) { (void)s; (void)n; (void)ask; (void)now; return 1; }
+int metro_net_link_online(const net_addr *s, int n, uint32_t now) { (void)s; (void)n; (void)now; return 1; }
 void metro_net_link_blocks(const metro_server_list *l) { (void)l; }
-int metro_net_link_reserve(net_addr *o, int *n) { (void)o; (void)n; return 0; }
 void metro_net_link_entries(const net_addr *s, int n) { (void)s; (void)n; }
 net_addr metro_net_link_server(void) { const net_addr a = { 0, 0 }; return a; }
 int metro_net_link_winner(int *i, int *t, uint32_t *ms) { (void)i; (void)t; (void)ms; return 0; }

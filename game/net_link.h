@@ -46,19 +46,16 @@ enum { NET_LINK_LAN, NET_LINK_LOCAL, NET_LINK_MENU };
 int  metro_net_link_open(int mode, uint8_t edition);
 /* MENU only: "local network" was chosen. 0 when there is no usable network. */
 int  metro_net_link_lan(void);
-/* MENU only: a session with the server that answers first among these (1 to 16), or give it up. From here send/recv speak through it:
- * each public room, of this server or of another, is a neighbour at {room number, 1} and the guest of our room is {0, slot}.
- * ask: fetch that server's list of servers, once. */
-int  metro_net_link_online(const net_addr *servers, int n, int ask, uint32_t now);
+/* MENU only: a session with the server that answers first among these (1 to METRO_SERVERS_MAX), or give it up. From here send/recv speak through it:
+ * each public room, of this server or of another, is a neighbour at {room number, 1} and the guest of our room is {0, slot}. */
+int  metro_net_link_online(const net_addr *servers, int n, uint32_t now);
 struct metro_server_list_s;
 void metro_net_link_blocks(const struct metro_server_list_s *list);       /* kept, not copied; NULL: none */
-/* the list's own entries (up to 16): the only servers our room is ever moved to */
+/* the list's own entries (up to METRO_SERVERS_MAX): the only servers our room is ever moved to */
 void metro_net_link_entries(const net_addr *servers, int n);
 net_addr metro_net_link_server(void);                                    /* the one in use; {0, 0} while none answered */
 /* 1 once per race: which of the list answered, and how soon */
 int  metro_net_link_winner(int *index, int *total, uint32_t *ms);
-/* 1 once, when the server's list of servers arrived: up to 64 addresses, unchecked */
-int  metro_net_link_reserve(net_addr out[64], int *n);
 void metro_net_link_offline(uint32_t now);
 void metro_net_link_tick(uint32_t now);                                  /* online: sends what is due */
 /* both are kept here and given again to every new session: our next room is private; the code in use (NULL: none) */

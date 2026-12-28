@@ -89,8 +89,8 @@ static void test_parse(void) {
 
     /* limits */
     const char *srv = "{\"host\":\"a\",\"port\":2000}";
-    CHECK(many("{\"format\":1,\"servers\":[", srv, 16, "]}") && l.nservers == 16);
-    CHECK(!many("{\"format\":1,\"servers\":[", srv, 17, "]}"));
+    CHECK(many("{\"format\":1,\"servers\":[", srv, 32, "]}") && l.nservers == 32);
+    CHECK(!many("{\"format\":1,\"servers\":[", srv, 33, "]}"));
     CHECK(many("{\"format\":1,\"blocked\":[", "\"1.2.3.4\"", 1024, "]}") && l.nblocked == 1024);
     CHECK(!many("{\"format\":1,\"blocked\":[", "\"1.2.3.4\"", 1025, "]}"));
     char host[300];
@@ -139,31 +139,43 @@ static void test_usable(void) {
 
 static void test_candidates(void) {
     static metro_candidates m;
-    net_addr out[2 * METRO_SERVERS_MAX], a = { 1, 2000 }, b = { 2, 2000 }, c = { 3, 2000 };
+    net_addr out[METRO_SERVERS_MAX], a = { 1, 2000 }, b = { 2, 2000 };
     CHECK(!metro_candidates_get(&m, 0, out));
-    metro_candidates_add(&m, 0, a);
-    metro_candidates_add(&m, 0, b);
-    metro_candidates_add(&m, 0, a);
-    metro_candidates_add(&m, 1, b);   /* already in the list */
-    metro_candidates_add(&m, 1, c);
+    metro_candidates_add(&m, a);
+    metro_candidates_add(&m, b);
+    metro_candidates_add(&m, a);
     CHECK(metro_candidates_get(&m, 0, out) == 2 && out[0].ip == 1 && out[1].ip == 2);
     const uint32_t t = 0xFFFFFF00u;   /* the clock wraps */
     metro_candidates_failed(&m, a, t);
     CHECK(metro_candidates_get(&m, t + 1, out) == 1 && out[0].ip == 2);
     metro_candidates_failed(&m, b, t);
-    CHECK(metro_candidates_get(&m, t + 1, out) == 1 && out[0].ip == 3);
-    metro_candidates_failed(&m, c, t);
-    CHECK(metro_candidates_get(&m, t + 1, out) == 3 && out[0].ip == 1 && out[1].ip == 2 && out[2].ip == 3);
-    CHECK(metro_candidates_get(&m, t + METRO_FAILED_MS - 1, out) == 3);
-    CHECK(metro_candidates_get(&m, t + METRO_FAILED_MS, out) == 2 && out[0].ip == 1);
-    for (uint32_t i = 0; i < 40; i++) { net_addr x = { 100 + i, 2000 }; metro_candidates_add(&m, i & 1, x); }
-    CHECK(m.n[0] == METRO_SERVERS_MAX && m.n[1] == METRO_SERVERS_MAX);
+    CHECK(metro_candidates_get(&m, t + 1, out) == 2 && out[0].ip == 1 && out[1].ip == 2);
+    CHECK(metro_candidates_get(&m, t + METRO_FAILED_MS, out) == 2);
+    for (uint32_t i = 0; i < 40; i++) { net_addr x = { 100 + i, 2000 }; metro_candidates_add(&m, x); }
+    CHECK(m.n == METRO_SERVERS_MAX && METRO_SERVERS_MAX == 32);
+}
+
+/* a list's mark: only its IPs, whatever the port; its blocks and the forbidden ranges still count */
+static void test_listed(void) {
+    CHECK(parse("{\"format\":1,\"blocked\":[\"93.184.216.7\"]}") && !l.listed && !l.nip);
+    l.ip[0] = IP(8, 8, 8, 8);
+    l.ip[1] = IP(93, 184, 216, 7);
+    l.ip[2] = IP(10, 0, 0, 1);
+    l.nip = 3;
+    CHECK(metro_servers_usable(&l, IP(9, 9, 9, 9), 47310, 0));
+    l.listed = 1;
+    CHECK(!metro_servers_usable(&l, IP(9, 9, 9, 9), 47310, 0));
+    CHECK(metro_servers_usable(&l, IP(8, 8, 8, 8), 47310, 0) && metro_servers_usable(&l, IP(8, 8, 8, 8), 61000, 0));
+    CHECK(!metro_servers_usable(&l, IP(93, 184, 216, 7), 47310, 0) && !metro_servers_usable(&l, IP(10, 0, 0, 1), 47310, 0));
+    l.nip = 0;
+    CHECK(!metro_servers_usable(&l, IP(8, 8, 8, 8), 47310, 0));
 }
 
 int main(void) {
     test_parse();
     test_usable();
     test_candidates();
+    test_listed();
     puts(fails ? "net_servers: FAIL" : "net_servers: OK");
     return !!fails;
 }

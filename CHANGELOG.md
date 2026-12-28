@@ -29,6 +29,8 @@ numbers): they become the release notes on GitHub. The technical list under
 - The source now has our own server for playing over the internet (`server/`, with a Docker image). No public server exists yet, and the game only uses it in the test mode below.
 - Test aid, off by default: `EMOTIONALSENSE_METRO_NET=menu` asks how to play when the game opens Network, on the local network or online through a server you run (`EMOTIONALSENSE_METRO_SERVER`, `docs/diagnostics.md`). Online, a private room shows a code and a friend enters it with that code. There is no public server yet.
 - In that test window, Online can also take a list of servers (`EMOTIONALSENSE_METRO_SERVERS`, `docs/diagnostics.md`): it uses the one that answers first, shows the rooms of the linked servers and can enter a room on another one, even one whose server cannot be reached from outside. There is no public server yet.
+- In the Network test mode, with a list of servers the game only talks to the addresses of the list (up to 32 servers): another server cannot send you somewhere else.
+- In the Network test mode, a lost or refused message no longer closes a room or changes the rival's score.
 
 ## [0.2.0] - 2026-12-26
 

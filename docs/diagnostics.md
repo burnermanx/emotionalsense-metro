@@ -70,8 +70,8 @@ PC: nothing opens a socket before the player enters Network, and the sockets are
   value stays. With `EMOTIONALSENSE_METRO_TRACE_NET` each one logs `net: response time <n> ms`.
 - `EMOTIONALSENSE_METRO_SERVERS=<https URL or file path>` gives the list of servers instead of the (still empty) built-in
   address. The format is that of `server/servers.json`; a file is for tests, and only it is used. A downloaded list is
-  kept in `servers.json` in the data folder and used when the download fails. `servers_known.txt`, in the same folder,
-  keeps the addresses the servers of the list told us about, for when none of the list answers. The session goes to the
+  kept in `servers.json` in the data folder and used when the download fails. With a list and no server of your own,
+  nothing is sent to an IP the list does not have, not even to a server that another one names. The session goes to the
   server of the list that answers first. To enter a room of a server nobody can reach from outside, the guest asks,
   after 2 s of silence, for the room to be moved to the server they are on; the room's code changes.
   `EMOTIONALSENSE_METRO_SERVER` still wins over the list.

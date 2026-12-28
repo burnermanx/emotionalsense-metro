@@ -26,7 +26,7 @@ var badLists = map[string]string{
 	"trailing":     `{"format":1} x`,
 	"format":       `{"format":2}`,
 	"no format":    `{}`,
-	"17 servers":   `{"format":1,"servers":` + servers(17, `{"host":"a","port":2000}`) + `}`,
+	"33 servers":   `{"format":1,"servers":` + servers(33, `{"host":"a","port":2000}`) + `}`,
 	"1025 blocked": `{"format":1,"blocked":` + servers(1025, `"1.2.3.4"`) + `}`,
 	"host case":    `{"format":1,"servers":[{"host":"A.org","port":2000}]}`,
 	"host empty":   `{"format":1,"servers":[{"port":2000}]}`,

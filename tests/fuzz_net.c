@@ -276,10 +276,9 @@ static void reset(void) {
     memset(&g_home, 0, sizeof g_home);
     memset(g_set, 0, sizeof g_set);
     g_online = g_full = g_private = 0;
-    g_nset = g_nrace = g_far_on = g_won = g_won_index = g_ask = g_up = g_nreserve = 0;
+    g_nset = g_nrace = g_far_on = g_won = g_won_index = g_up = 0;
     memset(g_find_code, 0, sizeof g_find_code);
-    g_now = g_far_num = g_due_meet = g_raced_at = g_won_ms = g_up_at = g_next_num = 0;
-    memset(g_reserve, 0, sizeof g_reserve);
+    g_now = g_far_num = g_due_meet = g_raced_at = g_won_ms = g_next_num = 0;
     memset(g_entry, 0, sizeof g_entry);
     g_nentry = g_moving = 0;
     g_ticket_until = g_move_until = 0;
@@ -411,7 +410,7 @@ static void online(unsigned how) {
     net_addr a[SERVERS];
     const int n = 1 + (int)(how % SERVERS);
     for (int i = 0; i < n; i++) a[i] = server_at((unsigned)i);
-    (void)metro_net_link_online(a, n, (int)(how >> 2 & 1), g_now);
+    (void)metro_net_link_online(a, n, g_now);
 }
 
 /* a notice of ours or a JOIN, with the header already right */
@@ -472,10 +471,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             break;
         }
         case 13: {
-            net_addr r[64];
             int n, total;
             uint32_t ms;
-            if (metro_net_link_reserve(r, &n)) free(exact(r, (size_t)n * sizeof *r));
             (void)metro_net_link_winner(&n, &total, &ms);
             (void)metro_net_link_server();
             (void)metro_net_link_found();
@@ -526,7 +523,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         for (int i = 0; i < l->nservers; i++) {
             const net_addr a = { u32(&in) ^ (uint32_t)i, l->server[i].port };
             free(exact(l->server[i].host, strlen(l->server[i].host) + 1));
-            metro_candidates_add(&c, (int)(flags >> 1 & 1), a);
+            metro_candidates_add(&c, a);
         }
     }
     free(json);
@@ -535,11 +532,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         const unsigned how = u8(&in);
         net_addr a = { u32(&in), (uint16_t)u16(&in) };
         (void)metro_servers_usable(how & 1 ? l : NULL, a.ip, a.port, (int)(flags & 1));
-        if (how & 2) metro_candidates_add(&c, how >> 2 & 1, a);
+        if (how & 2) metro_candidates_add(&c, a);
         if (how & 8) metro_candidates_failed(&c, a, now + how);
-        if ((how & 16) && c.n[0]) metro_candidates_failed(&c, c.c[0][how % (unsigned)c.n[0]].a, now);
+        if ((how & 16) && c.n) metro_candidates_failed(&c, c.c[how % (unsigned)c.n].a, now);
     }
-    net_addr *out = malloc(2 * METRO_SERVERS_MAX * sizeof *out);
+    net_addr *out = malloc(METRO_SERVERS_MAX * sizeof *out);
     (void)metro_candidates_get(&c, now + (flags & 4 ? 70000u : 0u), out);
     free(out);
     size_t n = size;

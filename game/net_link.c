@@ -75,9 +75,8 @@ static sock_t g_data = BAD_SOCK, g_find = BAD_SOCK;
 static struct { uint32_t ip, mask; } g_if[NET_IFACES];
 static int g_ifs, g_port, g_turn;
 static uint8_t g_mac[6], g_edition;
-#define RACE      16
+#define RACE      METRO_SERVERS_MAX
 #define MEET_MS   1000u
-#define ASK_MS    2000u   /* the list of servers is asked for this long after coming in */
 #define TICKET_MS 10000u  /* what the owner of a closed server's room gets to bring it to us */
 #define OPEN_MS   2000u   /* no CHALLENGE from the server of the room for this long: it is closed to us */
 #define MOVE_MS   10000u  /* and what we, as that owner, take to do it */
@@ -87,10 +86,10 @@ static net_mtrs g_far;                 /* the server of another room, while we a
 static net_mtrs g_race[RACE];          /* one session per server until one answers */
 static net_addr g_srv_at, g_far_at, g_home, g_set[RACE];
 static int g_online, g_full, g_private;
-static int g_nset, g_nrace, g_far_on, g_won, g_won_index, g_ask, g_up, g_nreserve;
+static int g_nset, g_nrace, g_far_on, g_won, g_won_index, g_up;
 static char g_find_code[MTRS_CODE_MAX + 1];
-static uint32_t g_now, g_far_num, g_due_meet, g_raced_at, g_won_ms, g_up_at, g_next_num;
-static net_addr g_reserve[64], g_entry[RACE];
+static uint32_t g_now, g_far_num, g_due_meet, g_raced_at, g_won_ms, g_next_num;
+static net_addr g_entry[RACE];
 static int g_nentry, g_moving;                /* g_moving: g_far is where our own room is going */
 static uint32_t g_ticket_until, g_move_until; /* g_ticket_until 0: no ticket out */
 static uint8_t g_ticket[8];
@@ -424,7 +423,7 @@ void metro_net_link_tick(uint32_t now) {
     }
     run(&g_srv, g_srv_at, now);
     if (g_srv.next_num > g_next_num) g_next_num = g_srv.next_num;
-    if (g_srv.status == MTRS_UP && !g_up) { g_up = 1; g_up_at = now; }
+    if (g_srv.status == MTRS_UP) g_up = 1;
     if (g_srv.status >= MTRS_NO_ANSWER) {
         far_close();
         /* full, or silent after all, before we ever got in: the others run again */
@@ -435,10 +434,6 @@ void metro_net_link_tick(uint32_t now) {
             if (k && k < g_nset) { g_nset = k; (void)start_race(now); }
         }
         return;
-    }
-    if (g_ask && g_srv.status == MTRS_UP && now - g_up_at >= ASK_MS) {
-        g_ask = 0;
-        to_server(out, metro_mtrs_servers(&g_srv, out));
     }
     far_tick(now);
     ticket_tick(now);
@@ -452,15 +447,14 @@ void metro_net_link_tick(uint32_t now) {
     }
 }
 
-int metro_net_link_online(const net_addr *servers, int n, int ask, uint32_t now) {
+int metro_net_link_online(const net_addr *servers, int n, uint32_t now) {
     if (g_data == BAD_SOCK || n < 1) return 0;
     shut_find();   /* nothing but the servers is heard from here on */
     g_ifs = 0;
     far_close();
     g_nset = n < RACE ? n : RACE;
     memcpy(g_set, servers, (size_t)g_nset * sizeof *g_set);
-    g_full = g_won = g_nreserve = 0;
-    g_ask = ask;
+    g_full = g_won = 0;
     g_now = now;
     if (!start_race(now)) return 0;
     g_online = 1;
@@ -498,14 +492,6 @@ int metro_net_link_winner(int *index, int *total, uint32_t *ms) {
     *index = g_won_index;
     *total = g_nset;
     *ms = g_won_ms;
-    return 1;
-}
-
-int metro_net_link_reserve(net_addr out[64], int *n) {
-    if (!g_nreserve) return 0;
-    memcpy(out, g_reserve, (size_t)g_nreserve * sizeof *out);
-    *n = g_nreserve;
-    g_nreserve = 0;
     return 1;
 }
 
@@ -626,9 +612,6 @@ static int recv_online(net_msg *out, net_addr *from, uint8_t pkt[NET_PKT_MAX + 1
     if (!same_at(at, g_srv_at)) { *why = "not from the server"; return -1; }
     const int got = metro_mtrs_input(&g_srv, in, (size_t)n, g_now, &data, &len);
     if (got == MTRS_IN_HOST_REFUSED) g_full = 1;
-    if (got == MTRS_IN_SERVERS)
-        for (g_nreserve = 0; g_nreserve < len / 6; g_nreserve++)
-            metro_mtrs_entry(data, g_nreserve, &g_reserve[g_nreserve].ip, &g_reserve[g_nreserve].port);
     if (got == MTRS_IN_OWNER_MOVED) {
         net_addr there;
         metro_mtrs_entry(data, 0, &there.ip, &there.port);
