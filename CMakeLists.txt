@@ -86,6 +86,10 @@ add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
     target_compile_definitions(test_net_link PRIVATE NET_LINK_PARSER_ONLY=1)
     add_test(NAME net_link COMMAND test_net_link)
 
+    add_executable(test_unlock_net tests/test_unlock_net.c)
+    target_include_directories(test_unlock_net PRIVATE game)
+    add_test(NAME unlock_net COMMAND test_unlock_net)
+
     add_executable(test_code_entry tests/test_code_entry.c)
     target_include_directories(test_code_entry PRIVATE game)
     add_test(NAME code_entry COMMAND test_code_entry)

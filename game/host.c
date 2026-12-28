@@ -851,6 +851,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         metro_score_respect = 0;
         metro_judgment = 0;
         metro_unlock_all = 1;
+        metro_unlock_net_reset();
         metro_buttons_style = METRO_BTN_AUTO;
         metro_confirm_mode = 2;
         metro_bs_analog_skip = metro_bs_key_strict = metro_bs_green_normal = 0;

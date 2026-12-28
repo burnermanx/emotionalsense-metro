@@ -7,6 +7,7 @@
  */
 
 #include <psprecomp/hle.h>
+#include "unlock.h"
 #include "psprecomp/log.h"
 #include <psprecomp/cpu.h>
 #include <psprecomp/dispatch.h>
@@ -289,6 +290,7 @@ static void hle_SavedataInitStart(void) {
         psp_str(params + SD_SAVENAME, save, sizeof save);
         psp_str(params + SD_FILENAME, file, sizeof file);
         if (file[0]) {
+            metro_unlock_net_save_begin();   /* no save carries the Network's temporary unlock */
             char dir[64], esc[192];
             /* "<>" is the firmware's "no save name": the folder is just the game id, as on a PSP
              * and in PPSSPP, so saves copy over and the name is the same on Windows. */
@@ -333,6 +335,7 @@ static void hle_SavedataInitStart(void) {
             } else if (mode == 3) {                /* DELETE */
                 remove(path);
             }
+            metro_unlock_net_save_end();
         }
         psp_write32(params + 44, res);
     }

@@ -99,6 +99,8 @@ no pre-generated masks.
   | Video and audio | Texture filter (`tex_filter`) | Off, Lanczos 4x | restart |
   | Video and audio | Audio buffer (`audio_buf`) | Auto, Low, Normal, High | restart |
 
+  Inside the Network (scenes 13 and 14) every song is open in both the CE and the BS, whatever `unlock_all` says (`game/unlock_net.h`): only in memory, locked again on leaving and around every save, so no save carries it (log `unlock: network open=N` / `restored=N`). Records set in a match stay.
+
   On the Black Square the Fever row is hidden (`METRO_HAS_FEVER=0`, Round 66): Score becomes the second Game row and the
   `bs_options_dialog` route exercises that layout, while the CE keeps `options_dialog`.
 

@@ -22,6 +22,9 @@
 #include <psprecomp/mem.h>
 
 #include <stdint.h>
+#include <string.h>
+
+#include "unlock_net.h"
 
 int metro_unlock_all = 1; /* default: on */
 
@@ -76,7 +79,61 @@ static void apply_unlock_pass(void) {
     g_unlocked_once = 1;
 }
 
+/* Confirm profile struct is initialized (the probe entry is always unlocked). */
+static int profile_loaded(void) {
+    uint16_t d0 = (uint16_t)(psp_read16(METRO_UNLOCK_SONGS_BASE + METRO_UNLOCK_PROBE_OFF) ^ METRO_UNLOCK_SONG_XOR);
+    return (d0 & 3u) != 0u;
+}
+
+static uint8_t g_net_map[(METRO_UNLOCK_SONGS_COUNT + 7u) / 8u];
+static uint32_t g_net_open;   /* entries in the map */
+static int      g_net_in;     /* the entry was logged */
+
+static uint8_t *song_table(void) {
+    return psp_mem_ptr(METRO_UNLOCK_SONGS_BASE, METRO_UNLOCK_SONGS_COUNT * METRO_UNLOCK_SONGS_STRIDE);
+}
+
+static int net_scene(uint32_t s) { return s == METRO_SCENE_NETWORK || s == METRO_SCENE_NETWORK_ROOM; }
+
+static int net_wanted(void) {
+    return (net_scene(psp_read32(METRO_SCENE_WORD)) || net_scene(psp_read32(METRO_SCENE_NEXT_WORD))) && profile_loaded();
+}
+
+static void net_force(void) {
+    uint8_t *t = song_table();
+    if (t) g_net_open += unlock_net_force(t, METRO_UNLOCK_SONGS_COUNT, METRO_UNLOCK_SONGS_STRIDE, METRO_UNLOCK_SONG_XOR & 0xFFu, g_net_map);
+}
+
+static uint32_t net_restore(void) {
+    uint8_t *t = song_table();
+    const uint32_t n = g_net_open && t ?
+        unlock_net_restore(t, METRO_UNLOCK_SONGS_COUNT, METRO_UNLOCK_SONGS_STRIDE, METRO_UNLOCK_SONG_XOR & 0xFFu, g_net_map) : 0;
+    g_net_open = 0;
+    return n;
+}
+
+static void net_tick(void) {
+    if (net_wanted()) {
+        net_force();
+        if (!g_net_in) psp_log("unlock: network open=%u\n", (unsigned)g_net_open);
+        g_net_in = 1;
+    } else if (g_net_in) {
+        psp_log("unlock: network restored=%u\n", (unsigned)net_restore());
+        g_net_in = 0;
+    }
+}
+
+void metro_unlock_net_reset(void) {
+    memset(g_net_map, 0, sizeof g_net_map);
+    g_net_open = 0;
+    g_net_in = 0;
+}
+
+void metro_unlock_net_save_begin(void) { (void)net_restore(); }
+void metro_unlock_net_save_end(void) { if (net_wanted()) net_force(); }
+
 void metro_unlock_tick(void) {
+    net_tick();
     if (!metro_unlock_all) return;
 
     uint32_t scene = psp_read32(METRO_SCENE_WORD);
@@ -89,9 +146,7 @@ void metro_unlock_tick(void) {
 
     if (g_unlocked_once && scene == g_last_scene) return;
 
-    /* Confirm profile struct is initialized (the probe entry is always unlocked). */
-    uint16_t d0 = (uint16_t)(psp_read16(METRO_UNLOCK_SONGS_BASE + METRO_UNLOCK_PROBE_OFF) ^ METRO_UNLOCK_SONG_XOR);
-    if ((d0 & 3u) == 0u) return;
+    if (!profile_loaded()) return;
 
     g_last_scene = scene;
     apply_unlock_pass();
@@ -99,4 +154,7 @@ void metro_unlock_tick(void) {
 #else /* edition without this feature: the options stay accepted and have no effect */
 int metro_unlock_all = 1;
 void metro_unlock_tick(void) {}
+void metro_unlock_net_reset(void) {}
+void metro_unlock_net_save_begin(void) {}
+void metro_unlock_net_save_end(void) {}
 #endif
