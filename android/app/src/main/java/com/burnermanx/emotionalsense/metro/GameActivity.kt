@@ -29,6 +29,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
+import java.util.Timer
+import kotlin.concurrent.schedule
 
 /**
  * Runs the game module installed on the device (the mini-APK's library, loaded with System.load in SDLActivity's
@@ -69,6 +71,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         fun metroFetch(url: String, max: Int, timeoutMs: Int): Any = try {
             val end = SystemClock.elapsedRealtime() + timeoutMs
             val c = URL(url).openConnection() as HttpsURLConnection
+            /* the read timeout is per read: a server that drips the headers would hold the thread past the whole deadline */
+            val cut = Timer().apply { schedule(timeoutMs.toLong()) { c.disconnect() } }
             try {
                 c.instanceFollowRedirects = false
                 c.connectTimeout = timeoutMs
@@ -88,6 +92,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                     why ?: out.toByteArray()
                 }
             } finally {
+                cut.cancel()
                 c.disconnect()
             }
         } catch (e: Exception) {
