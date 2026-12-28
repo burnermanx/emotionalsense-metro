@@ -688,6 +688,13 @@ static uint32_t dialog_filter(uint32_t btns) {
             g_menu_armed = 1;
         } else if (menu == METRO_MENU_CODE) {
             code_input(dir, nd, cf, back);
+        } else if (menu == METRO_MENU_NOTICE) {
+            int i = atomic_load(&g_menu_sel);
+            if (nd & PAD_UP) i = 0;
+            else if (nd & PAD_DOWN) i = 1;
+            atomic_store(&g_menu_sel, i);
+            if (back || (cf && i)) g_menu_ans = METRO_ANSWER_CANCEL;
+            else if (cf) g_menu_ans = METRO_ANSWER_ACCEPT;
         } else if (menu == METRO_MENU_CHOICE || menu == METRO_MENU_ROOM) {
             const int last = menu == METRO_MENU_CHOICE ? 2 : 1;
             int i = atomic_load(&g_menu_sel);
@@ -1265,6 +1272,9 @@ void metro_dialog_net_menu(int state) {
     if (state == was) return;
     g_menu_ans = METRO_ANSWER_NONE;
     if (!was) { g_menu_armed = 0; atomic_store(&g_menu_sel, 0); memset(&g_entry, 0, sizeof g_entry); }
+    static int choice;   /* the line to go back to after the notice, which opens on OK */
+    if (state == METRO_MENU_NOTICE) choice = atomic_exchange(&g_menu_sel, 0);
+    else if (was == METRO_MENU_NOTICE) atomic_store(&g_menu_sel, choice);
     if (state != METRO_MENU_CODE) code_capture(0);
     if (!state) hold_mask = g_menu_btns;   /* hide the keys still held */
 }
@@ -1314,6 +1324,20 @@ static void draw_menu(uint32_t *px, int w, int h) {
     if (menu == METRO_MENU_CODE) {
         text_c(px, w, h, "Enter the room code", METRO_DIALOG_BS, 12.0f, S, cx, top + 34.0f * S, DLG_INK, 1.0f);
         draw_entry(px, w, h, S, cx, top + 88.0f * S);
+        return;
+    }
+    if (menu == METRO_MENU_NOTICE) {
+        const char *dest = metro_net_opts_dest();
+        const int own = strcmp(dest, "list") != 0;
+        text_c(px, w, h, own ? "The server and your opponent" : "The servers and your opponent", METRO_DIALOG_BS, 12.0f, S, cx, top + 24.0f * S, DLG_INK, 1.0f);
+        text_c(px, w, h, "will see your IP address.", METRO_DIALOG_BS, 12.0f, S, cx, top + 41.0f * S, DLG_INK, 1.0f);
+        text_c(px, w, h, own ? dest : "Servers from the official list.", 0, 9.0f, S, cx, top + 61.0f * S, DLG_DIM, 1.0f);
+        for (int i = 0; i < 2; i++) {
+            const float y = top + (87.0f + 29.0f * (float)i) * S;
+            const int on = atomic_load(&g_menu_sel) == i;
+            if (on) draw_bar(px, w, h, cx, y, 190.0f * S, 25.0f * S, S, 23.0f);
+            text_c(px, w, h, i ? "Back" : "OK", 1, 14.0f, S, cx, y, on ? DLG_ON : DLG_INK, 1.0f);
+        }
         return;
     }
     const int room = menu == METRO_MENU_ROOM;

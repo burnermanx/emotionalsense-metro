@@ -59,6 +59,10 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   in the lobby, and only who picks **Enter with code** in the window and types it (6 or 10 letters; controller or
   keyboard) sees the room. Without the code it is not listed. The code is for one room: if the owner leaves the lobby
   and creates another, there is a new one.
+- Before the first **Online** or **Enter a code** to a destination, the window says that the server (or servers) and the
+  opponent will see the player's IP address. Nothing is sent before **OK** (log `net: IP notice`, then
+  `net: IP notice accepted`), which writes `net_ip_ok` in `launcher.json`: `list`, or the own server's address. Another
+  destination asks again; the local network never asks. A test that goes online unattended writes `net_ip_ok` first.
 - `EMOTIONALSENSE_METRO_SERVERS=<https URL or file path>` gives the list of servers instead of the (still empty) built-in
   address. The format is that of `server/servers.json`; a file is for tests, and only it is used. A downloaded list is
   kept in `servers.json` in the data folder and used when the download fails. `servers_known.txt`, in the same folder,

@@ -65,6 +65,10 @@ int main(int argc, char **argv) {
     CHECK(!*metro_net_opts_server());
     setenv("EMOTIONALSENSE_METRO_SERVER", "5.6.7.8:9", 1);
     CHECK(!strcmp(metro_net_opts_server(), "5.6.7.8:9"));
+    CHECK(!strcmp(metro_net_opts_dest(), "5.6.7.8:9"));
+    setenv("EMOTIONALSENSE_METRO_SERVER", "not an address", 1);
+    CHECK(!strcmp(metro_net_opts_dest(), "list"));
+    setenv("EMOTIONALSENSE_METRO_SERVER", "5.6.7.8:9", 1);
     setenv("EMOTIONALSENSE_METRO_RIVAL", "on", 1);
     o = load("{\"rival_lane\": \"original\"}");
     CHECK(!o->rival_original);

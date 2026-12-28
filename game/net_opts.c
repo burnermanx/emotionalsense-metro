@@ -69,3 +69,8 @@ const char *metro_net_opts_server(void) {
     v = getenv("EMOTIONALSENSE_METRO_SERVERS");
     return v && *v ? "" : g_opts.server;
 }
+
+const char *metro_net_opts_dest(void) {
+    const char *s = metro_net_opts_server();
+    return *s && metro_net_server_ok(s) ? s : "list";
+}

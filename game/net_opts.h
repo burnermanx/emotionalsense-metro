@@ -20,5 +20,7 @@ void metro_net_opts_reload(void);   /* the same again: the file may have changed
 const metro_net_options *metro_net_opts(void);
 /* The own server in use: EMOTIONALSENSE_METRO_SERVER, else none with _SERVERS set, else net_server. */
 const char *metro_net_opts_server(void);
+/* Who gets to see the player's IP address: the own server's address, else "list". What net_ip_ok has to say. */
+const char *metro_net_opts_dest(void);
 
 #endif

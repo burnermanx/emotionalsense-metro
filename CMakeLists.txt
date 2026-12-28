@@ -104,7 +104,8 @@ add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
 
     add_executable(test_net_opts tests/test_net_opts.c game/net_opts.c game/opt_json.c game/net_mtrs.c game/net_servers.c)
     target_include_directories(test_net_opts PRIVATE game)
-    add_test(NAME net_opts COMMAND test_net_opts ${CMAKE_CURRENT_BINARY_DIR})
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/net_opts_test)   # opt_json's test uses launcher.json here too
+    add_test(NAME net_opts COMMAND test_net_opts ${CMAKE_CURRENT_BINARY_DIR}/net_opts_test)
 
     if(UNIX)   # the sessions of net_link.c against made-up servers on loopback
         add_executable(test_net_mesh tests/test_net_mesh.c game/net_link.c game/net_mtrs.c game/net_servers.c)

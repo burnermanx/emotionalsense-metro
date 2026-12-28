@@ -27,9 +27,11 @@ enum { METRO_NOTE_SONGS = 3, METRO_NOTE_VERSION = 6, METRO_NOTE_LEFT,
 int metro_dialog_net_note(int note);
 /* the connection window of the network mode (net_adhoc.c): the state to show, and what the player pressed since the last call */
 enum { METRO_MENU_CLOSED, METRO_MENU_CHOICE, METRO_MENU_CONNECTING, METRO_MENU_ROOM,
-       METRO_MENU_CODE, METRO_MENU_SEARCH };   /* ROOM: who can join ours; CODE: typing a room's code; SEARCH: looking for it */
+       METRO_MENU_CODE, METRO_MENU_SEARCH, METRO_MENU_NOTICE };
+/* ROOM: who can join ours; CODE: typing a room's code; SEARCH: looking for it; NOTICE: who will see your IP address */
 enum { METRO_ANSWER_NONE, METRO_ANSWER_LAN, METRO_ANSWER_ONLINE, METRO_ANSWER_CANCEL, METRO_ANSWER_PUBLIC, METRO_ANSWER_PRIVATE,
-       METRO_ANSWER_TYPE, METRO_ANSWER_CODE };   /* TYPE: "Enter a code" was chosen; CODE: one was typed */
+       METRO_ANSWER_TYPE, METRO_ANSWER_CODE, METRO_ANSWER_ACCEPT };
+/* TYPE: "Enter a code" was chosen; CODE: one was typed; ACCEPT: of the notice */
 void metro_dialog_net_menu(int state);
 int metro_dialog_net_answer(void);
 /* what was typed, after METRO_ANSWER_CODE */

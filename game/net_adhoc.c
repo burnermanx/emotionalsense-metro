@@ -1,6 +1,7 @@
 /* The network only fills two fixed queues; the game's code is called from metro_net_tick() alone, on the guest thread that is waiting for
  * the vblank, so it never runs beside itself. */
 #include "net_opts.h"
+#include "opt_json.h"
 #include "net_adhoc.h"
 #include "dialog.h"
 #include "linkcharts.h"
@@ -1077,11 +1078,26 @@ static void hle_NetconfUpdate(void) {
     if (g_netconf != 2) { psp_ret(0); return; }
     read_pad();
     metro_net_tick();
-    const int answer = metro_dialog_net_answer();
+    int answer = metro_dialog_net_answer();
+    static int asked;   /* what was chosen when the notice came up */
+    if (answer == METRO_ANSWER_ACCEPT) {
+        const char *root = metro_dialog_root();
+        const int w = *root ? es_json_set(root, "net_ip_ok", metro_net_opts_dest()) : -1;
+        if (w) psp_log("net: the answer to the IP notice was not saved\n");   /* asked again next time */
+        else metro_net_opts_reload();
+        psp_log("net: IP notice accepted\n");
+        answer = asked;
+    } else if ((answer == METRO_ANSWER_ONLINE || answer == METRO_ANSWER_TYPE) && (g_server_port || *g_servers) &&
+               strcmp(metro_net_opts()->ip_ok, metro_net_opts_dest())) {
+        psp_log("net: IP notice\n");
+        asked = answer;
+        window(METRO_MENU_NOTICE);
+        answer = METRO_ANSWER_NONE;
+    }
     if (answer == METRO_ANSWER_CANCEL) {
         if (g_window == METRO_MENU_CONNECTING) window_back(METRO_MENU_CHOICE);
         else if (g_window == METRO_MENU_SEARCH) window_back(METRO_MENU_CODE);
-        else if (g_window == METRO_MENU_CODE) window(METRO_MENU_CHOICE);
+        else if (g_window == METRO_MENU_CODE || g_window == METRO_MENU_NOTICE) window(METRO_MENU_CHOICE);
         else {
             psp_log("net: window cancelled\n");
             window(METRO_MENU_CLOSED);
