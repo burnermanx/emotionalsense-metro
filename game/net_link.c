@@ -26,6 +26,10 @@ int metro_net_other_version(const uint8_t *p, size_t n, uint8_t edition) {
     return n >= 7 && !memcmp(p, "MTRN", 4) && p[4] != NET_VERSION && p[5] == edition && p[6] == NL_HELLO;
 }
 
+int metro_net_other_edition(const uint8_t *p, size_t n, uint8_t edition) {
+    return n >= 7 && !memcmp(p, "MTRN", 4) && p[4] == NET_VERSION && p[5] != edition && p[6] == NL_HELLO;
+}
+
 int metro_net_build(uint8_t *p, uint8_t edition, uint8_t kind, const uint8_t mac[6], const uint8_t secret[NET_SECRET],
                     const void *data, int len) {
     net_msg m;
@@ -696,7 +700,7 @@ int metro_net_link_recv(net_msg *out, net_addr *from, uint8_t pkt[NET_PKT_MAX + 
         from->port = ntohs(a.sin_port);
         if (!from_our_net(from->ip)) { *why = "address outside our network"; return -1; }
         if (!metro_net_parse(pkt, (size_t)n, g_edition, out)) {
-            *why = "bad header or size";
+            *why = find && metro_net_other_edition(pkt, (size_t)n, g_edition) ? "a room of another edition" : "bad header or size";
             return find && metro_net_other_version(pkt, (size_t)n, g_edition) ? -2 : -1;
         }
         if (!memcmp(out->mac, g_mac, 6)) return -1;

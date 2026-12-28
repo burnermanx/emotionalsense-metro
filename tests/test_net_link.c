@@ -45,6 +45,10 @@ int main(void) {
         free(q);
     }
     p[6] = NL_PDP; assert(!metro_net_other_version(p, (size_t)n, 1));
+    /* a room of another edition, this version: the LAN's log says so */
+    p[4] = NET_VERSION; p[6] = NL_HELLO;
+    assert(metro_net_other_edition(p, (size_t)n, 2) && !metro_net_other_edition(p, (size_t)n, 1) && !metro_net_other_edition(p, 6, 2));
+    p[4] = NET_VERSION - 1; assert(!metro_net_other_edition(p, (size_t)n, 2));
     for (int k = NL_PDP; k <= NL_PDPR; k++)
         assert(!BUILD(k, NET_PDP_HEAD) && BUILD(k, NET_PDP_HEAD + 1) && !BUILD(k, NET_PDP_HEAD + NET_DATA_MAX + 1));
     assert(!BUILD(NL_ACK, 0) && !BUILD(NL_ACK, 3) && BUILD(NL_ACK, 2) == NET_HEADER + 2);

@@ -36,6 +36,7 @@ int metro_net_parse(const uint8_t *pkt, size_t n, uint8_t edition, net_msg *out)
 #define NET_RULE_ALL_SONGS   4u   /* no song hidden by the player level: an older build, with a shorter list, refuses it as another version */
 
 int metro_net_other_version(const uint8_t *pkt, size_t n, uint8_t edition);   /* 1: a room notice of this edition, another version */
+int metro_net_other_edition(const uint8_t *pkt, size_t n, uint8_t edition);   /* 1: a room notice of this version, another edition */
 int metro_net_build(uint8_t *pkt, uint8_t edition, uint8_t kind, const uint8_t mac[6], const uint8_t secret[NET_SECRET],
                     const void *data, int len);                                     /* packet size, 0 when refused */
 
