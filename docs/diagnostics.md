@@ -116,6 +116,10 @@ PC: nothing opens a socket before the player enters Network, and the sockets are
   the network plus how far apart the two songs are.
 - **Joining and leaving:** the guest repeats its request every 0.5 s for up to 60 s, the owner answers a repeat from
   its member with the same acceptance, and a cancel or goodbye goes out three times.
+- **The challenge has a time limit (the game's own):** the owner is asked whether to accept, and a guest left unanswered
+  for about 8 to 10 s shows "No response from competitor." and ignores a later yes. Meanwhile it logs
+  `refused: packet, type 06: song list cursor out of range`: its song list is only built once it is accepted, and the
+  owner sends `06` again. A scripted host has to keep answering until the guest arrives; fixed frame numbers miss a slow one.
 - **Limits:** datagrams from outside the computer's own subnets are dropped; 16 rooms or join requests, 2 per IP
   address; a rival sending more than 3000 packets a second ends the match (a match peaks near 150; a game stopped for almost
   15 s reads all that was waiting at once), as does 15 s of silence; at most 20
