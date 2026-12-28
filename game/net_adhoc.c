@@ -4,6 +4,7 @@
 #include "dialog.h"
 #include "linkcharts.h"
 #include "net_fair.h"
+#include "net_fetch.h"
 #include "net_lane.h"
 #include "rival_lane.h"
 #include "net_link.h"
@@ -482,6 +483,35 @@ static void room_check(void) {
     metro_dialog_net_code(alone ? code : NULL);
 }
 
+/* the server list: asked for once the player chooses to go online, never before; the game does not use it yet */
+static const char *g_servers;   /* the source; "" = none */
+static int g_list_said;         /* 0: nothing to tell, 1: the list, 2: the names */
+
+static void list_start(void) {
+    if (metro_netlist_start(g_servers, metro_dialog_root())) g_list_said = 1;
+}
+
+static void list_check(void) {
+    static const char *const k_from[] = { "nowhere", "download", "saved", "package", "file" };
+    const metro_netlist *n = g_list_said ? metro_netlist_get() : NULL;
+    if (!n || !atomic_load(&n->listed)) return;
+    if (g_list_said == 1) {
+        if (n->why_source[0]) psp_log("net: server list not loaded from its source: %s\n", n->why_source);
+        if (n->bad_saved) psp_log("net: saved server list ignored: not a server list\n");
+        psp_log("net: server list from %s, %d servers\n", k_from[n->from], n->list.nservers);
+        for (int i = 0; g_trace && i < n->list.nservers; i++)
+            psp_log("net: server list: %s:%u\n", n->list.server[i].host, n->list.server[i].port);
+        g_list_said = 2;
+    }
+    if (!atomic_load(&n->done)) return;
+    const int k = atomic_load(&n->resolved);
+    if (n->list.nservers) psp_log("net: %d of %d servers usable\n", k, n->list.nservers);
+    for (int i = 0; g_trace && i < k; i++)
+        psp_log("net: server at %u.%u.%u.%u:%u\n", n->addr[i].ip >> 24, n->addr[i].ip >> 16 & 255, n->addr[i].ip >> 8 & 255,
+                n->addr[i].ip & 255, n->addr[i].port);
+    g_list_said = 0;
+}
+
 /* online: forget what the server no longer vouches for, and come back by itself after losing it */
 static void online_check(uint32_t t) {
     if (!g_online) return;
@@ -523,6 +553,7 @@ void metro_net_tick(void) {
     receive();
     uint32_t t = now_ms();
     online_check(t);
+    list_check();
     room_check();
     if (g_match.running) {
         if (g_match.mode == 1 && !g_asking && t - g_match.last_hello >= HELLO_MS) {
@@ -937,8 +968,10 @@ static void hle_NetconfUpdate(void) {
             g_netconf = 3;
         } else (void)metro_dialog_net_note(METRO_NOTE_NO_LAN);
     } else if (answer == METRO_ANSWER_ONLINE) {
+        list_start();
         go_online(METRO_MENU_CONNECTING);
     } else if (answer == METRO_ANSWER_TYPE) {
+        list_start();
         if (g_server_port) window(METRO_MENU_CODE);
         else (void)metro_dialog_net_note(METRO_NOTE_NO_SERVER);
     } else if (answer == METRO_ANSWER_CODE) {
@@ -1006,6 +1039,9 @@ void metro_net_register(void) {
         const char *server = getenv("EMOTIONALSENSE_METRO_SERVER");
         if (!metro_mtrs_address(server, &g_server_ip, &g_server_port))
             psp_log("net: EMOTIONALSENSE_METRO_SERVER %s, online is not possible\n", server && *server ? "is not <IPv4>:<port>" : "is not set");
+        const char *list = getenv("EMOTIONALSENSE_METRO_SERVERS");
+        g_servers = list && *list ? list : METRO_SERVERS_URL;
+        g_list_said = 0;
     }
     g_trace = getenv("EMOTIONALSENSE_METRO_TRACE_NET") != NULL;
 

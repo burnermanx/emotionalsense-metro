@@ -17,6 +17,7 @@
 #include "linkcharts.h"
 #include "linkdisc.h"
 #include "net_adhoc.h"
+#include "net_fetch.h"
 #include "sosfull.h"
 #include "av_offset.h"
 #include "bsplay.h"
@@ -1235,6 +1236,11 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     const int stuck = psp_runtime_shutdown();
     if (stuck) {
         psp_out("emotionalsense-metro: %d guest thread(s) would not end\n", stuck);
+        fflush(stdout);
+        return METRO_RUN_FAILED;
+    }
+    if (!metro_netlist_stop(3000)) {   /* a name lookup cannot be cancelled: this library must stay loaded */
+        psp_out("emotionalsense-metro: the server list thread would not end\n");
         fflush(stdout);
         return METRO_RUN_FAILED;
     }

@@ -27,6 +27,12 @@ foreach(_n regular:NotoSans-Regular-sub.ttf bold:NotoSans-Bold-sub.ttf kr:NotoSa
     file(WRITE "${PROJECT_BINARY_DIR}/generated/noto_${_k}.inc" "${_arr}")
 endforeach()
 
+# The package's copy of the server list (net_fetch.c), from the file the servers themselves use.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/server/servers.json")
+file(READ "${PROJECT_SOURCE_DIR}/server/servers.json" _hex HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _arr "${_hex}")
+file(WRITE "${PROJECT_BINARY_DIR}/generated/servers_json.inc" "${_arr}")
+
 if(NOT METRO_GEN_DIR)
     message(STATUS "emotionalsense-metro: METRO_GEN_DIR not set -- building toolkit only.")
     return()
@@ -67,6 +73,7 @@ set(_game_srcs
     net_link.c
     net_mtrs.c
     net_servers.c
+    net_fetch.c
     net_msg.c
     net_rel.c
     net_fair.c
@@ -121,7 +128,7 @@ endif()
 
 add_dependencies(emotionalsense-metro version_header)
 if(WIN32)
-    target_link_libraries(emotionalsense-metro PRIVATE ws2_32)   # net_link.c (also scripts/make_kit.py WIN_SYSLIBS)
+    target_link_libraries(emotionalsense-metro PRIVATE ws2_32 winhttp)   # net_link.c, net_fetch.c (also scripts/make_kit.py WIN_SYSLIBS)
 endif()
 set_source_files_properties(stb_impl.c PROPERTIES COMPILE_OPTIONS "-w")
 

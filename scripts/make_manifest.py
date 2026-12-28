@@ -95,7 +95,7 @@ def build_manifest() -> dict:
         defs.append("PSPRECOMP_SDL2=1")
     if re.search(r"set\(PSPRECOMP_VULKAN ON", top):
         defs.append("PSPRECOMP_VULKAN=1")
-    # The game embeds the OFL fonts with generated C arrays (game/CMakeLists.txt).
+    # The game embeds the OFL fonts and the server list with generated C arrays (game/CMakeLists.txt).
     # The kit carries the generated arrays beside the sources that include them.
     embedded = [
         ["game/lato_light.inc", "third_party/lato/Lato-Light.ttf"],
@@ -104,6 +104,7 @@ def build_manifest() -> dict:
         ["game/noto_bold.inc", "third_party/noto/NotoSans-Bold-sub.ttf"],
         ["game/noto_kr.inc", "third_party/noto/NotoSansCJKkr-Regular-sub.otf"],
         ["game/noto_jp.inc", "third_party/noto/NotoSansCJKjp-Regular-sub.otf"],
+        ["game/servers_json.inc", "server/servers.json"],
     ]
     if not (runtime and game and shell and "ce_kr" in editions and "bs_kr" in editions and len(defs) == 3):
         sys.exit("manifest: could not read the CMake files")

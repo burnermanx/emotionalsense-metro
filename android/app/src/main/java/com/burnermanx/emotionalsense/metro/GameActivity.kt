@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -21,8 +22,12 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
+import androidx.annotation.Keep
 import org.libsdl.app.SDLActivity
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 
 /**
  * Runs the game module installed on the device (the mini-APK's library, loaded with System.load in SDLActivity's
@@ -55,6 +60,38 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
         @JvmStatic
         external fun nativeLeft()
+
+        /** The server list's download, called by net_fetch.c on its own thread: the bytes, or a String that says why not.
+         * HTTPS only, certificate checked, no redirect, only 200, at most [max] bytes. */
+        @Keep
+        @JvmStatic
+        fun metroFetch(url: String, max: Int, timeoutMs: Int): Any = try {
+            val end = SystemClock.elapsedRealtime() + timeoutMs
+            val c = URL(url).openConnection() as HttpsURLConnection
+            try {
+                c.instanceFollowRedirects = false
+                c.connectTimeout = timeoutMs
+                c.readTimeout = timeoutMs
+                c.setRequestProperty("User-Agent", "EmotionalSense-Metro")
+                if (c.responseCode != 200) "HTTP ${c.responseCode}" else c.inputStream.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(4096)
+                    var why: String? = null
+                    while (why == null) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        if (n > max - out.size()) why = "too large"
+                        else if (SystemClock.elapsedRealtime() > end) why = "timed out"
+                        else out.write(buf, 0, n)
+                    }
+                    why ?: out.toByteArray()
+                }
+            } finally {
+                c.disconnect()
+            }
+        } catch (e: Exception) {
+            e.javaClass.simpleName
+        }
 
         fun safeSetTouchState(buttons: Int, lx: Int, ly: Int, triggers: Int) {
             try {

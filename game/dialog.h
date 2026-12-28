@@ -7,6 +7,7 @@
 
 /* registers the pad filter and the overlay; `root` is the data folder (launcher.json lives there) */
 void metro_dialog_init(const char *root);
+const char *metro_dialog_root(void);   /* the folder of launcher.json; "" without one */
 /* launcher.json's keyboard and controller maps, given to the window (after it opens: a key's name is read with the player's layout) */
 void metro_inputmap_load(const char *root);
 /* what the host started with for an option of the dialog ("speed", "buttons", ...): the first thing the dialog shows */

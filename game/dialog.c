@@ -158,6 +158,7 @@ static char g_code_text[16];
 static int title_reads, prev_cancel, prev_dir, prev_confirm, prev_select, prev_lr, hold_mask, prev_sw, prev_l;
 static const char *g_seed[NOPT];
 static char g_root[1100];
+const char *metro_dialog_root(void) { return g_root; }
 static int g_exit_code;
 
 int metro_dialog_exit_code(void) {
