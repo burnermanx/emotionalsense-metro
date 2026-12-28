@@ -13,8 +13,13 @@ Nothing needs editing: the server asks your home router to open its port and the
 from outside whether it worked. See [At home](#at-home).
 
     docker compose exec metro-server /metro-server status   # "ok" and the counts
+    docker compose exec metro-server /metro-server key      # this server's public key
     docker compose logs metro-server                        # a line a minute, when something changed
     docker compose down
+
+The server's key is what the mesh knows it by: another server takes it only if the key is in the server
+list or in that server's `METRO_TRUST`. It is kept in the `state` volume. **`docker compose down -v`
+deletes the key**, and the new one has to be approved again.
 
 ## Variables
 
@@ -26,13 +31,16 @@ Set them in the shell or in a `.env` file next to `compose.yml`.
 | `METRO_MAX_ROOMS` | `100` | 1 to 500 |
 | `METRO_MAX_KBPS` | `16000` | outgoing kilobits/s; above it, new rooms are refused and matches are not cut |
 | `METRO_MESH` | the project's list | the server list, or `off`: see [MESH.md](MESH.md) |
+| `METRO_TRUST` | empty | public keys (64 hex), separated by commas: servers this one accepts besides the list's |
+| `METRO_BLOCK` | empty | IPs or CIDRs, separated by commas: players and servers nothing is answered to; read at start |
 | `METRO_ROUTER` | empty | `off`: never talk to the router |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | empty (off) | `http://host:4318` of an OpenTelemetry collector |
 
 Without compose the program reads the same ones, except that `METRO_LISTEN` takes the place of
 `METRO_PORT`. Left unset, the server draws a port between 20000 and 60000 the first time and keeps it
 in `metro-server/port` in the user's configuration folder (`~/.config` on Linux, `%AppData%` on
-Windows); delete that file to draw another.
+Windows); delete that file to draw another. Its key is `key` in the same folder (`metro-server key` shows
+the public part); a damaged one stops the server rather than being replaced.
 
 ## At home
 

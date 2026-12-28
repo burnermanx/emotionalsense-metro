@@ -84,23 +84,32 @@ Above a rate limit a packet is dropped without a reply.
 |---|---|
 | Sessions | 1024 in all, 16 per IP |
 | Rooms | `METRO_MAX_ROOMS`, 4 per IP |
+| `METRO_BLOCK` | IPs or CIDRs, players and servers, mesh on or off: nothing from them is read |
 | Outgoing bandwidth | `METRO_MAX_KBPS`. Above it, on average, **new rooms are refused** (reason 4); matches are not cut |
 | HELLO | 10/s per IP (burst 20), 2000/s in all |
-| OPEN | 2000/s in all |
+| OPEN | 2000/s in all, counted after the cookie |
 | DATA, per session | 240/s (burst 240) and 32 KiB/s of datagram (burst 64 KiB) |
 | Other types, per session | 10/s (burst 20); LIST and SERVERS cost 5, MEET costs 2 |
-| Wrong code | 5 per IP, 1 back every 12 s, and 10/s in all. With none left, every ENTER by code is refused |
+| MEET passed on to another server | 2/s per IP (burst 4) |
+| Wrong code | 5 per IP, 1 back every 12 s, and 200/s in all. With none left, every ENTER by code is refused |
 | After a KICK | the removed IP cannot return to that room for 10 s (reason 3) |
 
 ## Between servers
 The mesh only advertises rooms: a match stays on one server and the player talks to it directly. Same UDP
 port and format. Everything here expires by itself: no acknowledgement, resending or goodbye. Each server
-draws an `ed25519` key pair when it starts and keeps it in memory only; after a restart it is a new server.
+has one `ed25519` key pair, drawn once and kept in `metro-server/key` in the user's configuration folder.
+
+**Who may join.** A server registers another only if that public key is **approved**: in the server list it
+uses, or in its own `METRO_TRUST`. A key that leaves the list loses its place at the next read. An
+unapproved server still serves its own players; no approved server shows its rooms or its address.
+
+**Version.** Each side says its mesh version (1) in the handshake. A difference above 2 is refused; the
+newer one still answers PEER_OK, so the older one can log that it must be updated.
 
 | Type | Name | Key | Payload |
 |---|---|---|---|
-| `0x20` | PEER | nonce of who dials | cookie 16, public key 32 |
-| `0x21` | PEER_OK | the same nonce | public key 32, address of the dialer as seen here (IPv4 4, port u16) |
+| `0x20` | PEER | nonce of who dials | cookie 16, public key 32, version u16, signature 64 |
+| `0x21` | PEER_OK | the same nonce | public key 32, address of the dialer as seen here (IPv4 4, port u16), version u16 |
 | `0x22` | ANNOUNCE | a handshake nonce | number u32, options 1 (bit 0 = "I was checked and I am closed", the others zero), count 1 (0 to 14), then for each room: id 8, edition 1, length 1 (1 to 64), notice; signature 64 |
 | `0x23` | PEERS | a handshake nonce | number u32, count 1 (0 to 64), then for each server: IPv4 4, port u16; signature 64 |
 | `0x24` | CHECK | a handshake nonce | number u32, step 1 (0 = ask this one, 1 = knock on this one), IPv4 4, port u16, nonce 16; signature 64 |
@@ -108,13 +117,13 @@ draws an `ed25519` key pair when it starts and keeps it in memory only; after a 
 | `0x26` | KNOCK | the nonce of the CHECK, or zeros | empty (24 bytes) |
 
 1. A sends HELLO to B, which answers CHALLENGE. A checks the nonce it drew for **that address** and sends PEER: the dialer has proved its address, and the right nonce proves the other one.
-2. B checks the cookie, records A as **not yet active** and answers PEER_OK. A repeated PEER gets the same answer.
+2. B checks the cookie, that A's key is approved, the signature and the version, records A as **not yet active** and answers PEER_OK. A repeated PEER gets the same answer. A checks the key and the version of PEER_OK the same way.
 3. Both send ANNOUNCE. A server becomes **active** when a packet with a right signature arrives from it. Only active ones appear in ROOMS, MOVED, SERVERLIST and PEERS, and only those not closed in SERVERLIST and PEERS.
-4. **Signature:** `ed25519` over `"MTRS mesh 1"`, the public key of **who receives** and the whole packet up to the signature. With the destination in it, B cannot pass on to C what A signed for B.
-5. **Number:** one counter per process, always growing. The receiver keeps the last one of that key and drops lower or equal ones.
+4. **Signature:** `ed25519` over `"MTRS mesh 1"`, the public key of **who receives** and the whole packet up to the signature. With the destination in it, B cannot pass on to C what A signed for B. In PEER, sent before A knows B's key, 32 zeros take its place: it proves A holds the key it names.
+5. **Number:** one counter per process, always growing. The receiver keeps the last one of each nonce and drops lower or equal ones; a new nonce counts from zero, so a restarted server is heard at once.
 6. **Cheap filter first:** known source, right nonce, the neighbour's rate, new number; only then the signature.
 7. **Both dial at once:** each keeps the two nonces (the one it drew and the one it accepted), takes either and sends the latest.
-8. PEER from a registered address: same key, only the nonce changes; new key, the neighbour restarted: its rooms are erased and it is not active again.
+8. PEER from a registered address: same key, only the nonce changes; another approved key: its rooms are erased and it is not active again. One key, one neighbour: the record at its old address goes only when the new one becomes active. A key whose 4-character code prefix is that of another neighbour's key is refused.
 9. A server that sees its own key in PEER or PEER_OK has itself in the list: it records nothing and does not dial that address until the list is read again.
 10. Types `0x81` to `0x88` received by a server are dropped silently, except the CHALLENGE of a dial in progress.
 11. CHECK and INTRO are signed like ANNOUNCE and PEERS, with the same filters and the same counter.
@@ -164,7 +173,7 @@ pass too.
 | KNOCK sent | 5/s in all (burst 5) |
 | INTRO sent | 5/s to one neighbour |
 | CHECK step 0 answered | 1/s per neighbour (burst 3) |
-| Wrong code in an INTRO | 1/s per neighbour (burst 5); above it, silence, even for a right code |
+| Wrong code in an INTRO | counted against the player's IP, with the limits of wrong code above; then silence, even for a right code |
 | Dial queue | 128 |
 
 ## A match, start to end
@@ -198,8 +207,8 @@ ERROR 4d54525301860200a0a1a2a3a4a5a6a7a8a9aaabacadaeaf0602
 SERVERS 4d54525301090000a0a1a2a3a4a5a6a7a8a9aaabacadaeaf
 SERVERLIST 4d54525301870700a0a1a2a3a4a5a6a7a8a9aaabacadaeaf015db8d822ceb8
 MOVED 4d54525301880600a0a1a2a3a4a5a6a7a8a9aaabacadaeaf5db8d822ceb8
-PEER 4d54525301203000000102030405060708090a0b0c0d0e0fc0c1c2c3c4c5c6c7c8c9cacbcccdcecf7776e870b93354f2a0b24c23f2a36cc4e80e223218c1b97926fdd018396a2b9b
-PEER_OK 4d54525301212600000102030405060708090a0b0c0d0e0f8bb04e1c1b83dddf311f5bcddf7c50ede3c0802f47ec796e2a131cf41298d9f35db8d822ceb8
+PEER 4d54525301207200000102030405060708090a0b0c0d0e0fc0c1c2c3c4c5c6c7c8c9cacbcccdcecf7776e870b93354f2a0b24c23f2a36cc4e80e223218c1b97926fdd018396a2b9b01007ca431ac15306e08449acabea03ba0095bd838cf66e652532e36f7d3a8faa0f2436fd85547e8df2dff0cb98c72d907569cd82c22e1db2eeae45e8d7046724500
+PEER_OK 4d54525301212800000102030405060708090a0b0c0d0e0f8bb04e1c1b83dddf311f5bcddf7c50ede3c0802f47ec796e2a131cf41298d9f35db8d822ceb80100
 HOST_ID 4d54525301050d00a0a1a2a3a4a5a6a7a8a9aaabacadaeaf02e0e1e2e3e4e5e6e7726f6f6d
 MEET 4d545253010a1700a0a1a2a3a4a5a6a7a8a9aaabacadaeaf5db8d822ceb8e0e1e2e3e4e5e6e7005051525354555657
 MOVED_OWNER 4d54525301880e00a0a1a2a3a4a5a6a7a8a9aaabacadaeaf5db8d822ceb8e0e1e2e3e4e5e6e7

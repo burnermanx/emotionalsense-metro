@@ -127,20 +127,24 @@ upnpd_start() {
 }
 [ "$scenario" = none ] || upnpd_start
 
-cat >$T/servers.json <<JSON
-{"format": 1, "servers": [{"host": "45.0.1.2", "port": 47310}, {"host": "45.0.2.2", "port": 47310}, {"host": "45.0.3.2", "port": 47310}]}
-JSON
+# every server has a key before it starts: the list names the entries', and they take the home's by METRO_TRUST
+mkdir $T/home
+home_key=$(env -u XDG_CONFIG_HOME HOME=$T/home "$server" key)
+list=
 for i in 1 2 3; do
 	mkdir $T/e$i
-	ip netns exec e$i env TMPDIR=$T/e$i METRO_LISTEN=:47310 METRO_MESH=$T/servers.json METRO_ROUTER=off "$server" >$T/e$i.log 2>&1 &
+	list="$list${list:+, }{\"host\": \"45.0.$i.2\", \"port\": 47310, \"key\": \"$(env XDG_CONFIG_HOME=$T/e$i "$server" key)\"}"
+done
+echo "{\"format\": 1, \"servers\": [$list]}" >$T/servers.json
+for i in 1 2 3; do
+	ip netns exec e$i env TMPDIR=$T/e$i XDG_CONFIG_HOME=$T/e$i METRO_LISTEN=:47310 METRO_MESH=$T/servers.json METRO_TRUST=$home_key METRO_ROUTER=off "$server" >$T/e$i.log 2>&1 &
 done
 sleep 1
-mkdir $T/home
 started=$(date +%s)
-ip netns exec home env -u METRO_LISTEN -u METRO_ROUTER TMPDIR=$T/home HOME=$T/home METRO_MESH=$T/servers.json "$server" >$T/home.log 2>&1 &
+ip netns exec home env -u METRO_LISTEN -u METRO_ROUTER -u XDG_CONFIG_HOME TMPDIR=$T/home HOME=$T/home METRO_MESH=$T/servers.json "$server" >$T/home.log 2>&1 &
 home_pid=$!
 
-status() { in_ home env -u METRO_LISTEN TMPDIR=$T/home HOME=$T/home "$server" status; }
+status() { in_ home env -u METRO_LISTEN -u XDG_CONFIG_HOME TMPDIR=$T/home HOME=$T/home "$server" status; }
 field() { status | sed -n "s/^$1 //p"; }
 fail() {
 	echo "FAIL $scenario: $*"
