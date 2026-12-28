@@ -89,7 +89,10 @@ static void pdp(const net_msg *m, in_t *in, uint32_t now) {
     }
     uint8_t *q = malloc(NET_DATA_MAX);   /* the queue entry */
     memcpy(q, game, (size_t)len);
-    const net_limits lim = { u16(in), u16(in), u8(in), u8(in) };
+    const uint32_t list = u16(in), songs = u8(in), min = u8(in) & 1u, max = min + 4u;
+    uint8_t *levels = malloc(songs ? songs * NET_LEVEL_STRIDE : 1u);
+    for (uint32_t i = 0, fill = u8(in); i < songs * NET_LEVEL_STRIDE; i++) levels[i] = (uint8_t)(fill & (1u << (i % 8u)));
+    const net_limits lim = { list, songs, min, max, levels };
     const uint8_t mac[6] = { 2, 1, 1, 1, 1, 1 };
     uint8_t *head = exact(q, (size_t)len);
     int type;
@@ -98,6 +101,7 @@ static void pdp(const net_msg *m, in_t *in, uint32_t now) {
     metro_net_rtt_sent(&g_rtt, head, (size_t)len, now);   /* and as if it were ours: what we send */
     metro_net_msg_name(head, (size_t)len, "NAME");
     free(head);
+    free(levels);
     free(q);
 }
 

@@ -6,7 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const net_limits lim = { 20, 30, 4, 4 };
+static uint8_t levels[30 * NET_LEVEL_STRIDE];   /* every chart of every song has a level, set in main */
+static const net_limits lim = { 20, 30, 0, 4, levels };
 static const uint8_t mac[6] = { 0x02, 0, 0, 0x46, 0, 0 };   /* has zeros, as a real one may */
 static const char *check(const uint8_t *p, size_t n, int sender) { int t; return metro_net_msg_check(p, n, sender, mac, &lim, &t); }
 
@@ -29,6 +30,8 @@ static uint32_t rnd(void) {
 #define IS(why, expr) do { const char *w = (expr); assert(w && !strcmp(w, why)); } while (0)
 
 int main(void) {
+    memset(levels, 1, sizeof levels);
+    for (int i = 0; i < 30; i++) levels[i * NET_LEVEL_STRIDE + 65] = 0;   /* the mode that has a fourth column */
     /* type, size, a sender that may send it, the player byte it sends, 1 when the other side may not */
     static const int t[][5] = {
         { 0x01, 4, 0, 0, 0 }, { 0x01, 4, 1, 1, 0 }, { 0x02, 4, 0, 1, 1 }, { 0x03, 2, 0, 0, 0 }, { 0x04, 56, 1, 1, 1 },
@@ -56,7 +59,7 @@ int main(void) {
 
     /* each range: the last value that passes and the first that does not */
     const struct { int type, size, sender, at, last; } r[] = {
-        { 0x04, 56, 1, 45, 3 }, { 0x04, 56, 1, 47, 8 }, { 0x05, 56, 0, 47, 8 }, { 0x06, 12, 0, 4, 19 }, { 0x06, 12, 0, 8, 3 },
+        { 0x04, 56, 1, 45, 30 }, { 0x04, 56, 1, 47, 8 }, { 0x05, 56, 0, 47, 8 }, { 0x06, 12, 0, 4, 19 }, { 0x06, 12, 0, 8, 3 },
         { 0x06, 12, 0, 9, 4 }, { 0x0C, 12, 0, 2, 4 }, { 0x0C, 12, 0, 3, 3 }, { 0x0C, 12, 0, 4, 29 }, { 0x12, 4, 0, 3, 10 },
     };
     for (unsigned i = 0; i < sizeof r / sizeof *r; i++) {
@@ -67,7 +70,7 @@ int main(void) {
         assert(check(p, n, r[i].sender));
     }
     /* the key mode: 0..4 on the CE, 1..5 on the BS; 06 byte 9, 0C byte 2 */
-    const net_limits bs = { 20, 30, 4, 5 };
+    const net_limits bs = { 20, 30, 1, 5, levels };
     const int at[][2] = { { 0x06, 9 }, { 0x0C, 2 } };
     for (int i = 0; i < 2; i++) {
         int t2;
@@ -79,17 +82,51 @@ int main(void) {
         IS("mode out of range", check(p, n, 0));
         IS("mode out of range", metro_net_msg_check(p, n, 0, mac, &bs, &t2));
     }
+    {   /* a chart of level 0 does not exist, and the BS has no key mode 0 */
+        int t2;
+        const int song = 3 * NET_LEVEL_STRIDE;
+        n = msg(p, 0x0C, 12, 0);
+        p[4] = 1; p[5] = 2; p[6] = 3;                      /* mode 1, MX, song 3 */
+        assert(!check(p, n, 0));
+        levels[song + 40 + 3 * 1 + 2] = 0;
+        IS("no such chart", check(p, n, 0));
+        p[5] = 3;                                          /* the fourth column: only in the mode of byte 65 */
+        IS("no such chart", check(p, n, 0));
+        p[4] = 0;
+        assert(!check(p, n, 0));
+        levels[song + 66] = 0;
+        IS("no such chart", check(p, n, 0));
+        levels[song + 40 + 3 * 1 + 2] = levels[song + 66] = 1;
+        p[4] = 0; p[5] = 0;
+        assert(!check(p, n, 0));
+        IS("mode out of range", metro_net_msg_check(p, n, 0, mac, &bs, &t2));
+        n = msg(p, 0x06, 12, 0);
+        assert(!check(p, n, 0));
+        IS("mode out of range", metro_net_msg_check(p, n, 0, mac, &bs, &t2));
+    }
+    {   /* the rival's name: ASCII the game's font has, ended inside its 12 bytes */
+        n = msg(p, 0x04, 56, 1);
+        memcpy(p + 14, "DJ.AAAAAAAA", 12);
+        assert(!check(p, n, 1));
+        p[14] = 0x80;
+        IS("bad name", check(p, n, 1));
+        p[14] = 0x1F;
+        IS("bad name", check(p, n, 1));
+        memset(p + 14, 'a', 12);
+        IS("bad name", check(p, n, 1));
+        uint8_t h[NET_HELLO_LEN] = "r\x80m";
+        IS("bad name", metro_net_hello_check(h, NET_HELLO_LEN));
+        memcpy(h, "DJ.AAAAAAAA\x02\x02", 14);            /* 11 letters and the game's own bytes */
+        assert(!metro_net_hello_check(h, NET_HELLO_LEN));
+    }
     n = msg(p, 0x0E, 8, 0);
     p[6] = 60000 & 255; p[7] = 60000 >> 8; assert(!check(p, n, 0));
     p[6]++; IS("elapsed time out of range", check(p, n, 0));
     n = msg(p, 0x04, 56, 1);
-    memset(p + 14, 'a', 56 - 12); IS("name without end", check(p, n, 1));   /* the zeros of the address do not end it */
-    n = msg(p, 0x04, 56, 1);
-    memset(p + 14, 'a', 31); assert(!check(p, n, 1));   /* ends before info 41 and 43 */
     n = msg(p, 0x05, 56, 0);
     p[7] = 1; IS("not the sender's address", check(p, n, 0));
     n = msg(p, 0x06, 12, 0);                      /* the list is not built yet */
-    const net_limits none = { 0, 30, 0, 4 };
+    const net_limits none = { 0, 30, 0, 4, NULL };
     int type;
     IS("song list cursor out of range", metro_net_msg_check(p, n, 0, mac, &none, &type));
     assert(type == 6);
@@ -116,7 +153,7 @@ int main(void) {
     assert(!metro_net_hello_check(hello, NET_HELLO_LEN));
     IS("bad size", metro_net_hello_check(hello, NET_HELLO_LEN - 1));
     memset(hello, 'a', 10); hello[10] = 0; assert(!metro_net_hello_check(hello, NET_HELLO_LEN));
-    memset(hello, 'a', 11); assert(!metro_net_hello_check(hello, NET_HELLO_LEN));   /* 11 letters: ended by the next byte */
+    memset(hello, 'a', 11); hello[11] = 0; assert(!metro_net_hello_check(hello, NET_HELLO_LEN));   /* 11 letters: ended by the next byte */
     memset(hello, 'a', NET_HELLO_LEN); IS("name without end", metro_net_hello_check(hello, NET_HELLO_LEN));
 
     /* a million random and mutated packets, each in a buffer of its exact size (ASan sees a read past it) */

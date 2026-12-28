@@ -21,24 +21,42 @@ static const struct { uint8_t size, from, player; } k_msg[] = {
 
 static uint32_t u32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
+#define ICONS 30u   /* texture ids of the rival's icon, 1 to 30, in both editions */
+
+/* a name of at most `max` bytes with its end, all of them in the game's font: it indexes the glyphs with a signed byte */
+static int name_ok(const uint8_t *s, size_t max) {
+    for (size_t i = 0; i < max; i++) {
+        if (!s[i]) return 1;
+        if (s[i] < 0x20 || s[i] > 0x7E) return 0;
+    }
+    return 0;
+}
+
+/* the game's own reading of a chart's level: 0 is no chart */
+static int has_chart(const uint8_t *levels, uint32_t song, uint32_t mode, uint32_t col) {
+    const uint8_t *e = levels + song * NET_LEVEL_STRIDE;
+    return col < 3 ? e[40 + 3 * mode + col] : e[65] == mode && e[66];
+}
+
 /* one message whose size is already known to fit */
 static const char *fields(const uint8_t *m, int type, const uint8_t *mac, const net_limits *lim) {
     switch (type) {
     case 0x04: case 0x05:
         if (memcmp(m + 4, mac, 6)) return "not the sender's address";   /* info: MAC, port, then the name */
-        if (!memchr(m + 12, 0, 56 - 12)) return "name without end";
+        if (!name_ok(m + 12, 12)) return "bad name";
         if (m[47] > 8) return "info 43 out of range";
-        if (lim->icon_count && m[45] >= lim->icon_count) return "info 41 out of range";
+        if (m[45] > ICONS) return "info 41 out of range";
         break;
     case 0x06:
         if (u32(m + 4) >= lim->list_count) return "song list cursor out of range";
         if (m[8] > 3) return "column out of range";
-        if (m[9] > lim->mode_max) return "mode out of range";
+        if (m[9] < lim->mode_min || m[9] > lim->mode_max) return "mode out of range";
         break;
     case 0x0C:
-        if (m[2] > lim->mode_max) return "mode out of range";
+        if (m[2] < lim->mode_min || m[2] > lim->mode_max) return "mode out of range";
         if (m[3] > 3) return "pattern out of range";
         if (m[4] >= lim->song_count) return "song out of range";
+        if (lim->levels && !has_chart(lim->levels, m[4], m[2], m[3])) return "no such chart";
         break;
     /* the game takes max(0, 2500 - rtt/2 - v): a slow owner sends more than 2500; only a huge v overflows */
     case 0x0E: if (u32(m + 4) > 60000) return "elapsed time out of range"; break;
@@ -81,7 +99,10 @@ const char *metro_net_msg_check(const uint8_t *p, size_t n, int sender, const ui
 const char *metro_net_hello_check(const uint8_t *opt, size_t n) {
     if (n != NET_HELLO_LEN) return "bad size";
     /* a name of 11 letters fills its field and ends in the bytes after it; the game copies it with strcpy, so a zero must be inside */
-    return memchr(opt, 0, n) ? NULL : "name without end";
+    if (!memchr(opt, 0, n)) return "name without end";
+    for (size_t i = 0; i < 11 && opt[i]; i++)
+        if (opt[i] < 0x20 || opt[i] > 0x7E) return "bad name";
+    return NULL;
 }
 
 /* the name, to its end, with zeros in the rest of the field */

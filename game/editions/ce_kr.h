@@ -25,7 +25,8 @@
 #define METRO_NET_LIST_COUNT       0x001A0B50u   /* u32: entries of the room's song list; the cursor is at +8 */
 #define METRO_FN_NET_SONGLIST      000B4C40      /* builds the room's song list: $a1 key mode, $a2 player level (limits by NM level) */
 #define METRO_NET_SONG_COUNT       0x003EF7E4u   /* u32: songs in the game's table */
-#define METRO_NET_MODE_MAX         4             /* highest key mode of a room (0..4) */
+#define METRO_NET_MODE_MIN         0             /* key modes of a room: 0..4 */
+#define METRO_NET_MODE_MAX         4
 /* combo bonus (net_fair.c): gives it (a0 match, a1 own combo; with a1 = 0 it gives nothing), its table of 11 (combo, points) pairs,
  * and in the match my player number (0 owner) and the index of the next goal */
 #define METRO_NET_LEVELS           0x003EEA88u   /* the song table's levels: stride below; +40 NM, HD, MX for each of the 5 key modes, +66 RD */

@@ -280,7 +280,9 @@ void METRO_WRAP(METRO_FN_NET_BONUS)(void) {
 static const char *check_head(int *type) {
     *type = -1;
 #ifdef METRO_NET_LIST_COUNT
-    const net_limits lim = { psp_read32(METRO_NET_LIST_COUNT), psp_read32(METRO_NET_SONG_COUNT), 0, METRO_NET_MODE_MAX };
+    const uint32_t songs = psp_read32(METRO_NET_SONG_COUNT);
+    const uint8_t *levels = songs <= 256u ? psp_mem_ptr(METRO_NET_LEVELS, songs * METRO_NET_LEVELS_STRIDE) : NULL;   /* read live: Link Charts add some */
+    const net_limits lim = { psp_read32(METRO_NET_LIST_COUNT), levels ? songs : 0, METRO_NET_MODE_MIN, METRO_NET_MODE_MAX, levels };
     return metro_net_msg_check(g_pdp[g_pdp_head].data, g_pdp[g_pdp_head].len, g_match.mode == 1 ? NET_GUEST : NET_OWNER,
                                g_pdp[g_pdp_head].mac, &lim, type);
 #else
