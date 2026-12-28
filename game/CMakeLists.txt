@@ -72,6 +72,7 @@ set(_game_srcs
     net_adhoc.c
     net_link.c
     net_mtrs.c
+    net_opts.c
     net_servers.c
     net_fetch.c
     net_msg.c

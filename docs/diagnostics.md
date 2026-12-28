@@ -46,7 +46,10 @@ local network (or two instances on one computer) can play the Network mode of th
 feature: off unless the variable is set, no launcher option, no warning to the player.
 
 - `EMOTIONALSENSE_METRO_NET=lan` uses the private network the computer is on (IPv4); `=local` only 127.0.0.0/8, for
-  two instances on one computer (each needs its own data folder). Unset, the single-player stubs stay as before.
+  two instances on one computer (each needs its own data folder). `=off` is the same as unset: the single-player stubs
+  stay as before.
+- `launcher.json` also has `net_name`, `net_server`, `rival_lane`, `net_rtt` and `net_ip_ok` (no screen for them yet).
+  `EMOTIONALSENSE_METRO_SERVER`, `_SERVERS` and `_RIVAL` win over it; it is read again when the network window opens.
 - `EMOTIONALSENSE_METRO_NET=menu` shows a window when the game opens its network dialog: **Local network** (the same as
   `lan`) or **Online**, through our server (`server/`). The server's address comes from
   `EMOTIONALSENSE_METRO_SERVER=<IPv4>:<port>` or from a server list (next item); there is no public server, so without

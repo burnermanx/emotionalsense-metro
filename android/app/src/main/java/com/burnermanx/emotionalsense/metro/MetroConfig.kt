@@ -56,6 +56,11 @@ object MetroConfig {
         "language" to "auto",
         "app_update_check" to "on",
         "calib_prompted" to false,
+        "net_name" to "",
+        "net_server" to "",
+        "rival_lane" to "on",
+        "net_rtt" to "off",
+        "net_ip_ok" to "",
     )
 
     val RENDERER_VALUES = listOf("auto", "vulkan", "software", "null")
@@ -197,6 +202,24 @@ object MetroConfig {
         else -> null
     }
 
+    // as metro_config.py and game/net_opts.c
+    private val NET_NAME = Regex("[A-Za-z0-9 _.-]{0,10}")
+    private val NET_ADDRESS = Regex("([0-9]{1,6})\\.([0-9]{1,6})\\.([0-9]{1,6})\\.([0-9]{1,6}):([0-9]{1,6})")
+
+    private fun netAddress(v: String): Boolean {
+        if (v.isEmpty()) return true
+        val n = NET_ADDRESS.matchEntire(v)?.groupValues?.drop(1)?.map { it.toInt() } ?: return false
+        return v.length <= 23 && n[0] in 1..223 && n.subList(1, 4).all { it <= 255 } && n[4] in 1..65535
+    }
+
+    private val NET_KEYS: List<Pair<String, (String) -> Boolean>> = listOf(
+        "net_name" to { v: String -> NET_NAME.matches(v) && v == v.trim(' ') },
+        "net_server" to ::netAddress,
+        "rival_lane" to { v: String -> v == "on" || v == "original" },
+        "net_rtt" to { v: String -> v == "off" || v == "on" },
+        "net_ip_ok" to { v: String -> v == "list" || netAddress(v) },
+    )
+
     fun validate(raw: JSONObject): MutableMap<String, Any> {
         val cfg = CONFIG_DEFAULTS.toMutableMap()
         textOf(raw.opt("edition"))?.let { if (Edition.get(it) != null) cfg["edition"] = it }
@@ -239,6 +262,7 @@ object MetroConfig {
         if (raw.has("video_offset")) validVideoOffset(raw.opt("video_offset"))?.let { cfg["video_offset"] = it }
         textOf(raw.opt("theme"))?.let { if (it in THEME_VALUES) cfg["theme"] = it }
         textOf(raw.opt("language"))?.let { if (it in LANGUAGE_VALUES) cfg["language"] = it }
+        for ((k, ok) in NET_KEYS) (raw.opt(k) as? String)?.let { if (ok(it)) cfg[k] = it }
         for (k in BOOLEAN_KEYS) if (raw.has(k)) boolOf(raw.opt(k))?.let { cfg[k] = it }
         return cfg
     }

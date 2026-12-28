@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Mapping, Optional
@@ -91,6 +92,22 @@ def is_valid_high_fps(v: object) -> bool:
     except ValueError:
         return False
 
+def is_valid_net_name(v: str) -> bool:
+    """As game/net_opts.c."""
+    return len(v) <= 10 and v == v.strip(" ") and re.fullmatch(r"[A-Za-z0-9 _.-]*", v) is not None
+
+
+def is_valid_net_address(v: str) -> bool:
+    """"" or <IPv4>:<port>, as metro_mtrs_address()."""
+    if not v:
+        return True
+    m = re.fullmatch(r"([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6}):([0-9]{1,6})", v)
+    if not m or len(v) > 23:
+        return False
+    a, b, c, d, port = map(int, m.groups())
+    return 0 < a < 224 and max(b, c, d) <= 255 and 0 < port <= 65535
+
+
 CONFIG_DEFAULTS: dict = {
     "edition": metro_edition.DEFAULT,
     "renderer": "auto",       # auto (vulkan with software fallback), vulkan, software, null
@@ -130,6 +147,11 @@ CONFIG_DEFAULTS: dict = {
     "language": "auto",       # launcher language: auto (the system's) | en | pt-BR | es | ja | ko
     "app_update_check": "on",   # on | off: look for a newer release once a day and tell the player on the title screen
     "calib_prompted": False,
+    "net_name": "",           # name shown to the rival, up to 10 of A-Z a-z 0-9 space - _ . ; "" = the profile's
+    "net_server": "",         # own server, <IPv4>:<port>; "" = the server list
+    "rival_lane": "on",       # on | original: the rival's lane and tall panel in a match
+    "net_rtt": "off",         # off | on: time to the rival on the screen
+    "net_ip_ok": "",          # answer to the IP notice: "" | list | <IPv4>:<port>
 }
 
 
@@ -269,6 +291,11 @@ def validate_config(raw: Mapping) -> dict:
         cfg["theme"] = str(raw["theme"])
     if "language" in raw and str(raw["language"]) in LANGUAGE_VALUES:
         cfg["language"] = str(raw["language"])
+    for key, ok in (("net_name", is_valid_net_name), ("net_server", is_valid_net_address),
+                    ("rival_lane", ("on", "original").__contains__), ("net_rtt", ("off", "on").__contains__),
+                    ("net_ip_ok", lambda v: v == "list" or is_valid_net_address(v))):
+        if isinstance(raw.get(key), str) and ok(raw[key]):
+            cfg[key] = raw[key]
     for bkey in ("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated",
                  "high_fps_migrated"):
         if bkey in raw:

@@ -1,5 +1,6 @@
 /* The network only fills two fixed queues; the game's code is called from metro_net_tick() alone, on the guest thread that is waiting for
  * the vblank, so it never runs beside itself. */
+#include "net_opts.h"
 #include "net_adhoc.h"
 #include "dialog.h"
 #include "linkcharts.h"
@@ -54,7 +55,7 @@ enum { EV_HELLO = 1, EV_REQUEST, EV_LEAVE, EV_DENY, EV_CANCEL, EV_ACCEPT, EV_EST
 enum { P_NONE, P_ASKED, P_MEMBER };
 
 static int g_mode, g_open, g_trace;            /* g_mode: NET_LINK_* */
-static uint32_t g_server_ip;                   /* from EMOTIONALSENSE_METRO_SERVER; port 0: none */
+static uint32_t g_server_ip;                   /* EMOTIONALSENSE_METRO_SERVER or net_server; port 0: none */
 static uint16_t g_server_port;
 static int g_online, g_lost;                   /* online was chosen; g_lost: the loss has been told */
 static int g_waiting;                          /* online, the server list not in yet */
@@ -754,8 +755,7 @@ static void hle_NetInit(void) {
         memset(&g_fair, 0, sizeof g_fair);
 #endif
         lane_forget();
-        const char *rival = getenv("EMOTIONALSENSE_METRO_RIVAL");
-        g_live_on = !(rival && !strcmp(rival, "original"));
+        g_live_on = !metro_net_opts()->rival_original;
         g_ev_head = g_ev_count = 0;
         g_online = g_lost = 0;
         const uint8_t *m = metro_net_link_mac();
@@ -1019,11 +1019,22 @@ static void window(int state) {
     metro_dialog_net_menu(state);
 }
 
+/* the player's own server, if any; the list otherwise */
+static void own_server(void) {
+    const char *server = metro_net_opts_server();
+    g_server_port = 0;
+    if (*server && !metro_mtrs_address(server, &g_server_ip, &g_server_port))
+        psp_log("net: EMOTIONALSENSE_METRO_SERVER is not <IPv4>:<port>\n");
+}
+
 static void hle_NetconfInitStart(void) {
     const uint32_t params = psp_arg(0);
     if (params) psp_write32(params + 44, 0);   /* the result */
     g_netconf = 2;
     metro_net_link_search(NULL);   /* a new visit to the Network */
+    metro_net_opts_reload();       /* changed at the title since the last one */
+    g_live_on = !metro_net_opts()->rival_original;
+    if (g_mode == NET_LINK_MENU) own_server();
     window(METRO_MENU_CHOICE);
     psp_log("net: window, scene %u, vblank %llu\n", (unsigned)psp_read32(METRO_SCENE_WORD), (unsigned long long)psp_display_vblanks());
     psp_ret(0);
@@ -1151,7 +1162,7 @@ void METRO_WRAP(METRO_FN_NET_SONGLIST)(void) {
 
 void metro_net_register(void) {
     const char *v = getenv("EMOTIONALSENSE_METRO_NET");
-    if (!v || !*v) return;
+    if (!v || !*v || !strcmp(v, "off")) return;
 #ifndef METRO_NET_LIST_COUNT
     psp_log("net: no message table for this edition, network stays off\n");
     return;
@@ -1160,15 +1171,13 @@ void metro_net_register(void) {
     else if (!strcmp(v, "local")) g_mode = NET_LINK_LOCAL;
     else if (!strcmp(v, "menu")) g_mode = NET_LINK_MENU;
     else {
-        psp_log("net: EMOTIONALSENSE_METRO_NET is \"menu\", \"lan\" or \"local\", network stays off\n");
+        psp_log("net: EMOTIONALSENSE_METRO_NET is \"menu\", \"lan\", \"local\" or \"off\", network stays off\n");
         return;
     }
     g_netconf = 0;
     g_server_port = 0;
     if (g_mode == NET_LINK_MENU) {
-        const char *server = getenv("EMOTIONALSENSE_METRO_SERVER");
-        if (!metro_mtrs_address(server, &g_server_ip, &g_server_port))
-            psp_log("net: EMOTIONALSENSE_METRO_SERVER %s, online is not possible\n", server && *server ? "is not <IPv4>:<port>" : "is not set");
+        own_server();
         const char *list = getenv("EMOTIONALSENSE_METRO_SERVERS");
         g_servers = list && *list ? list : METRO_SERVERS_URL;
         g_list_said = 0;

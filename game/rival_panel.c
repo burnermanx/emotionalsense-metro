@@ -1,5 +1,6 @@
 /* rival_panel.c -- the Network match: the rival's panel is drawn tall and on the right, on both machines; the guest's own values take the left.
  * Only the game's quads and name positions change. EMOTIONALSENSE_METRO_RIVAL=original draws the match as the disc does. */
+#include "net_opts.h"
 #include "rival_panel.h"
 #include "rival_lane.h"
 #include "edition.h"
@@ -55,8 +56,7 @@ void METRO_REAL(METRO_FN_GU_GETMEM)(void);
 
 /* 4: this machine owns the room (player 0, on the left), 3: it is the guest; 0: draw the original */
 static int rival_side(void) {
-    static int on = -1;
-    if (on < 0) { const char *p = getenv("EMOTIONALSENSE_METRO_RIVAL"); on = !(p && !strcmp(p, "original")); }
+    const int on = !metro_net_opts()->rival_original;
     const uint32_t n = on ? psp_read32(METRO_NET_OBJ_PTR) : 0u;
     if (!n || !psp_mem_ptr(n, METRO_NET_OFF_SIDE + 1u)) return 0;
     const int s = (int)psp_read8(n + METRO_NET_OFF_SIDE);

@@ -30,6 +30,7 @@
 #include "hfps.h"
 #include "host_compat.h"
 #include "shell_api.h"
+#include "net_opts.h"
 #include "opt_json.h"
 #ifndef __ANDROID__
 #include "app_icon.h"
@@ -855,6 +856,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         metro_buttons_style = METRO_BTN_AUTO;
         metro_confirm_mode = 2;
         metro_bs_analog_skip = metro_bs_key_strict = metro_bs_green_normal = 0;
+        metro_net_opts_load(cfgdir, psp_log);
         if (es_json_get(cfgdir, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
         if (es_json_get(cfgdir, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);
         if (es_json_get(cfgdir, "score", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:score", &metro_score_respect);
