@@ -138,6 +138,16 @@ add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
     add_executable(test_net_msg tests/test_net_msg.c game/net_msg.c)
     add_test(NAME net_msg COMMAND test_net_msg)
 
+    if(UNIX)   # net_adhoc.c whole, with a made-up game, window and wire
+        add_executable(test_net_adhoc tests/test_net_adhoc.c game/net_msg.c game/net_rel.c game/net_fair.c game/net_lane.c game/net_mtrs.c game/net_servers.c)
+        target_include_directories(test_net_adhoc PRIVATE game psprecomp/include)
+        target_compile_definitions(test_net_adhoc PRIVATE "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\"" _GNU_SOURCE)
+        target_link_libraries(test_net_adhoc PRIVATE m)
+        target_compile_options(test_net_adhoc PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
+        target_link_options(test_net_adhoc PRIVATE -fsanitize=address,undefined)
+        add_test(NAME net_adhoc COMMAND test_net_adhoc)
+    endif()
+
     if(NOT MSVC)   # the readers of what a rival sends
         foreach(t net_link net_rel net_fair net_lane net_msg)
             target_compile_options(test_${t} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)

@@ -68,14 +68,24 @@ static void pdp(const net_msg *m, in_t *in, uint32_t now) {
     const uint8_t *game = m->data + NET_PDP_HEAD;
     if (m->kind == NL_PDP && metro_net_rel_presence(game, len) ? !room : !metro_net_rel_take(&g_rel, m->kind == NL_PDPR, seq, room)) return;
     if (m->kind == NL_PDP && metro_net_live_late(&g_live, m->data + 2, len + 4)) return;
-    metro_net_live_note(&g_live, m->data + 2, len + 4, how >> 2 & 1, now);
-    if (len >= 4 && (game[0] | game[1]) && game[2] == 0x0C && !game[3]) {
+    const uint32_t list = u16(in), songs = u8(in), min = u8(in) & 1u, max = min + 4u;
+    uint8_t *levels = malloc(songs ? songs * NET_LEVEL_STRIDE : 1u);
+    for (uint32_t i = 0, fill = u8(in); i < songs * NET_LEVEL_STRIDE; i++) levels[i] = (uint8_t)(fill & (1u << (i % 8u)));
+    const net_limits lim = { list, songs, min, max, levels };
+    const uint8_t mac[6] = { 2, 1, 1, 1, 1, 1 };
+    uint8_t *seen = exact(game, (size_t)len);
+    int type;
+    const int good = !metro_net_msg_check(seen, (size_t)len, sender, mac, &lim, &type);
+    free(seen);
+    if (good) metro_net_live_note(&g_live, m->data + 2, len + 4, how >> 2 & 1, now);
+    if (good && len >= 4 && (game[0] | game[1]) && game[2] == 0x0C && !game[3]) {
         memset(&g_fair, 0, sizeof g_fair);
         memset(&g_mine, 0, sizeof g_mine);
         memset(&g_his, 0, sizeof g_his);
     }
     if (len >= 4 && (game[0] | game[1]) && game[2] == 0x1A && !game[3]) {
         (void)metro_net_fair_hear(&g_fair, m->data + 2, len + 4, sender, now);
+        free(levels);
         return;
     }
     if (len >= 4 && (game[0] | game[1]) && game[2] == 0x1B && !game[3]) {
@@ -85,18 +95,12 @@ static void pdp(const net_msg *m, in_t *in, uint32_t now) {
             metro_net_lane_text(g_his.grade, text);
             (void)metro_net_lane_time(&g_his, (int32_t)tick, u16(in));
         }
+        free(levels);
         return;
     }
     uint8_t *q = malloc(NET_DATA_MAX);   /* the queue entry */
     memcpy(q, game, (size_t)len);
-    const uint32_t list = u16(in), songs = u8(in), min = u8(in) & 1u, max = min + 4u;
-    uint8_t *levels = malloc(songs ? songs * NET_LEVEL_STRIDE : 1u);
-    for (uint32_t i = 0, fill = u8(in); i < songs * NET_LEVEL_STRIDE; i++) levels[i] = (uint8_t)(fill & (1u << (i % 8u)));
-    const net_limits lim = { list, songs, min, max, levels };
-    const uint8_t mac[6] = { 2, 1, 1, 1, 1, 1 };
     uint8_t *head = exact(q, (size_t)len);
-    int type;
-    (void)metro_net_msg_check(head, (size_t)len, sender, mac, &lim, &type);
     (void)metro_net_rtt_got(&g_rtt, head, (size_t)len, now);
     metro_net_rtt_sent(&g_rtt, head, (size_t)len, now);   /* and as if it were ours: what we send */
     metro_net_msg_name(head, (size_t)len, "NAME");

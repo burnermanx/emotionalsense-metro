@@ -34,7 +34,7 @@
 #define HELLO_MS     1000u
 #define PING_MS      1000u
 #define TIMEOUT_MS   15000u
-#define ROOM_MS      10000u   /* a room not heard of is forgotten, as the game's own list does */
+#define ROOM_MS      11000u   /* a room not heard of is forgotten, only after the game's own list (10 s) does: a 17th room there writes at address 0 */
 #define REQUEST_MS   60000u   /* a request waits for the owner's answer, and JOIN is repeated for that long */
 #define JOIN_MS      500u
 #define LEAVE_TIMES  3        /* CANCEL and BYE are not confirmed; if all are lost, TIMEOUT_MS does it */
@@ -76,9 +76,9 @@ static int g_pdp_head, g_pdp_count;
 
 static struct { uint32_t mode, handler, last_hello, last_ping; int created, running, optlen; uint8_t opt[NET_OPT_MAX], room[NET_SECRET]; } g_match;
 /* who has been heard: the rooms (guest) or the requests to join ours (owner). secret: the room's, or the requester's */
-static struct known { int used; uint8_t mac[6], secret[NET_SECRET]; net_addr addr; uint32_t seen, told; uint8_t rules; } g_known[KNOWN];
+static struct known { int used; uint8_t mac[6], secret[NET_SECRET]; net_addr addr; uint32_t seen, told; uint8_t rules, stale, gave_up; } g_known[KNOWN];   /* stale: the server went, may come back elsewhere; gave_up: cancelled, kept only to limit repeats */
 /* the one on the other side. tx goes in our packets, rx must come in theirs */
-static struct { int state; uint8_t mac[6], tx[NET_SECRET], rx[NET_SECRET]; net_addr addr; uint32_t seen, window, count, asked, joined; uint8_t rules; } g_pair;   /* rules: the other side's NET_RULE_* */
+static struct { int state; uint8_t mac[6], tx[NET_SECRET], rx[NET_SECRET]; net_addr addr; uint32_t seen, window, count, asked, joined, score; uint8_t rules; } g_pair;   /* rules: the other side's NET_RULE_* */
 static net_rel g_rel;
 static net_rtt g_rtt;
 static net_live g_live;                        /* our score and combo, repeated every vblank of a match */
@@ -144,7 +144,7 @@ static void push_event(int event, const uint8_t *mac, const uint8_t *opt, int op
 
 static int same_addr(const net_addr *a, const net_addr *b) { return a->ip == b->ip && a->port == b->port; }
 
-static int live(const struct known *k, uint32_t t) { return k->used && t - k->seen <= (g_match.mode == 1 ? REQUEST_MS : ROOM_MS); }
+static int live(const struct known *k, uint32_t t) { return k->used && t - k->seen <= (k->gave_up ? HELLO_MS : g_match.mode == 1 ? REQUEST_MS : ROOM_MS); }
 
 static struct known *known_of(const uint8_t *mac) {
     uint32_t t = now_ms();
@@ -157,7 +157,7 @@ static struct known *known_of(const uint8_t *mac) {
 static struct known *remember(const net_msg *m, const net_addr *from, const uint8_t *secret) {
     uint32_t t = now_ms();
     struct known *k = known_of(m->mac), *slot = NULL;
-    if (k && !same_addr(&k->addr, from)) { refused("an address already used from somewhere else"); return NULL; }
+    if (k && !k->stale && !same_addr(&k->addr, from)) { refused("an address already used from somewhere else"); return NULL; }
     if (!k) {
         int same = 0;
         for (int i = 0; i < KNOWN; i++) {
@@ -173,6 +173,8 @@ static struct known *remember(const net_msg *m, const net_addr *from, const uint
         memcpy(k->mac, m->mac, 6);
     }
     memcpy(k->secret, secret, NET_SECRET);
+    k->addr = *from;
+    k->stale = k->gave_up = 0;
     k->seen = t;
     return k;
 }
@@ -231,6 +233,7 @@ uint32_t metro_net_play_obj(void) { return psp_display_vblanks() - g_play_vb <= 
 static void fair_song(const uint8_t *game, int len) {
     if (len >= 4 && (game[0] | game[1]) && game[2] == 0x0C && !game[3]) {
         memset(&g_fair, 0, sizeof g_fair);
+        g_pair.score = 0;
         lane_forget();
     }
 }
@@ -276,19 +279,21 @@ void METRO_WRAP(METRO_FN_NET_BONUS)(void) {
 }
 #endif
 
-/* NULL when the game may read the packet at the head of the queue, with the limits of this moment */
-static const char *check_head(int *type) {
+/* NULL when the game may read this message of the rival's, with the limits of this moment */
+static const char *check(const uint8_t *data, size_t len, const uint8_t *mac, int *type) {
     *type = -1;
 #ifdef METRO_NET_LIST_COUNT
     const uint32_t songs = psp_read32(METRO_NET_SONG_COUNT);
     const uint8_t *levels = songs <= 256u ? psp_mem_ptr(METRO_NET_LEVELS, songs * METRO_NET_LEVELS_STRIDE) : NULL;   /* read live: Link Charts add some */
     const net_limits lim = { psp_read32(METRO_NET_LIST_COUNT), levels ? songs : 0, METRO_NET_MODE_MIN, METRO_NET_MODE_MAX, levels };
-    return metro_net_msg_check(g_pdp[g_pdp_head].data, g_pdp[g_pdp_head].len, g_match.mode == 1 ? NET_GUEST : NET_OWNER,
-                               g_pdp[g_pdp_head].mac, &lim, type);
+    return metro_net_msg_check(data, len, g_match.mode == 1 ? NET_GUEST : NET_OWNER, mac, &lim, type);
 #else
+    (void)data; (void)len; (void)mac;
     return "no table";
 #endif
 }
+
+static const char *check_head(int *type) { return check(g_pdp[g_pdp_head].data, g_pdp[g_pdp_head].len, g_pdp[g_pdp_head].mac, type); }
 
 static void pdp_pop(void) {
     g_pdp_head = (g_pdp_head + 1) % PDP_QUEUE;
@@ -332,6 +337,7 @@ static void from_stranger(const net_msg *m, const net_addr *from) {
         }
         /* one event per request: a repeat only keeps it alive; a new secret is a new request, at most once a second */
         struct known *old = known_of(m->mac);
+        if (old && old->gave_up && !memcmp(old->secret, m->data, NET_SECRET)) return;   /* a late repeat of the request given up */
         int asked = old && !memcmp(old->secret, m->data, NET_SECRET);
         if (old && !asked && now_ms() - old->told < HELLO_MS) return;   /* the next repeat brings it */
         struct known *k = remember(m, from, m->data);
@@ -343,8 +349,9 @@ static void from_stranger(const net_msg *m, const net_addr *from) {
     } else if (m->kind == NL_CANCEL && g_match.mode == 1 && g_pair.state != P_MEMBER && !memcmp(m->secret, g_match.room, NET_SECRET)) {
         /* a guest that gives up before being accepted only knows the room's secret */
         struct known *k = known_of(m->mac);
-        if (k && same_addr(&k->addr, from)) {
-            k->used = 0;
+        if (k && !k->gave_up && same_addr(&k->addr, from)) {
+            k->gave_up = 1;   /* not freed: JOIN and CANCEL taking turns would fill the event queue */
+            k->seen = now_ms();
             push_event(EV_CANCEL, k->mac, NULL, 0);
         }
     } else if ((m->kind == NL_BYE || m->kind == NL_CANCEL) && !memcmp(g_pair.mac, m->mac, 6) && same_addr(&g_pair.addr, from)) {
@@ -382,11 +389,19 @@ static void from_pair(const net_msg *m) {
         /* the game gives up after 10 s without a 01 (15 s in the BS), and our own packets of every vblank overtake most of them */
         if (m->kind == NL_PDP && metro_net_rel_presence(m->data + NET_PDP_HEAD, len) ? !room : !metro_net_rel_take(&g_rel, m->kind == NL_PDPR, seq, room)) break;
         if (m->kind == NL_PDP && metro_net_live_late(&g_live, m->data + 2, len + 4)) break;   /* it would change who won */
-        metro_net_live_note(&g_live, m->data + 2, len + 4, 0, t);
-        trace("recv", g_pair.mac[5], m->data + NET_PDP_HEAD, len);
-#ifdef METRO_FN_NET_BONUS
         const uint8_t *game = m->data + NET_PDP_HEAD;
-        fair_song(game, len);
+        int type;
+        const int good = !check(game, (size_t)len, g_pair.mac, &type);   /* one the game will refuse changes nothing of ours */
+        if (good) metro_net_live_note(&g_live, m->data + 2, len + 4, 0, t);
+        trace("recv", g_pair.mac[5], game, len);
+#ifdef METRO_FN_NET_BONUS
+        if (good) fair_song(game, len);
+        if (good && len == 10 && game[2] == 0x0F && !game[3]) {
+            /* a score sent before a goal bonus and arriving after it would show the rival's total going back */
+            const uint32_t score = game[6] | (uint32_t)game[7] << 8 | (uint32_t)game[8] << 16 | (uint32_t)game[9] << 24;
+            if (score < g_pair.score) break;
+            g_pair.score = score;
+        }
         if (len >= 4 && (game[0] | game[1]) && game[2] == 0x1A && !game[3]) {   /* ours: the game never sees it */
             if (!metro_net_fair_hear(&g_fair, m->data + 2, len + 4, g_match.mode == 1, t)) refused("bonus message");
             break;
@@ -641,7 +656,7 @@ static void online_check(uint32_t t) {
     if (g_pair.state != P_NONE && !metro_net_link_alive(&g_pair.addr))
         pair_drop(state >= MTRS_NO_ANSWER ? EV_TIMEOUT : g_pair.state == P_MEMBER ? EV_BYE : EV_DENY);
     for (int i = 0; g_match.mode == 1 && i < KNOWN; i++)   /* a request whose slot is gone: the same player comes back in another */
-        if (g_known[i].used && !g_known[i].addr.ip && !metro_net_link_alive(&g_known[i].addr)) {
+        if (g_known[i].used && !g_known[i].gave_up && !g_known[i].addr.ip && !metro_net_link_alive(&g_known[i].addr)) {
             g_known[i].used = 0;
             push_event(EV_CANCEL, g_known[i].mac, NULL, 0);
         }
@@ -650,7 +665,7 @@ static void online_check(uint32_t t) {
             g_lost = 1;
             psp_log("net: the server is gone (%d)\n", state);
         }
-        memset(g_known, 0, sizeof g_known);
+        for (int i = 0; i < KNOWN; i++) g_known[i].stale = 1;   /* the game still lists them: forgetting now lets new ones in above 16 */
         (void)drop_servers(t);
         (void)connect_servers(t);
     }
@@ -942,7 +957,7 @@ static void hle_GetPeerList(void) {     /* (int *buflen, buf) */
     t = now_ms();
     cap = dst ? psp_read32(plen) / 152u : KNOWN;
     for (int i = 0; i < KNOWN && n < cap; i++) {
-        if (!live(&g_known[i], t)) continue;
+        if (!live(&g_known[i], t) || g_known[i].gave_up) continue;
         if (dst) {
             uint32_t e = dst + n * 152u;
             for (uint32_t k = 0; k < 152; k++) psp_write8(e + k, 0);
@@ -1016,7 +1031,7 @@ static void hle_MatchingSelectTarget(void) {   /* (id, mac, optLen, opt): a chil
     if (!g_match.running || !psp_arg(1)) { psp_ret(ERR_ADHOC_ARG); return; }
     get_mac(psp_arg(1), mac);
     struct known *k = known_of(mac);
-    if (!k || (g_pair.state == P_MEMBER && memcmp(g_pair.mac, mac, 6)) || !metro_net_link_random(fresh, NET_SECRET)) {
+    if (!k || k->gave_up || (g_pair.state == P_MEMBER && memcmp(g_pair.mac, mac, 6)) || !metro_net_link_random(fresh, NET_SECRET)) {
         psp_ret(ERR_ADHOC_ARG);
         return;
     }
@@ -1056,7 +1071,7 @@ static void hle_MatchingCancelTarget(void) {
     if (g_pair.state && !memcmp(g_pair.mac, mac, 6)) {
         send_leave(&g_pair.addr, NL_CANCEL, g_pair.tx);
         pair_drop(0);
-    } else if (k && g_match.mode == 1) {
+    } else if (k && !k->gave_up && g_match.mode == 1) {
         send_leave(&k->addr, NL_CANCEL, k->secret);
         metro_net_link_drop(&k->addr);
         k->used = 0;
