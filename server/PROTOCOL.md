@@ -213,7 +213,7 @@ PEERS 4d54525301234b00000102030405060708090a0b0c0d0e0f02000000015db8d822ceb8d8b8
 ## For the game client
 - **One socket** for every server: punching uses the port the first server sees.
 - **Entering a room of another server:** MEET (zero ticket) to the current server and HELLO to the room's one, HELLO every 500 ms and MEET every 1 s. Always do this, without asking whether it is open.
-- **5 s with no CHALLENGE:** draw 8 bytes, send MEET with that ticket every 1 s and, on the current server, ENTER by id = ticket, for up to 10 s. So, to enter rooms, prefer to keep the session on an entry of the list. "No such room" in this period is normal.
+- **2 s with no CHALLENGE** (the game itself gives up on a silent rival after about 3 s)**:** draw 8 bytes, send MEET with that ticket every 1 s and, on the current server, ENTER by id = ticket, for up to 10 s. So, to enter rooms, prefer to keep the session on an entry of the list. "No such room" in this period is normal.
 - **A room's owner that gets a MOVED of 14 bytes:** accept only if the address is an entry of the list the game knows. Open a session there, HOST with bit 1, the ticket and the same notice; with the STATE from there, LEAVE on the old one. Ignore it if there is a guest already.
 - **KNOCK** carries none of your keys: drop it.
 - Keep the session on the first server until you are in the room.

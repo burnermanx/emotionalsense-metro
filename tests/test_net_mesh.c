@@ -320,14 +320,15 @@ static void given_up(void) {
     assert(room);   /* listed again; this time nobody cancels */
     const net_addr b = { room, 1 };
     join();
-    wait(4900);
+    wait(1900);
     assert(metro_net_link_alive(&b) && !S[0].ticket[0]);
     wait(200);
+    assert(memcmp(S[0].ticket, "\0\0\0\0\0\0\0", 8));   /* 2 s, not the 5 s the session takes to give up: the game would not wait */
     assert(metro_net_link_alive(&b));   /* closed: now its owner is asked to bring it here */
     wait(9500);
     assert(metro_net_link_alive(&b) && S[0].enter);
     wait(600);
-    assert(!metro_net_link_alive(&b) && on(0));   /* refused within 16 s of the JOIN */
+    assert(!metro_net_link_alive(&b) && on(0));   /* refused within 13 s of the JOIN */
     const int after = S[0].meet;
     wait(2000);
     assert(S[0].meet == after);

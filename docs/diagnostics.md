@@ -61,7 +61,7 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   kept in `servers.json` in the data folder and used when the download fails. `servers_known.txt`, in the same folder,
   keeps the addresses the servers of the list told us about, for when none of the list answers. The session goes to the
   server of the list that answers first. To enter a room of a server nobody can reach from outside, the guest asks,
-  after 5 s of silence, for the room to be moved to the server they are on; the room's code changes.
+  after 2 s of silence, for the room to be moved to the server they are on; the room's code changes.
   `EMOTIONALSENSE_METRO_SERVER` still wins over the list.
 - A local server for tests: `cd server && go build -o metro-server . && METRO_MESH=off METRO_ROUTER=off
   METRO_LISTEN=:47310 ./metro-server` (`./metro-server status`, with the same variables, prints the counts). With `off`

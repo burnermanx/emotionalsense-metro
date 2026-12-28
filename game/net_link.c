@@ -74,6 +74,7 @@ static uint8_t g_mac[6], g_edition;
 #define MEET_MS   1000u
 #define ASK_MS    2000u   /* the list of servers is asked for this long after coming in */
 #define TICKET_MS 10000u  /* what the owner of a closed server's room gets to bring it to us */
+#define OPEN_MS   2000u   /* no CHALLENGE from the server of the room for this long: it is closed to us */
 #define MOVE_MS   10000u  /* and what we, as that owner, take to do it */
 
 static net_mtrs g_srv;                 /* online: the session with the server */
@@ -379,6 +380,8 @@ static void far_tick(uint32_t now) {
         }
         return;
     }
+    /* the game gives up on a silent rival after about 3 s, so a closed server is asked for its ticket before the session times out */
+    if (g_far.status == MTRS_CONNECTING && !g_far.cookie_got && now - g_far.start >= OPEN_MS && ticket_start(now)) return;
     const int failed = g_far.status >= MTRS_NO_ANSWER || (g_far_num ? g_far.want != MTRS_WANT_GUEST : g_far.search > MTRS_FIND_FOUND);
     if (failed) {
         if (g_far.status == MTRS_NO_ANSWER && !g_far.cookie_got && ticket_start(now)) return;
