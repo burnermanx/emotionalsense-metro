@@ -831,6 +831,7 @@ static void hle_PdpSend(void) {         /* (id, mac, port, data, len, timeout, n
     if (g_pair.state == P_MEMBER && (!memcmp(mac, g_pair.mac, 6) || !memcmp(mac, "\xff\xff\xff\xff\xff\xff", 6))) {
         uint8_t buf[4 + NET_DATA_MAX] = { (uint8_t)g_pdp_port, (uint8_t)(g_pdp_port >> 8), (uint8_t)dport, (uint8_t)(dport >> 8) };
         for (uint32_t i = 0; i < len; i++) buf[4 + i] = (uint8_t)psp_read8(src + i);
+        metro_net_msg_name(buf + 4, len, metro_net_opts()->name);
         trace("send", g_pair.mac[5], buf + 4, (int)len);
         metro_net_live_note(&g_live, buf, (int)len + 4, 1, now_ms());
 #ifdef METRO_FN_NET_BONUS
@@ -908,6 +909,7 @@ static void set_opt(uint32_t len, uint32_t src) {
     if (len > NET_OPT_MAX || (len && !src)) len = 0;
     for (uint32_t i = 0; i < len; i++) g_match.opt[i] = (uint8_t)psp_read8(src + i);
     g_match.optlen = (int)len;
+    metro_net_hello_name(g_match.opt, len, metro_net_opts()->name);
 }
 
 /* (mode, maxPeers, port, bufSize, helloDelay, pingDelay, keepAlive, resend, handler): the ninth argument is at 0($sp) */

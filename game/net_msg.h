@@ -19,6 +19,9 @@ typedef struct {
 /* `mac` is the sender's address: messages 04/05 carry it and must not name another.
  * NULL when every message of the packet (channel u16, then messages) is acceptable, else why; *type: the message refused (-1: none). */
 const char *metro_net_msg_check(const uint8_t *p, size_t n, int sender, const uint8_t mac[6], const net_limits *lim, int *type);
+/* net_name in place of the profile's in what is sent: the hello data and the player info messages (04, 05). "" changes nothing. */
+void metro_net_hello_name(uint8_t *opt, size_t n, const char *name);
+void metro_net_msg_name(uint8_t *p, size_t n, const char *name);
 const char *metro_net_hello_check(const uint8_t *opt, size_t n);
 
 #endif

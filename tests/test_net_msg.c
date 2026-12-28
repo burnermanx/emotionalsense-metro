@@ -131,5 +131,26 @@ int main(void) {
         (void)metro_net_hello_check(q, size);
         free(q);
     }
+    {   /* net_name: hello data and both info messages, wherever they sit in a packet; nothing else */
+        uint8_t h[NET_HELLO_LEN], p[2 + 56 + 56], want[sizeof p];
+        memset(h, 'z', sizeof h);
+        metro_net_hello_name(h, sizeof h, "");
+        assert(h[0] == 'z');
+        metro_net_hello_name(h, sizeof h, "METRO-109");
+        assert(!memcmp(h, "METRO-109\0\0", 11) && h[11] == 'z');
+        memset(p, 'z', sizeof p);
+        p[0] = 0xC8; p[1] = 0; p[2] = 0x04; p[3] = 0; p[58] = 0x05; p[59] = 0;
+        memcpy(want, p, sizeof p);
+        metro_net_msg_name(p, sizeof p, "");
+        assert(!memcmp(p, want, sizeof p));
+        for (size_t at = 14; at <= 70; at += 56) { memset(want + at, 0, 12); memcpy(want + at, "METRO-109", 9); }
+        metro_net_msg_name(p, sizeof p, "METRO-109");
+        assert(!memcmp(p, want, sizeof p));
+        memset(p, 'z', sizeof p);
+        p[0] = 0xC8; p[1] = 0; p[2] = 0x04; p[3] = 0;
+        memcpy(want, p, sizeof p);
+        metro_net_msg_name(p, 57, "METRO-109");   /* a truncated one is left alone */
+        assert(!memcmp(p, want, sizeof p));
+    }
     return 0;
 }

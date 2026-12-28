@@ -82,3 +82,23 @@ const char *metro_net_hello_check(const uint8_t *opt, size_t n) {
     if (n != NET_HELLO_LEN) return "bad size";
     return memchr(opt, 0, 11) ? NULL : "name without end";
 }
+
+/* the name, to its end, with zeros in the rest of the field */
+static void put_name(uint8_t *field, size_t size, const char *name) {
+    memset(field, 0, size);
+    for (size_t i = 0; i < size && name[i]; i++) field[i] = (uint8_t)name[i];
+}
+
+void metro_net_hello_name(uint8_t *opt, size_t n, const char *name) {
+    if (*name && n == NET_HELLO_LEN) put_name(opt, 11, name);
+}
+
+void metro_net_msg_name(uint8_t *p, size_t n, const char *name) {
+    if (!*name || n < 4 || (!p[0] && !p[1])) return;   /* channel 0 carries no name */
+    for (size_t at = 2; n - at >= 2;) {
+        const int t = p[at] | p[at + 1] << 8;
+        if (t >= (int)(sizeof k_msg / sizeof *k_msg) || !k_msg[t].size || n - at < k_msg[t].size) return;
+        if (t == 0x04 || t == 0x05) put_name(p + at + 12, 12, name);   /* the profile's: 11 and the end */
+        at += k_msg[t].size;
+    }
+}
