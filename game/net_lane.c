@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#define LATE_MAX 65536   /* song ticks: minutes, far past any real delay */
+
 void metro_net_lane_mine(net_lane_mine *m, uint32_t i, uint8_t j6, uint8_t j7, int held) {
     if (i >= NLANE_NOTES) return;
     const uint8_t was = m->st[i];
@@ -65,7 +67,11 @@ int metro_net_lane_hear(net_lane_his *h, const uint8_t *body, int len, int rival
     h->total = total;
     h->keys = body[15];
     h->heard = frame + 1u;
-    if (tick && his) h->behind += ((float)(int32_t)(tick - his) - h->behind) / 16.f;
+    if (tick && his) {
+        int32_t late = (int32_t)(tick - his);
+        late = late > LATE_MAX ? LATE_MAX : late < -LATE_MAX ? -LATE_MAX : late;   /* his tick is whatever he says */
+        h->behind += ((float)late - h->behind) / 16.f;
+    }
     for (uint32_t k = 0; k < body[16]; k++) {
         const uint8_t *e = body + NLANE_HEAD + 3u * k;
         const uint32_t i = e[0] | (uint32_t)e[1] << 8;
@@ -87,7 +93,7 @@ int32_t metro_net_lane_time(net_lane_his *h, int32_t now, uint32_t tpb) {
     h->at = now;
     const float want = h->behind > (float)tpb / 2.f ? h->behind : 0.f, step = (float)passed / 8.f, off = want - h->shown;
     h->shown += off > step ? step : off < -step ? -step : off;
-    return now - (int32_t)ceilf(h->shown);
+    return (int32_t)((uint32_t)now - (uint32_t)(int32_t)ceilf(h->shown));
 }
 
 void metro_net_lane_text(uint32_t grade, char out[12]) {

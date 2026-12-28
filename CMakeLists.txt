@@ -138,6 +138,13 @@ add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
     add_executable(test_net_msg tests/test_net_msg.c game/net_msg.c)
     add_test(NAME net_msg COMMAND test_net_msg)
 
+    if(NOT MSVC)   # the readers of what a rival sends
+        foreach(t net_link net_rel net_fair net_lane net_msg)
+            target_compile_options(test_${t} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
+            target_link_options(test_${t} PRIVATE -fsanitize=address,undefined)
+        endforeach()
+    endif()
+
     add_executable(test_linktpk tests/test_linktpk.c game/linktpk.c)
     add_test(NAME linktpk COMMAND test_linktpk)
 

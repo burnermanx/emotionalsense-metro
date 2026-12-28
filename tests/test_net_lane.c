@@ -147,7 +147,23 @@ static void late(void) {
     assert(his.behind > 149.f && his.behind < 151.f);
 }
 
+/* a made-up song time must not push the lane out of an int32 (fuzzer, round 111) */
+static void far(void) {
+    memset(&mine, 0, sizeof mine);
+    memset(&his, 0, sizeof his);
+    uint8_t m[NLANE_MAX];
+    const int len = make(m, 0);
+    for (int i = 0; i < 200; i++) assert(metro_net_lane_hear(&his, m, len, 1, 0x80000000u, (uint32_t)i));
+    assert(his.behind >= -65536.f && his.behind <= 65536.f);
+    for (int i = 0; i < 200; i++) assert(metro_net_lane_hear(&his, m, len, 1, 0x7FFFFFFFu, (uint32_t)i));
+    assert(his.behind >= -65536.f && his.behind <= 65536.f);
+    (void)metro_net_lane_time(&his, 0, 192);
+    (void)metro_net_lane_time(&his, INT32_MAX, 192);
+    (void)metro_net_lane_time(&his, INT32_MIN + 1, 192);
+}
+
 int main(void) {
+    far();
     there_and_back();
     noise();
     loss();
