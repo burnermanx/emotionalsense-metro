@@ -74,13 +74,13 @@ func TestMetricsJSON(t *testing.T) {
 	for k, v := range map[string]string{"metro.port cgnat": "1", "metro.sessions": "3", "metro.rooms": "2", "metro.matches": "1",
 		"metro.rooms.limit": "100", "metro.mesh.servers": "5", "metro.mesh.rooms": "6", "metro.output.rate": "1234", "metro.output.limit": "16000000",
 		"metro.packets in": "10", "metro.packets out": "11", "metro.bytes in": "4611686018427387904",
-		"metro.bytes out": "13", "metro.dropped auth": "4", "metro.dropped panics": "0", "metro.refused busy": "9",
+		"metro.bytes out": "13", "metro.dropped auth": "4", "metro.dropped panics": "0", "metro.dropped blocked": "0", "metro.refused busy": "9",
 		"metro.refused edition": "0", "go.memory.used": "1099511627776", "go.goroutine.count": "7"} {
 		if values[k] != v {
 			t.Errorf("%s = %q, want %s", k, values[k], v)
 		}
 	}
-	if len(values) != 9+2+2+6+7+2 {
+	if len(values) != 9+2+2+7+7+2 {
 		t.Error(len(values), values)
 	}
 }

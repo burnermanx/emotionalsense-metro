@@ -373,12 +373,28 @@ func TestCodeGuessing(t *testing.T) {
 	if b.stateOf(b.enterCode(code)).role != roleGuest {
 		t.Error("the bucket did not come back")
 	}
-	// 10 wrong codes a second in all, from any number of addresses
-	c, d, e := h.open(addr(10, 1), 1), h.open(addr(11, 1), 1), h.open(addr(12, 1), 1)
+	// 200 wrong codes a second in all, from any number of addresses
+	var guessers []*client
+	taken := map[uint64]bool{} // the per-address buckets are hashed with a random seed: no two here may share one
+	free := func(a netip.AddrPort) bool {
+		slot := h.s.slot(a.Addr())
+		defer func() { taken[slot] = true }()
+		return !taken[slot]
+	}
+	free(addr(1, 1))
+	free(addr(2, 1))
+	free(addr(9, 1))
+	for i := 10; len(guessers) < allCodesRate/5; i++ {
+		if free(addr(i, 1)) {
+			guessers = append(guessers, h.open(addr(i, 1), 1))
+		}
+	}
+	e := h.open(addr(9, 1), 1)
 	h.now = h.now.Add(2 * time.Second) // the shared bucket is full again
-	for range 5 {
-		c.refused(c.enterCode(wrong), kindEnter, errNoRoom)
-		d.refused(d.enterCode(wrong), kindEnter, errNoRoom)
+	for _, g := range guessers {
+		for range 5 {
+			g.refused(g.enterCode(wrong), kindEnter, errNoRoom)
+		}
 	}
 	e.refused(e.enterCode(wrong), kindEnter, errBadCodes)
 }

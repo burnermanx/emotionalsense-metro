@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/ed25519"
+	"encoding/binary"
 	"encoding/hex"
 	"net/netip"
 	"os"
@@ -262,13 +263,17 @@ func runMeshFuzz(t *testing.T, in []byte) *server {
 	now := time.Unix(1_800_000_000, 0)
 	var log []sent
 	s := newServer(2, 16000, func(p []byte, to netip.AddrPort) { log = append(log, sent{bytes.Clone(p), to}) })
-	s.mesh = newMesh()
-	s.mesh.updates <- netList{entries: meshFuzzAddrs[:1]}
+	s.mesh = newMesh(keyAt(nth(1)))
 	var keys [4]ed25519.PrivateKey
 	var numbers [4]uint32
+	approved := map[[32]byte]bool{}
 	for i := range keys {
 		keys[i] = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{byte(i + 1)}, ed25519.SeedSize))
+		if i < 3 { // the last one is a server nobody approved
+			approved[[32]byte(keys[i].Public().(ed25519.PublicKey))] = true
+		}
 	}
+	s.mesh.updates <- netList{entries: meshFuzzAddrs[:1], keys: approved}
 	next := func(n int) []byte {
 		n = min(n, len(in))
 		b := in[:n]
@@ -387,12 +392,12 @@ func runMeshFuzz(t *testing.T, in []byte) *server {
 			case fzHello:
 				p = packet(kindHello, nonce, make([]byte, 16))
 			case fzPeer:
-				if arg == 1 {
-					pub = s.mesh.pub
+				p = peerPacket(nonce, cookie, keys[i], meshVersion+uint16(arg>>5))
+				if arg&0x1f == 1 {
+					copy(p[headerLen+keyLen:], s.mesh.pub)
 				}
-				p = packet(kindPeer, nonce, append(cookie, pub...))
 			case fzPeerOK:
-				p = packet(kindPeerOK, nonce, appendAddr(pub, netip.AddrPort{}))
+				p = packet(kindPeerOK, nonce, binary.LittleEndian.AppendUint16(appendAddr(pub, netip.AddrPort{}), meshVersion+uint16(arg>>5)))
 			case fzAnnounce:
 				var rooms []remote
 				for j := range int(arg&0x7f) % (announceRooms + 1) {

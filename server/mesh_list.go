@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +36,7 @@ const (
 type hostPort struct {
 	Host string `json:"host"`
 	Port int    `json:"port"`
+	Key  string `json:"key"` // the server's ed25519 public key, 64 hex digits
 }
 
 type listFile struct {
@@ -43,15 +45,50 @@ type listFile struct {
 	private bool // only honoured from a local file
 }
 
+// keys are the approved servers of a list that parseServers took.
+func (l listFile) keys() map[[32]byte]bool {
+	out := map[[32]byte]bool{}
+	for _, s := range l.servers {
+		if k, ok := parseKey(s.Key); ok {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+func parseKey(s string) (k [32]byte, ok bool) {
+	b, err := hex.DecodeString(s)
+	if err != nil || len(b) != len(k) {
+		return k, false
+	}
+	return [32]byte(b), true
+}
+
 // netList is a list ready for the mesh: names resolved and addresses checked.
 type netList struct {
 	entries []netip.AddrPort
 	blocked []netip.Prefix
 	private bool
+	keys    map[[32]byte]bool // the approved servers, resolved or not
+	read    bool              // this is what the source says now, not a copy kept after a failure
 }
 
-func (l netList) blocks(ip netip.Addr) bool {
-	return slices.ContainsFunc(l.blocked, func(p netip.Prefix) bool { return p.Contains(ip) })
+func (l netList) blocks(ip netip.Addr) bool { return blocks(l.blocked, ip) }
+
+func blocks(list []netip.Prefix, ip netip.Addr) bool {
+	return slices.ContainsFunc(list, func(p netip.Prefix) bool { return p.Contains(ip) })
+}
+
+// parseBlocked reads one IPv4 address or range.
+func parseBlocked(b string) (netip.Prefix, error) {
+	p, err := netip.ParsePrefix(b)
+	if a, e := netip.ParseAddr(b); e == nil {
+		p, err = netip.PrefixFrom(a, a.BitLen()), nil
+	}
+	if err != nil || !p.Addr().Is4() {
+		return p, fmt.Errorf("bad blocked address %q", b)
+	}
+	return p.Masked(), nil
 }
 
 // parseServers takes the whole file or none of it. Unknown fields are ignored, so the format can grow.
@@ -84,15 +121,24 @@ func parseServers(data []byte) (l listFile, err error) {
 			return l, fmt.Errorf("port %d, want 1024 to 65535", s.Port)
 		}
 	}
+	keys, prefixes := map[[32]byte]bool{}, map[string]bool{}
+	for _, s := range f.Servers {
+		k, ok := parseKey(s.Key)
+		if !ok {
+			return l, fmt.Errorf("%q: the key must be 64 hex digits", s.Host)
+		}
+		// two keys with one prefix would give two servers the same codes; a repeated key is one of them
+		if keys[k] || prefixes[codePrefix(k[:])] {
+			return l, fmt.Errorf("%q: key or code prefix used twice", s.Host)
+		}
+		keys[k], prefixes[codePrefix(k[:])] = true, true
+	}
 	for _, b := range f.Blocked {
-		p, err := netip.ParsePrefix(b)
-		if a, e := netip.ParseAddr(b); e == nil {
-			p, err = netip.PrefixFrom(a, a.BitLen()), nil
+		p, err := parseBlocked(b)
+		if err != nil {
+			return l, err
 		}
-		if err != nil || !p.Addr().Is4() {
-			return l, fmt.Errorf("bad blocked address %q", b)
-		}
-		l.blocked = append(l.blocked, p.Masked())
+		l.blocked = append(l.blocked, p)
 	}
 	l.servers, l.private = f.Servers, f.Private
 	return l, nil
@@ -204,7 +250,7 @@ func (f *fetcher) step() (out netList, wait time.Duration, err error) {
 	} else {
 		f.retry, wait = 0, listRefresh
 	}
-	out.blocked, out.private = l.blocked, l.private
+	out.blocked, out.private, out.keys, out.read = l.blocked, l.private, l.keys(), err == nil
 	ctx, cancel := context.WithTimeout(context.Background(), listTimeout)
 	defer cancel()
 	for _, s := range l.servers {

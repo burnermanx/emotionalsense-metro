@@ -65,6 +65,9 @@ func statusText(st *stats, now time.Time) string {
 	line("goroutines", st.goroutines)
 	line("uptime", now.Sub(st.started).Truncate(time.Second))
 	line("version", version)
+	line("mesh_version", st.meshVersion)
+	line("key", st.key)
+	line("approved", st.approved)
 	return b.String()
 }
 

@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/binary"
 	"net/netip"
@@ -30,6 +31,8 @@ const (
 	introMin      = 4 + addrLen + ticketLen + refMin + ed25519.SignatureSize
 	meetMin       = addrLen + ticketLen + refMin
 	meshContext   = "MTRS mesh 1"
+	peerLen       = keyLen + ed25519.PublicKeySize + 2 + ed25519.SignatureSize // cookie, key, version
+	peerOKLen     = ed25519.PublicKeySize + addrLen + 2                        // key, address, version
 
 	codeAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 	codeLen      = 6
@@ -108,7 +111,7 @@ var sizes = map[byte][2]int{
 	kindChallenge: {16, 16}, kindWelcome: {16, 16}, kindVersion: {2, 2},
 	kindRooms: {4, maxRoomsPkt - headerLen}, kindState: {16, 16 + maxCode + maxNotice}, kindError: {2, 2},
 	kindServers: {0, 0}, kindServerList: {1, 1 + maxServers*addrLen}, kindMoved: {addrLen, movedOwnerLen},
-	kindPeer: {keyLen + ed25519.PublicKeySize, keyLen + ed25519.PublicKeySize}, kindPeerOK: {ed25519.PublicKeySize + addrLen, ed25519.PublicKeySize + addrLen},
+	kindPeer: {peerLen, peerLen}, kindPeerOK: {peerOKLen, peerOKLen},
 	kindAnnounce: {signedLen + 1, signedLen + 1 + announceRooms*(8+2+maxNotice)}, kindPeers: {signedLen, signedLen + maxServers*addrLen},
 	kindMeet: {meetMin, meetMin - refMin + refMax}, kindCheck: {checkLen, checkLen},
 	kindIntro: {introMin, introMin - refMin + refMax}, kindKnock: {0, 0},
@@ -299,7 +302,17 @@ func signedBytes(to, p []byte) []byte {
 
 // signedPacket builds an ANNOUNCE or PEERS for the server whose public key is to.
 func signedPacket(kind byte, nonce []byte, number uint32, list []byte, priv ed25519.PrivateKey, to []byte) []byte {
-	body := append(binary.LittleEndian.AppendUint32(nil, number), list...)
+	return sign(kind, nonce, append(binary.LittleEndian.AppendUint32(nil, number), list...), priv, to)
+}
+
+// peerPacket builds a PEER: the dialer's key and version, signed, with zeros for the receiver's key.
+func peerPacket(nonce, cookie []byte, priv ed25519.PrivateKey, version uint16) []byte {
+	body := append(bytes.Clone(cookie), priv.Public().(ed25519.PublicKey)...)
+	return sign(kindPeer, nonce, binary.LittleEndian.AppendUint16(body, version), priv, noKey[:])
+}
+
+// sign makes a packet whose payload ends with the signature over the rest of it.
+func sign(kind byte, nonce, body []byte, priv ed25519.PrivateKey, to []byte) []byte {
 	p := packet(kind, nonce, append(body, make([]byte, ed25519.SignatureSize)...))
 	n := len(p) - ed25519.SignatureSize
 	copy(p[n:], ed25519.Sign(priv, signedBytes(to, p[:n])))

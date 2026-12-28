@@ -1,11 +1,14 @@
 package main
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestConfig(t *testing.T) {
 	env := map[string]string{}
 	get := func(k string) string { return env[k] }
-	if c, err := loadConfig(get); err != nil || c != (config{listen: ":47310", maxRooms: 100, maxKbps: 16000}) {
+	if c, err := loadConfig(get); err != nil || !reflect.DeepEqual(c, config{listen: ":47310", maxRooms: 100, maxKbps: 16000}) {
 		t.Fatal(c, err)
 	}
 	for k, bad := range map[string][]string{"METRO_MAX_ROOMS": {"0", "501", "x"}, "METRO_MAX_KBPS": {"0", "-1", "1.5"}} {

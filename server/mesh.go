@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
+	"log"
 	mrand "math/rand/v2"
 	"net/netip"
 	"slices"
@@ -34,7 +35,15 @@ const (
 	forgetAfter   = time.Hour
 
 	prefixLen = 4 // of the code: which server
+
+	// meshVersion is added to by hand in each release that changes server/. A neighbour more than
+	// versionWindow away is refused. It is what the server says of itself: it catches an old one, not a liar.
+	meshVersion   = 1
+	versionWindow = 2
 )
+
+// noKey stands for the receiver's key in a PEER's signature: who dials does not know it yet.
+var noKey [ed25519.PublicKeySize]byte
 
 type remoteRoom struct {
 	remote
@@ -51,13 +60,12 @@ type node struct {
 	entry  bool
 	active bool
 	seen   time.Time
-	got    uint32         // last number
+	got    [2]uint32      // last number, under each nonce
 	seenAs netip.AddrPort // this server, as the neighbour saw it (PEER_OK)
 	closed bool           // it says nobody can reach it
 	rate   bucket
 	checks bucket           // CHECKs passed on for it
 	intros bucket           // INTROs sent to it
-	wrong  bucket           // codes it may still get wrong in an INTRO
 	peers  []netip.AddrPort // its last PEERS
 
 	nextAnnounce, nextPeers, peersAt time.Time
@@ -86,6 +94,10 @@ type mesh struct {
 	number  uint32 // of the last signed packet
 	list    netList
 	updates chan netList
+	trust   map[[32]byte]bool // METRO_TRUST
+	block   []netip.Prefix    // METRO_BLOCK
+	version uint16
+	told    bool    // the log already said that this server is old
 	nodes   []*node // in order of arrival
 	dials   []*attempt
 
@@ -93,23 +105,51 @@ type mesh struct {
 	reach         reach
 }
 
-func newMesh() *mesh {
-	pub, priv, err := ed25519.GenerateKey(nil) // in memory only: a restarted server is a new one
-	if err != nil {
-		panic(err)
-	}
-	return &mesh{pub: pub, priv: priv, prefix: codePrefix(pub), updates: make(chan netList, 1)}
+func newMesh(priv ed25519.PrivateKey) *mesh {
+	pub := priv.Public().(ed25519.PublicKey)
+	return &mesh{pub: pub, priv: priv, prefix: codePrefix(pub), version: meshVersion, updates: make(chan netList, 1)}
 }
 
 // joinMesh reads METRO_MESH and starts following the server list.
-func (s *server) joinMesh(value string) error {
+func (s *server) joinMesh(value string, priv ed25519.PrivateKey) error {
 	f, err := newFetcher(value)
 	if f == nil {
 		return err
 	}
-	s.mesh = newMesh()
+	s.mesh = newMesh(priv)
+	// what is already in hand, for the first line of the log: a local file, or the built-in copy
+	s.mesh.list.keys, s.mesh.list.read = f.last.keys(), f.path != ""
 	go f.run(s.mesh.updates)
 	return nil
+}
+
+// approved says whether a neighbour with this key is taken: on the list in use, or in METRO_TRUST.
+func (m *mesh) approved(key []byte) bool {
+	k := [32]byte(key)
+	return m.list.keys[k] || m.trust[k]
+}
+
+// approval is what status says of this server's own key.
+func (m *mesh) approval() string {
+	switch {
+	case m == nil:
+		return "unknown"
+	case m.list.keys[[32]byte(m.pub)]:
+		return "yes"
+	case m.list.read:
+		return "no"
+	}
+	return "unknown"
+}
+
+// compatible refuses a neighbour outside the version window, and says so if the old one is this one.
+func (m *mesh) compatible(theirs uint16) bool {
+	d := int(theirs) - int(m.version)
+	if d > versionWindow && !m.told {
+		m.told = true
+		log.Printf("mesh: this server is too old for a neighbour (version %d, the neighbour has %d): update it", m.version, theirs)
+	}
+	return d >= -versionWindow && d <= versionWindow
 }
 
 // codePrefix is the first 20 bits of SHA-256(key) in the code's alphabet.
@@ -145,7 +185,7 @@ func (m *mesh) dial(a netip.AddrPort) *attempt {
 }
 
 func (m *mesh) usable(a netip.AddrPort) bool {
-	return allowed(a, m.list.private) && !m.list.blocks(a.Addr())
+	return allowed(a, m.list.private) && !m.list.blocks(a.Addr()) && !blocks(m.block, a.Addr())
 }
 
 func (m *mesh) active() (out []*node) {
@@ -220,9 +260,9 @@ func (s *server) meshPacket(kind byte, key, body, p []byte, from netip.AddrPort,
 			return false
 		}
 		d.state = dialPeer
-		s.out(packet(kindPeer, key, append(bytes.Clone(body), m.pub...)), from)
+		s.out(peerPacket(key, body, m.priv, m.version), from)
 	case kindPeer:
-		s.meshPeer(key, body, from, now)
+		s.meshPeer(key, body, p, from, now)
 	case kindPeerOK:
 		d := m.dial(from)
 		if d == nil || d.state != dialPeer || !bytes.Equal(key, d.nonce[:]) {
@@ -230,6 +270,10 @@ func (s *server) meshPacket(kind byte, key, body, p []byte, from netip.AddrPort,
 		}
 		if pub := body[:ed25519.PublicKeySize]; m.pub.Equal(ed25519.PublicKey(pub)) {
 			d.self = true
+		} else if !m.approved(pub) {
+			s.drops.auth++
+		} else if !m.compatible(binary.LittleEndian.Uint16(body[ed25519.PublicKeySize+addrLen:])) {
+			return true
 		} else if n := s.meshRegister(from, pub, d.nonce, 0, now); n != nil {
 			n.seenAs = readAddr(body[ed25519.PublicKeySize:])
 			d.state = dialDone
@@ -244,12 +288,9 @@ func (s *server) meshPacket(kind byte, key, body, p []byte, from netip.AddrPort,
 	return true
 }
 
-func (s *server) meshPeer(nonce, body []byte, from netip.AddrPort, now time.Time) {
+func (s *server) meshPeer(nonce, body, p []byte, from netip.AddrPort, now time.Time) {
 	m := s.mesh
 	if !m.usable(from) {
-		return
-	}
-	if !m.peers.take(now, 20, 20, 1) {
 		return
 	}
 	period := now.Unix() / cookiePeriod
@@ -257,7 +298,7 @@ func (s *server) meshPeer(nonce, body []byte, from netip.AddrPort, now time.Time
 		s.drops.auth++
 		return
 	}
-	pub := body[keyLen:]
+	pub := body[keyLen : keyLen+ed25519.PublicKeySize]
 	if m.pub.Equal(ed25519.PublicKey(pub)) { // I am on the list: the dial that drew this nonce is me
 		for _, d := range m.dials {
 			if d.state != dialIdle && bytes.Equal(d.nonce[:], nonce) {
@@ -266,8 +307,27 @@ func (s *server) meshPeer(nonce, body []byte, from netip.AddrPort, now time.Time
 		}
 		return
 	}
+	if !m.approved(pub) {
+		s.drops.auth++
+		return
+	}
+	if !m.peers.take(now, 20, 20, 1) {
+		return
+	}
+	if !verifySigned(p, pub, noKey[:]) {
+		s.drops.auth++
+		return
+	}
+	answer := func() {
+		body := appendAddr(bytes.Clone(m.pub), from)
+		s.out(packet(kindPeerOK, nonce, binary.LittleEndian.AppendUint16(body, m.version)), from)
+	}
+	if !m.compatible(binary.LittleEndian.Uint16(body[keyLen+ed25519.PublicKeySize:])) {
+		answer() // not registered; the old one of the two reads it in its log
+		return
+	}
 	if s.meshRegister(from, pub, [keyLen]byte(nonce), 1, now) != nil {
-		s.out(packet(kindPeerOK, nonce, appendAddr(bytes.Clone(m.pub), from)), from)
+		answer()
 	}
 }
 
@@ -277,6 +337,11 @@ func (s *server) meshPeer(nonce, body []byte, from netip.AddrPort, now time.Time
 func (s *server) meshRegister(from netip.AddrPort, key []byte, nonce [keyLen]byte, side int, now time.Time) *node {
 	m := s.mesh
 	n := m.node(from)
+	prefix := codePrefix(key)
+	// two keys with one code prefix: the second would take the first one's players
+	if slices.ContainsFunc(m.nodes, func(x *node) bool { return x != n && x.prefix == prefix && !x.key.Equal(ed25519.PublicKey(key)) }) {
+		return nil
+	}
 	if n == nil {
 		entry := slices.Contains(m.list.entries, from)
 		others, same := 0, 0
@@ -296,13 +361,19 @@ func (s *server) meshRegister(from netip.AddrPort, key []byte, nonce [keyLen]byt
 	}
 	d := m.dial(from)
 	if !bytes.Equal(n.key, key) {
-		*n = node{addr: from, entry: n.entry, key: bytes.Clone(key), prefix: codePrefix(key), seen: now,
+		*n = node{addr: from, entry: n.entry, key: bytes.Clone(key), prefix: prefix, seen: now,
 			nonces: [2][keyLen]byte{nonce, nonce}}
 		if d != nil && d.state != dialIdle {
 			n.nonces[0] = d.nonce
 		}
 	}
-	n.nonces[side], n.latest = nonce, side
+	if n.nonces[side] != nonce { // a new nonce counts from zero again: the neighbour may have restarted
+		n.nonces[side], n.got[side] = nonce, 0
+		if n.nonces[1-side] == nonce {
+			n.got[side] = n.got[1-side]
+		}
+	}
+	n.latest = side
 	if d != nil {
 		d.tries, d.gaveUp = 0, time.Time{}
 	}
@@ -322,7 +393,14 @@ func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPor
 		return
 	}
 	number := binary.LittleEndian.Uint32(body)
-	if number <= n.got {
+	// the counter is the nonce's: both slots may carry the same one
+	var got uint32
+	for i := range n.nonces {
+		if bytes.Equal(nonce, n.nonces[i][:]) {
+			got = max(got, n.got[i])
+		}
+	}
+	if number <= got {
 		return
 	}
 	list := body[4 : len(body)-ed25519.SignatureSize]
@@ -350,7 +428,15 @@ func (s *server) meshSigned(kind byte, nonce, body, p []byte, from netip.AddrPor
 		return
 	}
 	first := !n.active
-	n.got, n.seen, n.active = number, now, true
+	for i := range n.nonces {
+		if bytes.Equal(nonce, n.nonces[i][:]) {
+			n.got[i] = number
+		}
+	}
+	n.seen, n.active = now, true
+	if first { // one node for each key: the old record goes only now that the new one proved itself
+		m.nodes = slices.DeleteFunc(m.nodes, func(x *node) bool { return x != n && x.key.Equal(n.key) })
+	}
 	switch kind {
 	case kindAnnounce:
 		n.closed = list[0]&annClosed != 0
@@ -396,7 +482,7 @@ func (s *server) meshSendPeers(n *node, now time.Time) {
 func (s *server) meshList(l netList, now time.Time) {
 	m := s.mesh
 	m.list = l
-	m.nodes = slices.DeleteFunc(m.nodes, func(n *node) bool { return !m.usable(n.addr) })
+	m.nodes = slices.DeleteFunc(m.nodes, func(n *node) bool { return !m.usable(n.addr) || !m.approved(n.key) })
 	m.dials = slices.DeleteFunc(m.dials, func(d *attempt) bool { return !m.usable(d.addr) })
 	for _, d := range m.dials {
 		d.entry = slices.Contains(l.entries, d.addr)

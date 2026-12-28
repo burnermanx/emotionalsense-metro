@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,7 +18,32 @@ import (
 	"time"
 )
 
-const goodList = `{"format": 1, "new": true, "servers": [{"host": "one.example.org", "port": 47310}], "blocked": ["93.184.216.7", "45.33.0.0/16"]}`
+const (
+	keyA = "1111111111111111111111111111111111111111111111111111111111111111"
+	keyB = "2222222222222222222222222222222222222222222222222222222222222222"
+	keyC = "3333333333333333333333333333333333333333333333333333333333333333"
+
+	goodList = `{"format": 1, "new": true, "servers": [{"host": "one.example.org", "port": 47310, "key": "` + keyA + `"}], "blocked": ["93.184.216.7", "45.33.0.0/16"]}`
+)
+
+// listOf is a list with one server: the fields given and a good key.
+func listOf(fields string) string {
+	return `{"format":1,"servers":[{` + fields + `,"key":"` + keyA + `"}]}`
+}
+
+func keyed(key string) string { return `{"host":"a","port":2000,"key":"` + key + `"}` }
+
+// samePrefix are two keys that give their servers the same codes.
+func samePrefix() (a, b string) {
+	seen := map[string]string{}
+	for i := 0; ; i++ {
+		k := sha256.Sum256(binary.LittleEndian.AppendUint64(nil, uint64(i)))
+		if other, ok := seen[codePrefix(k[:])]; ok {
+			return other, hex.EncodeToString(k[:])
+		}
+		seen[codePrefix(k[:])] = hex.EncodeToString(k[:])
+	}
+}
 
 func servers(n int, one string) string {
 	return "[" + strings.TrimSuffix(strings.Repeat(one+",", n), ",") + "]"
@@ -28,12 +57,17 @@ var badLists = map[string]string{
 	"no format":    `{}`,
 	"33 servers":   `{"format":1,"servers":` + servers(33, `{"host":"a","port":2000}`) + `}`,
 	"1025 blocked": `{"format":1,"blocked":` + servers(1025, `"1.2.3.4"`) + `}`,
-	"host case":    `{"format":1,"servers":[{"host":"A.org","port":2000}]}`,
-	"host empty":   `{"format":1,"servers":[{"port":2000}]}`,
-	"host long":    `{"format":1,"servers":[{"host":"` + strings.Repeat("a", 254) + `","port":2000}]}`,
-	"host slash":   `{"format":1,"servers":[{"host":"a/b","port":2000}]}`,
-	"low port":     `{"format":1,"servers":[{"host":"a","port":53}]}`,
-	"high port":    `{"format":1,"servers":[{"host":"a","port":65536}]}`,
+	"host case":    listOf(`"host":"A.org","port":2000`),
+	"host empty":   listOf(`"port":2000`),
+	"host long":    listOf(`"host":"` + strings.Repeat("a", 254) + `","port":2000`),
+	"host slash":   listOf(`"host":"a/b","port":2000`),
+	"low port":     listOf(`"host":"a","port":53`),
+	"high port":    listOf(`"host":"a","port":65536`),
+	"no key":       `{"format":1,"servers":[{"host":"a","port":2000}]}`,
+	"short key":    `{"format":1,"servers":[` + keyed(keyA[2:]) + `]}`,
+	"long key":     `{"format":1,"servers":[` + keyed(keyA+"11") + `]}`,
+	"key not hex":  `{"format":1,"servers":[` + keyed("g"+keyA[1:]) + `]}`,
+	"key twice":    `{"format":1,"servers":[` + keyed(keyA) + "," + keyed(keyA) + `]}`,
 	"blocked name": `{"format":1,"blocked":["example.org"]}`,
 	"blocked v6":   `{"format":1,"blocked":["::1"]}`,
 	"over 64 KiB":  `{"format":1,"x":"` + strings.Repeat("a", maxList) + `"}`,
@@ -47,6 +81,13 @@ func TestParseServers(t *testing.T) {
 	n := netList{blocked: l.blocked}
 	if !n.blocks(netip.MustParseAddr("93.184.216.7")) || !n.blocks(netip.MustParseAddr("45.33.9.9")) || n.blocks(netip.MustParseAddr("93.184.216.8")) {
 		t.Error("blocking")
+	}
+	a, b := samePrefix()
+	if _, err := parseServers([]byte(`{"format":1,"servers":[` + keyed(a) + "," + keyed(b) + `]}`)); err == nil {
+		t.Error("two keys with one code prefix accepted")
+	}
+	if k := l.keys(); len(k) != 1 || !k[[32]byte(bytes.Repeat([]byte{0x11}, 32))] {
+		t.Error("keys", k)
 	}
 	for name, bad := range badLists {
 		if _, err := parseServers([]byte(bad)); err == nil {
@@ -125,7 +166,7 @@ func TestFetch(t *testing.T) {
 	if err != nil || wait != listRefresh || len(l.entries) != 1 || l.entries[0] != want || len(l.blocked) != 2 {
 		t.Fatal(l, wait, err)
 	}
-	other := `{"format":1,"servers":[{"host":"two.example.org","port":47310}]}`
+	other := listOf(`"host":"two.example.org","port":47310`)
 	block := make(chan struct{})
 	defer close(block)
 	bad := map[string]http.HandlerFunc{
@@ -164,7 +205,7 @@ func TestFetch(t *testing.T) {
 	}
 	// private is not honoured from the network
 	f.client.Transport = trusting
-	reply(body(`{"format":1,"private":true,"servers":[{"host":"home.example.org","port":47310}]}`))
+	reply(body(`{"private":true,` + listOf(`"host":"home.example.org","port":47310`)[1:]))
 	if l, _, err := f.step(); err != nil || l.private || len(l.entries) != 0 {
 		t.Error("private from the network:", l, err)
 	}
@@ -184,7 +225,7 @@ func TestFetchSource(t *testing.T) {
 			t.Error(bad, err)
 		}
 	}
-	os.WriteFile(path, []byte(`{"format":1,"private":true,"servers":[{"host":"home.example.org","port":47310}]}`), 0o600)
+	os.WriteFile(path, []byte(`{"private":true,`+listOf(`"host":"home.example.org","port":47310`)[1:]), 0o600)
 	f, err := newFetcher(path)
 	if err != nil {
 		t.Fatal(err)

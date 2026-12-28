@@ -612,7 +612,7 @@ func TestReachSilentVia(t *testing.T) {
 func TestKnock(t *testing.T) {
 	a := nth(2)
 	s := newServer(2, 16000, func([]byte, netip.AddrPort) { t.Error("a KNOCK was answered") })
-	s.mesh = newMesh()
+	s.mesh = newMesh(keyAt(nth(1)))
 	r := &s.mesh.reach
 	r.candidates, r.nonce = []netip.AddrPort{a}, [16]byte{1}
 	s.knocked(r.nonce[:], a) // nothing asked, or too late

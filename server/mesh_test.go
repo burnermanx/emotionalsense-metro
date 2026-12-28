@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"fmt"
 	mrand "math/rand/v2"
 	"net/netip"
@@ -32,6 +33,9 @@ type network struct {
 	clients map[netip.AddrPort][][]byte // what arrived at whoever is not a server
 	rng     *mrand.Rand
 	nats    map[netip.Addr]*nat // who is behind a router, by address
+
+	unapproved map[netip.AddrPort]bool   // servers whose key is not on the list
+	versions   map[netip.AddrPort]uint16 // mesh version, when not this code's
 }
 
 type datagram struct {
@@ -51,7 +55,17 @@ func nth(i int) netip.AddrPort { return node4(20, 0, byte(i), 1) }
 
 func newNetwork(t *testing.T, entries ...netip.AddrPort) *network {
 	return &network{T: t, now: time.Unix(1_800_000_000, 0), servers: map[netip.AddrPort]*server{},
-		list: netList{entries: entries}, clients: map[netip.AddrPort][][]byte{}, rng: mrand.New(mrand.NewPCG(1, 2))}
+		list: netList{entries: entries, keys: map[[32]byte]bool{}}, clients: map[netip.AddrPort][][]byte{}, rng: mrand.New(mrand.NewPCG(1, 2))}
+}
+
+// keyAt is the kept key of the server at an address: a restart has the same one.
+func keyAt(a netip.AddrPort) ed25519.PrivateKey {
+	seed := sha256.Sum256([]byte(a.String()))
+	return ed25519.NewKeyFromSeed(seed[:])
+}
+
+func (w *network) approve(k ed25519.PrivateKey) {
+	w.list.keys[[32]byte(k.Public().(ed25519.PublicKey))] = true
 }
 
 // start runs a server at an address; starting again there is a restart.
@@ -68,7 +82,13 @@ func (w *network) start(a netip.AddrPort) *server {
 	s = newServer(500, 100_000, from(a))
 	s.knock = from(netip.AddrPortFrom(a.Addr(), 50000)) // another socket
 	s.port = a.Port()
-	s.mesh = newMesh()
+	if !w.unapproved[a] {
+		w.approve(keyAt(a))
+	}
+	s.mesh = newMesh(keyAt(a))
+	if v, ok := w.versions[a]; ok {
+		s.mesh.version = v
+	}
 	s.mesh.updates <- w.list
 	if _, ok := w.servers[a]; !ok {
 		w.order = append(w.order, a)
@@ -514,18 +534,19 @@ func (w *network) got(at netip.AddrPort, kind byte) []byte {
 func (w *network) dialEvil(addr, mark netip.AddrPort, seed byte) (*evil, bool) {
 	priv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, 32))
 	e := &evil{w: w, addr: addr, mark: mark, priv: priv, pub: priv.Public().(ed25519.PublicKey), nonce: nonceOf(seed)}
+	w.approve(priv)
 	w.clients[addr] = nil
 	e.send(packet(kindHello, e.nonce, make([]byte, 16)))
 	cookie := w.got(addr, kindChallenge)
 	if cookie == nil {
 		return e, false
 	}
-	e.send(packet(kindPeer, e.nonce, append(bytes.Clone(cookie), e.pub...)))
+	e.send(peerPacket(e.nonce, cookie, e.priv, meshVersion))
 	ok := w.got(addr, kindPeerOK)
 	if ok == nil {
 		return e, false
 	}
-	e.to = ok[:ed25519.PublicKeySize]
+	e.to = bytes.Clone(ok[:ed25519.PublicKeySize])
 	return e, true
 }
 
@@ -722,7 +743,7 @@ func TestMeshMalicious(t *testing.T) {
 		w.queue = append(w.queue, datagram{signedPacket(kindAnnounce, nonce, e.number, announceList(false, []remote{room(1)}), e.priv, mark.mesh.pub), nth(3), nth(1), w.now})
 		w.deliver()
 	}
-	if len(honest.rooms) != 1 || honest.got >= 1000 {
+	if len(honest.rooms) != 1 || max(honest.got[0], honest.got[1]) >= 1000 {
 		t.Error("spoofed announce", honest.rooms, honest.got)
 	}
 	intact("spoofed source")
@@ -740,13 +761,15 @@ func TestMeshMalicious(t *testing.T) {
 	}
 	intact("PEERS")
 
-	// another server's key: registered, never listed, and the owner of the key is untouched
+	// an approved server's public key without the private one: refused, and the owner stays
 	thief := node4(40, 0, 1, 1)
 	w.clients[thief] = nil
 	th := &evil{w: w, addr: thief, mark: nth(1), nonce: nonceOf(7)}
 	th.send(packet(kindHello, th.nonce, make([]byte, 16)))
-	th.send(packet(kindPeer, th.nonce, append(bytes.Clone(w.got(thief, kindChallenge)), w.servers[nth(3)].mesh.pub...)))
-	if n := mark.mesh.node(thief); n == nil || n.active {
+	forged := peerPacket(th.nonce, w.got(thief, kindChallenge), e.priv, meshVersion)
+	copy(forged[headerLen+keyLen:], w.servers[nth(3)].mesh.pub)
+	th.send(forged)
+	if n := mark.mesh.node(thief); n != nil || w.got(thief, kindPeerOK) != nil {
 		t.Error("thief", n)
 	}
 	intact("stolen key")
@@ -797,7 +820,7 @@ func TestMeshMalicious(t *testing.T) {
 	// the list's entry still gets its place
 	w.start(nth(1))
 	w.run(meshSilence+15*time.Second, each)
-	if n := mesh2.node(nth(1)); n == nil || !n.active || n.key.Equal(mark.mesh.pub) {
+	if n := mesh2.node(nth(1)); n == nil || !n.active || !n.key.Equal(ed25519.PublicKey(mark.mesh.pub)) {
 		t.Error("the restarted entry is out", n)
 	}
 }
@@ -815,8 +838,24 @@ func TestMeshProgram(t *testing.T) {
 			t.Errorf("%s: %v %s", bad, err, out)
 		}
 	}
+	// a key of its own for each, made before it starts, so the list can name them
+	dirs, keys := map[int]string{}, []string{}
+	for i := 1; i <= 4; i++ {
+		dirs[i] = t.TempDir()
+		cmd := exec.Command(*bin, "key")
+		cmd.Env = []string{"XDG_CONFIG_HOME=" + dirs[i]}
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, strings.TrimSpace(string(out)))
+	}
 	list := filepath.Join(t.TempDir(), "servers.json")
-	os.WriteFile(list, []byte(`{"format":1,"private":true,"servers":[{"host":"127.0.0.1","port":47310}]}`), 0o600)
+	entries := []string{`{"host":"127.0.0.1","port":47310,"key":"` + keys[0] + `"}`}
+	for i, k := range keys[1:] { // the others are entries too: the list is where a key is approved
+		entries = append(entries, fmt.Sprintf(`{"host":"127.0.0.%d","port":47310,"key":"%s"}`, i+2, k))
+	}
+	os.WriteFile(list, []byte(`{"format":1,"private":true,"servers":[`+strings.Join(entries, ",")+`]}`), 0o600)
 	at := func(i int) netip.AddrPort {
 		return netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, byte(i)}), 47310)
 	}
@@ -824,7 +863,7 @@ func TestMeshProgram(t *testing.T) {
 	run := func(i int, mesh string) *exec.Cmd {
 		logs[i] = &bytes.Buffer{}
 		cmd := exec.Command(*bin)
-		cmd.Env = []string{"METRO_LISTEN=" + at(i).String(), "METRO_MESH=" + mesh, "METRO_ROUTER=off"}
+		cmd.Env = []string{"METRO_LISTEN=" + at(i).String(), "METRO_MESH=" + mesh, "METRO_ROUTER=off", "XDG_CONFIG_HOME=" + dirs[i]}
 		cmd.Stderr = logs[i] // read only after Wait
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)

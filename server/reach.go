@@ -288,7 +288,8 @@ func (s *server) meet(c *session, body []byte, now time.Time) {
 		s.fail(c, kindMeet, errNoRoom)
 		return
 	}
-	if !h.intros.take(now, 5, 5, 1) {
+	// per player before per neighbour, or one player's repeats use up everybody's share
+	if !s.meets[s.slot(c.addr.Addr())].take(now, 2, 4, 1) || !h.intros.take(now, 5, 5, 1) {
 		s.drops.rate++
 		return
 	}
@@ -309,12 +310,16 @@ func (s *server) meshIntro(n *node, list []byte, now time.Time) {
 	}
 	var r *room
 	if ref[0] == 1 {
-		n.wrong.refill(now, 1, 5)
-		if n.wrong.tokens < 1 { // silence even for a right code, so that guessing learns nothing
+		// by the player's address: one wrong player does not silence the neighbour's others
+		mine := &s.badCodes[s.slot(player.Addr())]
+		mine.refill(now, 1.0/12, 5)
+		s.allCodes.refill(now, allCodesRate, allCodesRate)
+		if mine.tokens < 1 || s.allCodes.tokens < 1 { // silence even for a right code, so that guessing learns nothing
 			return
 		}
 		if r = s.find(func(r *room) bool { return r.code == string(ref[1:]) }); r == nil {
-			n.wrong.tokens--
+			mine.tokens--
+			s.allCodes.tokens--
 		}
 	} else {
 		r = s.find(func(r *room) bool { return r.id == [8]byte(ref[1:]) && !r.private })

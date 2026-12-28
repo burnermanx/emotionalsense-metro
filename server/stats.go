@@ -20,7 +20,7 @@ type count struct {
 
 func (d drops) counts() []count {
 	return []count{{"source", d.source}, {"malformed", d.malformed}, {"rate", d.rate},
-		{"auth", d.auth}, {"nopeer", d.nopeer}, {"panics", d.panics}}
+		{"auth", d.auth}, {"nopeer", d.nopeer}, {"panics", d.panics}, {"blocked", d.blocked}}
 }
 
 func refusedCounts(refused [len(reasons)]uint64) []count {
@@ -39,6 +39,8 @@ type stats struct {
 	maxRooms, maxKbps        int
 	port, router             string
 	cgnat, punch             string
+	key, approved            string // this server's public key, and whether the list in use has it
+	meshVersion              uint16
 	output                   float64 // average, bit/s
 	memory                   uint64
 	goroutines               int
@@ -56,6 +58,7 @@ func (s *server) stats(now time.Time) stats {
 	if s.mesh != nil {
 		st.port = s.mesh.reach.state()
 	}
+	st.key, st.meshVersion, st.approved = s.key, meshVersion, s.mesh.approval()
 	for _, r := range s.rooms {
 		if r.guest != nil {
 			st.matches++

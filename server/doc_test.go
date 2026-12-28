@@ -53,9 +53,10 @@ func examples() (names []string, packets map[string][]byte) {
 	add("MOVED", kindMoved, token, appendAddr(nil, other))
 	// two servers, keys from fixed seeds: a signs for b
 	a, b := ed25519.NewKeyFromSeed(seq(0x10, 32)), ed25519.NewKeyFromSeed(seq(0x30, 32))
-	pubA, pubB := []byte(a.Public().(ed25519.PublicKey)), []byte(b.Public().(ed25519.PublicKey))
-	add("PEER", kindPeer, nonce, cookie, pubA)
-	add("PEER_OK", kindPeerOK, nonce, pubB, appendAddr(nil, other))
+	pubB := []byte(b.Public().(ed25519.PublicKey))
+	names = append(names, "PEER")
+	packets["PEER"] = peerPacket(nonce, cookie, a, meshVersion)
+	add("PEER_OK", kindPeerOK, nonce, pubB, appendAddr(nil, other), []byte{meshVersion, 0})
 	ticket := seq(0xe0, ticketLen)
 	ref := append([]byte{0}, id[:]...)
 	add("HOST_ID", kindHost, token, []byte{optID}, ticket, notice)

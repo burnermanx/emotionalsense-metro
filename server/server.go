@@ -23,7 +23,8 @@ const (
 	kickBan          = 10 * time.Second
 	cookiePeriod     = 30 // seconds
 	ipSlots          = 4096
-	udpOverhead      = 28 // IPv4 + UDP header
+	udpOverhead      = 28  // IPv4 + UDP header
+	allCodesRate     = 200 // wrong codes a second, from everybody; the limit per address is what slows guessing
 )
 
 // bucket is a token bucket; the zero value starts full.
@@ -75,24 +76,27 @@ type room struct {
 	asked        bool // the owner chose the id, to move here: ENTER by it works even when private
 }
 
-type drops struct{ source, malformed, rate, auth, nopeer, panics uint64 }
+type drops struct{ source, malformed, rate, auth, nopeer, panics, blocked uint64 }
 
 type server struct {
 	send     func(p []byte, to netip.AddrPort)
 	knock    func(p []byte, to netip.AddrPort) // from a port nobody was written to
 	port     uint16                            // listened on, for the log
+	key      string                            // this server's public key, for status
 	poke     chan struct{}                     // asks the router again; may be nil
 	maxRooms int
 	maxKbps  int
 
 	sessions map[netip.AddrPort]*session
-	rooms    []*room // in creation order
-	mesh     *mesh   // nil: not in a mesh
+	rooms    []*room        // in creation order
+	mesh     *mesh          // nil: not in a mesh
+	block    []netip.Prefix // METRO_BLOCK
 
 	secret                        [32]byte
 	seed                          maphash.Seed
 	hellos, badCodes              [ipSlots]bucket // by hash of the address: memory does not grow with spoofed ones
 	allHellos, allOpens, allCodes bucket
+	meets                         [ipSlots]bucket
 	knocks                        bucket
 
 	sent     int // bytes since the last tick
@@ -138,6 +142,10 @@ func (s *server) handle(p []byte, from netip.AddrPort, now time.Time) {
 	ip := from.Addr()
 	if from.Port() == 0 || !ip.IsValid() || ip.IsMulticast() || ip.IsUnspecified() || ip == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {
 		s.drops.source++
+		return
+	}
+	if blocks(s.block, ip) {
+		s.drops.blocked++
 		return
 	}
 	if len(p) >= headerLen+2 && [4]byte(p[:4]) == magic && p[4] != protoVersion && p[5] == kindHello {
@@ -219,13 +227,13 @@ func (s *server) allowHello(ip netip.Addr, now time.Time) bool {
 }
 
 func (s *server) open(from netip.AddrPort, nonce, body []byte, now time.Time) {
-	if !s.allOpens.take(now, 2000, 2000, 1) {
-		s.drops.rate++
-		return
-	}
 	period := now.Unix() / cookiePeriod
 	if !hmac.Equal(body[:keyLen], s.cookie(from, nonce, period)) && !hmac.Equal(body[:keyLen], s.cookie(from, nonce, period-1)) {
 		s.drops.auth++
+		return
+	}
+	if !s.allOpens.take(now, 2000, 2000, 1) {
+		s.drops.rate++
 		return
 	}
 	c := s.sessions[from]
@@ -458,7 +466,7 @@ func (s *server) enter(c *session, body []byte, now time.Time) {
 	mine := &s.badCodes[s.slot(ip)]
 	if byCode {
 		mine.refill(now, 1.0/12, 5)
-		s.allCodes.refill(now, 10, 10)
+		s.allCodes.refill(now, allCodesRate, allCodesRate)
 		if mine.tokens < 1 || s.allCodes.tokens < 1 {
 			s.fail(c, kindEnter, errBadCodes)
 			return

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -27,9 +28,11 @@ const (
 type config struct {
 	listen            string
 	maxRooms, maxKbps int
-	metrics           string // where OTLP metrics go; empty: nowhere
-	fixed             bool   // METRO_LISTEN was given: the port is not drawn
-	noRouter          bool   // METRO_ROUTER=off
+	metrics           string            // where OTLP metrics go; empty: nowhere
+	fixed             bool              // METRO_LISTEN was given: the port is not drawn
+	noRouter          bool              // METRO_ROUTER=off
+	trust             map[[32]byte]bool // METRO_TRUST: servers taken by this one besides the list's
+	block             []netip.Prefix    // METRO_BLOCK
 }
 
 func loadConfig(getenv func(string) string) (config, error) {
@@ -62,6 +65,23 @@ func loadConfig(getenv func(string) string) (config, error) {
 		}
 		*o.to = n
 	}
+	for _, v := range values(getenv("METRO_TRUST")) {
+		k, ok := parseKey(v)
+		if !ok {
+			return c, fmt.Errorf("METRO_TRUST: %q is not a key of 64 hex digits", v)
+		}
+		if c.trust == nil {
+			c.trust = map[[32]byte]bool{}
+		}
+		c.trust[k] = true
+	}
+	for _, v := range values(getenv("METRO_BLOCK")) {
+		p, err := parseBlocked(v)
+		if err != nil {
+			return c, fmt.Errorf("METRO_BLOCK: %w", err)
+		}
+		c.block = append(c.block, p) // shortcut: read at start only; reload when an owner asks
+	}
 	if v := getenv("OTEL_EXPORTER_OTLP_ENDPOINT"); v != "" {
 		var err error
 		if c.metrics, err = metricsURL(v); err != nil {
@@ -69,6 +89,11 @@ func loadConfig(getenv func(string) string) (config, error) {
 		}
 	}
 	return c, nil
+}
+
+// values splits a comma-separated variable.
+func values(v string) []string {
+	return strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
 }
 
 func listen(address string) (*net.UDPConn, error) {
@@ -251,6 +276,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	path, pathErr := keyFile()
+	priv, _, err := loadKey(path, pathErr)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	var routed atomic.Pointer[routerState]
@@ -268,16 +298,21 @@ func run() error {
 		return nil // shortcut: a rule the signal cut half way stays until it expires
 	}
 	context.AfterFunc(ctx, func() { conn.Close() })
-	log.Printf("listening on UDP port %d, max rooms %d, max %d kbit/s", conn.LocalAddr().(*net.UDPAddr).Port, c.maxRooms, c.maxKbps)
 	s := socketServer(conn, c.maxRooms, c.maxKbps)
+	s.key, s.block = fmt.Sprintf("%x", priv.Public()), c.block
 	s.router = &routed
 	s.port = conn.LocalAddr().(*net.UDPAddr).AddrPort().Port()
 	if pm != nil {
 		s.poke = pm.poke
 	}
-	if err := s.joinMesh(os.Getenv("METRO_MESH")); err != nil {
+	if err := s.joinMesh(os.Getenv("METRO_MESH"), priv); err != nil {
 		return err
 	}
+	if s.mesh != nil {
+		s.mesh.trust, s.mesh.block = c.trust, c.block
+	}
+	log.Printf("listening on UDP port %d, max rooms %d, max %d kbit/s, key %s, mesh version %d, approved %s",
+		s.port, c.maxRooms, c.maxKbps, s.key, meshVersion, s.mesh.approval())
 	defer s.monitor(c)()
 	return serve(conn, s)
 }
@@ -301,8 +336,18 @@ func main() {
 			log.Fatal(err)
 		}
 		os.Exit(status(path, os.Stdout, os.Stderr))
+	case len(os.Args) == 2 && os.Args[1] == "key":
+		path, pathErr := keyFile()
+		priv, kept, err := loadKey(path, pathErr)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if !kept {
+			os.Exit(1) // loadKey said why
+		}
+		fmt.Printf("%x\n", priv.Public())
 	default:
-		fmt.Fprintln(os.Stderr, "usage: metro-server [status]")
+		fmt.Fprintln(os.Stderr, "usage: metro-server [status | key]")
 		os.Exit(2)
 	}
 }
