@@ -49,19 +49,30 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   two instances on one computer (each needs its own data folder). Unset, the single-player stubs stay as before.
 - `EMOTIONALSENSE_METRO_NET=menu` shows a window when the game opens its network dialog: **Local network** (the same as
   `lan`) or **Online**, through our server (`server/`). The server's address comes from
-  `EMOTIONALSENSE_METRO_SERVER=<IPv4>:<port>`; there is no default server, so without it Online only says that none is
-  configured. Online, both players must reach the same server; neither sends anything to the other's address. Online, a
-  room is public (everyone on the server with the same edition and version sees it) or private: the owner sees its code
+  `EMOTIONALSENSE_METRO_SERVER=<IPv4>:<port>` or from a server list (next item); there is no public server, so without
+  either Online only says that none is configured. Neither player sends anything to the other's address. Without linked
+  servers both must reach the same one; with servers in a mesh (`server/MESH.md`) each may be on a different one. A
+  room is public (everyone on the server, or on the servers linked to it, with the same edition and version sees it) or private: the owner sees its code
   in the lobby, and only who picks **Enter with code** in the window and types it (6 or 10 letters; controller or
   keyboard) sees the room. Without the code it is not listed. The code is for one room: if the owner leaves the lobby
   and creates another, there is a new one.
+- `EMOTIONALSENSE_METRO_SERVERS=<https URL or file path>` gives the list of servers instead of the (still empty) built-in
+  address. The format is that of `server/servers.json`; a file is for tests, and only it is used. A downloaded list is
+  kept in `servers.json` in the data folder and used when the download fails. `servers_known.txt`, in the same folder,
+  keeps the addresses the servers of the list told us about, for when none of the list answers. The session goes to the
+  server of the list that answers first. To enter a room of a server nobody can reach from outside, the guest asks,
+  after 5 s of silence, for the room to be moved to the server they are on; the room's code changes.
+  `EMOTIONALSENSE_METRO_SERVER` still wins over the list.
 - A local server for tests: `cd server && go build -o metro-server . && METRO_MESH=off METRO_ROUTER=off
   METRO_LISTEN=:47310 ./metro-server` (`./metro-server status`, with the same variables, prints the counts). With `off`
   in both it talks to no router and to no other server.
 - Log lines of the window: `net: open (menu), ...`, `net: window, scene <n>, vblank <n>`, `net: local network`,
   `net: online`, `net: window cancelled`, `net: no session with the server (<state>)`, `net: the server is gone
   (<state>)`, `net: the server is full`, `net: room refused: <why>`, `net: private room`, `net: room code <code>`,
-  `net: online, room found by its code`, `net: no room by this code (<n>)` (`MTRS_FIND` in `game/net_mtrs.h`: 3 no
+  `net: online, room found by its code`, `net: server list not loaded from its source: <why>`, `net: saved server list
+  ignored: not a server list`, `net: server list from <download|saved|package|file|nowhere>, <n> servers`, `net: <k> of
+  <n> servers usable`, `net: server <i> of <n> answered first in <ms> ms` (with `EMOTIONALSENSE_METRO_TRACE_NET`, also
+  `net: server list: <host>:<port>` and `net: server at <address>`), `net: no room by this code (<n>)` (`MTRS_FIND` in `game/net_mtrs.h`: 3 no
   such room, 4 busy, 5 too many wrong codes, 6 another game, 7 on another server); the states are those of
   `game/net_mtrs.h`.
 - The Network plays by the disc's rules on both ends, whatever the Respect options say (`docs/respect-options.md`).

@@ -27,7 +27,8 @@ numbers): they become the release notes on GitHub. The technical list under
 - In a Network match the rival's panel now has a small lane with the song's notes, the keys the rival holds, the last judgment, the combo and the notes missed or let go. Both players need this version.
 - In a Network match a combo bonus now goes only to whoever got there first, even on a slow connection. Both players need this version.
 - The source now has our own server for playing over the internet (`server/`, with a Docker image). No public server exists yet, and the game only uses it in the test mode below.
-- Test aid, off by default: `EMOTIONALSENSE_METRO_NET=menu` asks how to play when the game opens Network, on the local network or online through a server you run (`EMOTIONALSENSE_METRO_SERVER`, `docs/diagnostics.md`). Online, a private room shows a code and a friend enters it with that code. There is no public server.
+- Test aid, off by default: `EMOTIONALSENSE_METRO_NET=menu` asks how to play when the game opens Network, on the local network or online through a server you run (`EMOTIONALSENSE_METRO_SERVER`, `docs/diagnostics.md`). Online, a private room shows a code and a friend enters it with that code. There is no public server yet.
+- In that test window, Online can also take a list of servers (`EMOTIONALSENSE_METRO_SERVERS`, `docs/diagnostics.md`): it uses the one that answers first, shows the rooms of the linked servers and can enter a room on another one, even one whose server cannot be reached from outside. There is no public server yet.
 
 ## [0.2.0] - 2026-12-26
 
