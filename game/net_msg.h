@@ -24,4 +24,18 @@ void metro_net_hello_name(uint8_t *opt, size_t n, const char *name);
 void metro_net_msg_name(uint8_t *p, size_t n, const char *name);
 const char *metro_net_hello_check(const uint8_t *opt, size_t n);
 
+/* Response time, from the game's own clock exchange (channel 0: command 2 carries the asker's T, command 3 brings it back),
+ * timed with the computer's clock. Nothing that is sent changes. Zero it for a new rival. */
+typedef struct {
+    struct { uint32_t t, at; int open; } ask[4];   /* the last ones sent */
+    unsigned next;
+    uint32_t ms, when;
+    int have;
+} net_rtt;
+
+#define NET_RTT_STALE_MS 20000u
+void metro_net_rtt_sent(net_rtt *r, const uint8_t *p, size_t n, uint32_t now);    /* every packet to the rival */
+int  metro_net_rtt_got(net_rtt *r, const uint8_t *p, size_t n, uint32_t now);     /* every packet accepted from it; 1: measured */
+int  metro_net_rtt_ms(const net_rtt *r, uint32_t now);                            /* -1: nothing measured in the last 20 s */
+
 #endif

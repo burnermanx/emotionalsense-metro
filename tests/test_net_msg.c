@@ -152,5 +152,24 @@ int main(void) {
         metro_net_msg_name(p, 57, "METRO-109");   /* a truncated one is left alone */
         assert(!memcmp(p, want, sizeof p));
     }
+    {   /* response time: command 2 out with T, command 3 back with the same T */
+        net_rtt r = { 0 };
+        uint8_t ask[10] = { 0, 0, 2, 0, 0, 0, 7, 0, 0, 0 }, back[14] = { 0, 0, 3, 0, 0, 0, 7, 0, 0, 0 };
+        assert(metro_net_rtt_ms(&r, 0) == -1);
+        metro_net_rtt_sent(&r, ask, sizeof ask, 100);
+        back[6] = 8;
+        metro_net_rtt_got(&r, back, sizeof back, 130);   /* a T never sent */
+        assert(metro_net_rtt_ms(&r, 130) == -1);
+        back[6] = 7;
+        metro_net_rtt_got(&r, back, sizeof back, 145);
+        assert(metro_net_rtt_ms(&r, 145) == 45);
+        metro_net_rtt_got(&r, back, sizeof back, 900);   /* the same answer twice counts once */
+        assert(metro_net_rtt_ms(&r, 900) == 45);
+        assert(metro_net_rtt_ms(&r, 145 + NET_RTT_STALE_MS + 1) == -1);
+        for (int i = 0; i < 5; i++) { ask[6] = (uint8_t)(20 + i); metro_net_rtt_sent(&r, ask, sizeof ask, 1000); }
+        back[6] = 20;
+        metro_net_rtt_got(&r, back, sizeof back, 1999);   /* pushed out by four newer ones */
+        assert(metro_net_rtt_ms(&r, 1999) == 45);
+    }
     return 0;
 }

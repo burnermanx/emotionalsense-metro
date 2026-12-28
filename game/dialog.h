@@ -38,6 +38,9 @@ int metro_dialog_net_answer(void);
 const char *metro_dialog_net_typed(void);
 /* the banner of a private room with nobody in it; NULL or "": none */
 void metro_dialog_net_code(const char *code);
+/* "NN ms" in a corner: the response time to the rival; -1: "-- ms" */
+#define METRO_RTT_HIDDEN (-2)
+void metro_dialog_net_rtt(int ms);
 
 /* The shell (shell/, round 37): on the title screen L asks for the Clazziquai Edition and R for the Black Square, when the shell turned it on
  * (both editions prepared, both saves there). metro_switch_request() is 0 (none), or the METRO_SWITCH_* asked; the host loop then returns. */

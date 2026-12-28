@@ -80,6 +80,7 @@ static struct known { int used; uint8_t mac[6], secret[NET_SECRET]; net_addr add
 /* the one on the other side. tx goes in our packets, rx must come in theirs */
 static struct { int state; uint8_t mac[6], tx[NET_SECRET], rx[NET_SECRET]; net_addr addr; uint32_t seen, window, count, asked, joined; } g_pair;
 static net_rel g_rel;
+static net_rtt g_rtt;
 static net_live g_live;                        /* our score and combo, repeated every vblank of a match */
 static int g_live_on;                          /* EMOTIONALSENSE_METRO_RIVAL=original turns it off with the tall panel */
 #ifdef METRO_FN_NET_BONUS
@@ -195,6 +196,7 @@ static void pair_drop(int event) {
     if (k) k->used = 0;   /* or the slot it empties reads as one more cancel */
     metro_net_link_drop(&g_pair.addr);
     g_pair.state = P_NONE;
+    memset(&g_rtt, 0, sizeof g_rtt);
     if (event) push_event(event, g_pair.mac, NULL, 0);
 }
 
@@ -715,6 +717,10 @@ void metro_net_tick(void) {
         g_ev_count--;
         call_handler(event, mac, opt, optlen);
     }
+    const uint32_t scene = psp_read32(METRO_SCENE_WORD);
+    /* the game asks for the clock only in the room: during the song the last value stays */
+    metro_dialog_net_rtt(metro_net_opts()->rtt && g_pair.state == P_MEMBER && (scene == METRO_SCENE_NETWORK_ROOM || scene == METRO_SCENE_MAINGAME)
+                             ? metro_net_rtt_ms(&g_rtt, scene == METRO_SCENE_MAINGAME ? g_rtt.when : now_ms()) : METRO_RTT_HIDDEN);
     busy = 0;
 }
 
@@ -834,6 +840,7 @@ static void hle_PdpSend(void) {         /* (id, mac, port, data, len, timeout, n
         for (uint32_t i = 0; i < len; i++) buf[4 + i] = (uint8_t)psp_read8(src + i);
         metro_net_msg_name(buf + 4, len, metro_net_opts()->name);
         trace("send", g_pair.mac[5], buf + 4, (int)len);
+        metro_net_rtt_sent(&g_rtt, buf + 4, len, now_ms());
         metro_net_live_note(&g_live, buf, (int)len + 4, 1, now_ms());
 #ifdef METRO_FN_NET_BONUS
         fair_song(buf + 4, (int)len);
@@ -865,6 +872,7 @@ static void hle_PdpRecv(void) {         /* (id, mac*, port*, buf, len*, timeout,
     psp_write32(plen, len);
     if (mac) put_mac(g_pdp[g_pdp_head].mac, mac);
     if (port) psp_write16(port, g_pdp[g_pdp_head].sport);
+    if (metro_net_rtt_got(&g_rtt, g_pdp[g_pdp_head].data, len, now_ms()) && g_trace) psp_log("net: response time %u ms\n", (unsigned)g_rtt.ms);
     pdp_pop();
     psp_ret(0);
 }
@@ -904,6 +912,8 @@ static void match_stop(void) {
     g_asking = g_private = 0;
     metro_net_link_private(0);
     metro_dialog_net_code(NULL);
+    memset(&g_rtt, 0, sizeof g_rtt);
+    metro_dialog_net_rtt(METRO_RTT_HIDDEN);
 }
 
 static void set_opt(uint32_t len, uint32_t src) {

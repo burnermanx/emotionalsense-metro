@@ -102,7 +102,7 @@ no pre-generated masks.
   | Network | Player name (`net_name`, up to 10 of `A-Z a-z 0-9 space - _ .`; empty: the profile's) | typed on a screen of its own | yes |
   | Network | Own server (`net_server`, `<IPv4>:<port>`; empty: the server list) | typed on a screen of its own | yes |
   | Network | Rival lane (`rival_lane`) | On, Original | yes |
-  | Network | Response time (`net_rtt`; nothing draws it yet) | Off, On | yes |
+  | Network | Response time (`net_rtt`: `NN ms` in a corner of the room and the song) | Off, On | yes |
 
   The Network tab exists where the edition has a network (`METRO_NET_LIST_COUNT`) and not on Android. On the typing screens
   Up/Down change the cell, Left/Right move, OK saves, Back leaves as it was; a keyboard types directly (`;` is `:`). A value

@@ -48,7 +48,7 @@ feature: off unless the variable is set, no launcher option, no warning to the p
 - `EMOTIONALSENSE_METRO_NET=lan` uses the private network the computer is on (IPv4); `=local` only 127.0.0.0/8, for
   two instances on one computer (each needs its own data folder). `=off` is the same as unset: the single-player stubs
   stay as before.
-- `launcher.json` also has `net_name`, `net_server`, `rival_lane`, `net_rtt` and `net_ip_ok` (no screen for them yet).
+- `launcher.json` also has `net_name`, `net_server`, `rival_lane`, `net_rtt` and `net_ip_ok` (the first four also in the Network tab of the options).
   `EMOTIONALSENSE_METRO_SERVER`, `_SERVERS` and `_RIVAL` win over it; it is read again when the network window opens.
 - `EMOTIONALSENSE_METRO_NET=menu` shows a window when the game opens its network dialog: **Local network** (the same as
   `lan`) or **Online**, through our server (`server/`). The server's address comes from
@@ -63,6 +63,11 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   opponent will see the player's IP address. Nothing is sent before **OK** (log `net: IP notice`, then
   `net: IP notice accepted`), which writes `net_ip_ok` in `launcher.json`: `list`, or the own server's address. Another
   destination asks again; the local network never asks. A test that goes online unattended writes `net_ip_ok` first.
+- With `net_rtt=on`, a paired player sees `NN ms` (`999+ ms` above that, `-- ms` without a measure in the last 20 s) in
+  the room and in the song: top right, bottom left in Black Square. It is timed with the computer's clock between the
+  game's own clock request (channel 0, command 2) and its answer (command 3), so nothing new is sent, and it includes up
+  to one frame of waiting on each side. The game asks about every 7 s and only in the room; during the song the last
+  value stays. With `EMOTIONALSENSE_METRO_TRACE_NET` each one logs `net: response time <n> ms`.
 - `EMOTIONALSENSE_METRO_SERVERS=<https URL or file path>` gives the list of servers instead of the (still empty) built-in
   address. The format is that of `server/servers.json`; a file is for tests, and only it is used. A downloaded list is
   kept in `servers.json` in the data folder and used when the download fails. `servers_known.txt`, in the same folder,

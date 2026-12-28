@@ -102,3 +102,37 @@ void metro_net_msg_name(uint8_t *p, size_t n, const char *name) {
         at += k_msg[t].size;
     }
 }
+
+/* T of a clock message of this command; 0: not one */
+static int clock_t_of(const uint8_t *p, size_t n, uint32_t cmd, uint32_t *t) {
+    if (n != (cmd == 3 ? 14u : 10u) || p[0] || p[1] || u32(p + 2) != cmd) return 0;
+    *t = u32(p + 6);
+    return 1;
+}
+
+void metro_net_rtt_sent(net_rtt *r, const uint8_t *p, size_t n, uint32_t now) {
+    uint32_t t;
+    if (!clock_t_of(p, n, 2, &t)) return;
+    const unsigned i = r->next++ % 4u;
+    r->ask[i].t = t;
+    r->ask[i].at = now;
+    r->ask[i].open = 1;
+}
+
+int metro_net_rtt_got(net_rtt *r, const uint8_t *p, size_t n, uint32_t now) {
+    uint32_t t;
+    if (!clock_t_of(p, n, 3, &t)) return 0;
+    for (int i = 0; i < 4; i++)
+        if (r->ask[i].open && r->ask[i].t == t) {
+            r->ask[i].open = 0;
+            r->ms = now - r->ask[i].at;
+            r->when = now;
+            r->have = 1;
+            return 1;
+        }
+    return 0;
+}
+
+int metro_net_rtt_ms(const net_rtt *r, uint32_t now) {
+    return r->have && now - r->when <= NET_RTT_STALE_MS ? (int)r->ms : -1;
+}

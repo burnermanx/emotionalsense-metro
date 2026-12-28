@@ -159,6 +159,7 @@ static int g_launcher_row;          /* "Restart the game" and "Open the launcher
 static int g_val[NOPT];             /* current value index; -1 until the first open */
 static int g_run[NOPT];             /* the values this run of the game started with */
 static int g_val_init;
+static atomic_int g_rtt_ms = METRO_RTT_HIDDEN;
 static atomic_int g_menu, g_menu_sel;   /* METRO_MENU_*; the line chosen: 0 local network, 1 online, 2 enter a code */
 static code_entry g_entry;               /* the letters stay until the window closes */
 static atomic_int g_edit;                /* the options' typing screen: 1 the player name, 2 the own server */
@@ -1363,19 +1364,34 @@ void metro_dialog_net_code(const char *code) {
     if (text[0]) atomic_store(&g_code, ++shown);
 }
 
+/* white text with a dark halo on four sides, over whatever the game drew */
+static void text_halo(uint32_t *px, int w, int h, const char *s, int bold, float em, float S, float x, float base) {
+    for (int pass = 0; pass < 5; pass++) {
+        const float o = pass == 4 ? 0.0f : S * 0.7f;
+        text_at(px, w, h, s, bold, em, S, x + (pass & 1 ? o : -o), base + (pass & 2 ? o : -o), pass == 4 ? 0xFFFFFF : 0x000000, 1.0f);
+    }
+}
+
+void metro_dialog_net_rtt(int ms) { atomic_store(&g_rtt_ms, ms < 0 ? ms : ms > 999 ? 1000 : ms); }
+
+/* the corner the room code uses: it is only there while nobody is in the room, this only with a rival */
+static void draw_rtt(uint32_t *px, int w, int h, int ms) {
+    const float S = scale_of(w), em = 10.0f;
+    char s[16];
+    if (ms < 0) snprintf(s, sizeof s, "-- ms");
+    else snprintf(s, sizeof s, ms > 999 ? "999+ ms" : "%d ms", ms);
+    text_halo(px, w, h, s, 1, em, S, METRO_DIALOG_BS ? 6.0f * S : (float)w - 6.0f * S - text_width(s, 1, em * S),
+              METRO_DIALOG_BS ? (float)h - 6.0f * S : 16.0f * S);
+}
+
 /* in a corner the waiting screen leaves free: top right, and bottom left in the Black Square */
 static void draw_code(uint32_t *px, int w, int h) {
     const float S = scale_of(w), em = 10.0f;
     const float label = text_width("Room code:", METRO_DIALOG_BS, em * S), gap = 4.0f * S;
     const float x0 = METRO_DIALOG_BS ? 6.0f * S : (float)w - 6.0f * S - label - gap - text_width(g_code_text, 1, em * S);
     const float base = METRO_DIALOG_BS ? (float)h - 6.0f * S : 16.0f * S;
-    for (int pass = 0; pass < 5; pass++) {   /* a dark halo on four sides, then the text */
-        const float o = pass == 4 ? 0.0f : S * 0.7f;
-        const float dx = pass & 1 ? o : -o, dy = pass & 2 ? o : -o;
-        const unsigned col = pass == 4 ? 0xFFFFFF : 0x000000;
-        text_at(px, w, h, "Room code:", METRO_DIALOG_BS, em, S, x0 + dx, base + dy, col, 1.0f);
-        text_at(px, w, h, g_code_text, 1, em, S, x0 + label + gap + dx, base + dy, col, 1.0f);
-    }
+    text_halo(px, w, h, "Room code:", METRO_DIALOG_BS, em, S, x0, base);
+    text_halo(px, w, h, g_code_text, 1, em, S, x0 + label + gap, base);
 }
 
 static void draw_note(uint32_t *px, int w, int h) {
@@ -1413,8 +1429,10 @@ static int dialog_draw(uint32_t *px, int w, int h) {
     if (atomic_load(&g_menu)) { draw_menu(px, w, h); return 1; }
     if (atomic_load(&g_on_title)) { draw_title_extras(px, w, h); if (metro_switch_enabled) draw_switch_hint(px, w, h); return 1; }
     if (atomic_load(&g_on_link)) { draw_back_hint(px, w, h); return 1; }
-    if (atomic_load(&g_code)) { draw_code(px, w, h); return 1; }
-    return 0;
+    const int code = atomic_load(&g_code), ms = atomic_load(&g_rtt_ms);
+    if (code) draw_code(px, w, h);
+    if (ms != METRO_RTT_HIDDEN) draw_rtt(px, w, h, ms);
+    return code || ms != METRO_RTT_HIDDEN;
 }
 
 static int dialog_overlay(uint32_t *px, int w, int h) {
@@ -1453,7 +1471,8 @@ static uint64_t dialog_gen_base(void) {
     if (atomic_load(&g_upd)) return 0x0DA7E000ull | (uint64_t)atomic_load(&g_upd) << 4 | (uint64_t)atomic_load(&g_sel) << 1 | 1u;
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
     if (!opt && !open && !title) {
-        const int code = atomic_load(&g_code);
+        const int code = atomic_load(&g_code), ms = atomic_load(&g_rtt_ms);
+        if (ms != METRO_RTT_HIDDEN) return mix(0x277ull, (uint64_t)(unsigned)code << 32 | (uint64_t)(unsigned)(ms + 2)) | 1u;
         return code ? 0xC0DE0000ull | (uint64_t)code << 1 | 1u : 0;
     }
     uint64_t h = mix(14695981039346656037ull, (uint64_t)opt | (uint64_t)open << 1 | (uint64_t)title << 2);
@@ -1484,7 +1503,7 @@ void metro_dialog_init(const char *root) {
     atomic_store(&g_open, 0); atomic_store(&g_sel, 1); atomic_store(&g_opt_open, 0); atomic_store(&g_opt_req, 0); atomic_store(&g_on_title, 0); atomic_store(&g_on_link, 0); atomic_store(&g_note, 0);
     atomic_store(&g_menu, 0); atomic_store(&g_menu_sel, 0); g_menu_ans = g_menu_armed = g_menu_btns = 0;
     g_code_cap = 0; g_typed[0] = 0; memset(&g_entry, 0, sizeof g_entry);
-    atomic_store(&g_code, 0);
+    atomic_store(&g_code, 0); atomic_store(&g_rtt_ms, METRO_RTT_HIDDEN);
     atomic_store(&g_edit, 0); g_edit_bad = 0;
     atomic_store(&g_kb, 0); g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = g_kb_wait = 0;
     psp_window_capture(0); psp_window_pad_capture(0);
@@ -1529,6 +1548,7 @@ void metro_dialog_request_options(void) {}
 int metro_dialog_net_note(int note) { (void)note; return 0; }
 void metro_dialog_net_menu(int state) { (void)state; }
 void metro_dialog_net_code(const char *code) { (void)code; }
+void metro_dialog_net_rtt(int ms) { (void)ms; }
 int metro_dialog_net_answer(void) { return METRO_ANSWER_LAN; }   /* no window in this build: the local network */
 const char *metro_dialog_net_typed(void) { return ""; }
 #endif
