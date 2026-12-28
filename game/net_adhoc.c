@@ -61,6 +61,8 @@ static int g_waiting;                          /* online, the server list not in
 static uint32_t g_listed_at;                   /* when it arrived; 0: not yet */
 static metro_server_list g_blocks;             /* our copy of the list in use: the fetch thread rewrites its own */
 static metro_candidates g_cand;                /* the list's servers and those learned from a server */
+static net_addr g_raced[2 * METRO_SERVERS_MAX];
+static int g_nraced, g_answered;              /* the last race, and whether anyone won it */
 #define NAMES_MS 3000u                         /* what the names get after the list itself */
 static int g_asking, g_private;                /* online owner: the box is open, the room is not made yet; what was answered */
 static unsigned g_rules;                       /* NET_RULE_* of this game */
@@ -532,7 +534,21 @@ static int connect_servers(uint32_t t) {
     const int all = metro_candidates_get(&g_cand, t, a);
     for (int i = 0; i < all; i++)   /* the list's blocks count for the learned ones too; home ranges were judged on the way in */
         if (metro_servers_usable(&g_blocks, a[i].ip, a[i].port, 1)) a[n++] = a[i];
+    memcpy(g_raced, a, (size_t)n * sizeof *a);
+    g_nraced = n;
+    g_answered = 0;
     return n && metro_net_link_online(a, n, strstr(g_servers, "://") != NULL, t);
+}
+
+/* out for a minute: the server that was lost, or every one of a race nobody won. 1: there is still another to try */
+static int drop_servers(uint32_t t) {
+    if (g_server_port) return 0;
+    if (g_answered) metro_candidates_failed(&g_cand, metro_net_link_server(), t);
+    else for (int i = 0; i < g_nraced; i++) metro_candidates_failed(&g_cand, g_raced[i], t);
+    for (int l = 0; l < 2; l++)
+        for (int i = 0; i < g_cand.n[l]; i++)
+            if (!g_cand.c[l][i].failed || t - g_cand.c[l][i].at >= METRO_FAILED_MS) return 1;
+    return 0;
 }
 
 static int known_path(char *path, size_t max) {
@@ -617,12 +633,15 @@ static void online_check(uint32_t t) {
             psp_log("net: the server is gone (%d)\n", state);
         }
         memset(g_known, 0, sizeof g_known);
-        if (!g_server_port) metro_candidates_failed(&g_cand, metro_net_link_server(), t);
+        (void)drop_servers(t);
         (void)connect_servers(t);
     }
     int index, total, n;
     uint32_t ms;
-    if (metro_net_link_winner(&index, &total, &ms)) psp_log("net: server %d of %d answered first in %u ms\n", index + 1, total, (unsigned)ms);
+    if (metro_net_link_winner(&index, &total, &ms)) {
+        g_answered = 1;
+        psp_log("net: server %d of %d answered first in %u ms\n", index + 1, total, (unsigned)ms);
+    }
     net_addr learned[64];
     if (metro_net_link_reserve(learned, &n)) known_learn(learned, n);
     if (g_match.running && metro_net_link_full() && !g_warned && metro_dialog_net_note(METRO_NOTE_FULL)) {
@@ -1078,7 +1097,9 @@ static void hle_NetconfUpdate(void) {
             [MTRS_FIND_TRIES] = METRO_NOTE_CODE_TRIES, [MTRS_FIND_EDITION] = METRO_NOTE_CODE_EDITION, [MTRS_FIND_ELSEWHERE] = METRO_NOTE_CODE_ELSEWHERE };
         const int searching = g_window == METRO_MENU_SEARCH, back = searching ? METRO_MENU_CODE : METRO_MENU_CHOICE;
         const int state = metro_net_link_state(), found = metro_net_link_found();
-        if (state >= MTRS_NO_ANSWER) {
+        if (state == MTRS_NO_ANSWER && !g_answered && drop_servers(now_ms()) && connect_servers(now_ms())) {
+            psp_log("net: no answer, trying the other servers known\n");
+        } else if (state >= MTRS_NO_ANSWER) {
             psp_log("net: no session with the server (%d)\n", state);
             (void)metro_dialog_net_note(state == MTRS_FULL ? METRO_NOTE_FULL : state == MTRS_OTHER_VERSION ? METRO_NOTE_SERVER_VERSION : METRO_NOTE_NO_ANSWER);
             window_back(back);
