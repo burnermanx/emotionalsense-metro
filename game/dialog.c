@@ -76,7 +76,7 @@ int metro_switch_request(void) { return g_switch_req; }
 enum { LIVE_NO, LIVE_YES };
 typedef struct { const char *key, *label; int tab, live, n; const char *val[8], *str[8]; int bs, ce; } opt_def;   /* bs: only where METRO_HAS_BSPLAY; ce: only where METRO_HAS_FEVER (both editions since R71) */
 static const char *const k_tabs[] = { "Game", "Controls", "Video and audio", "Network" };
-#if defined(METRO_NET_LIST_COUNT) && !defined(__ANDROID__)   /* the Network tab: only where there is a Network */
+#ifdef METRO_NET_LIST_COUNT   /* the Network tab: only where there is a Network */
 #define NTABS 4
 #else
 #define NTABS 3
