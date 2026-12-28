@@ -222,5 +222,19 @@
  "keymap.action.stick_right": "スティック右",
  "keymap.action.trigger_left": "トリガーL (LT)",
  "keymap.action.trigger_right": "トリガーR (RT)",
- "keymap.action.stick_spin": "スティック回転（長押し）"
+ "keymap.action.stick_spin": "スティック回転（長押し）",
+ "options.tab.network": "通信",
+ "opt.net_name": "プレイヤー名",
+ "opt.net_server": "自分のサーバー",
+ "opt.rival_lane": "相手のレーン",
+ "opt.net_rtt": "応答時間",
+ "val.net_name.default": "プロフィール名",
+ "val.net_server.default": "公式リスト",
+ "hint.net_name": "Networkで相手に表示される名前です。英数字・空白・- _ . で10文字まで。空欄：プロフィールの名前を使います。",
+ "hint.net_server": "リストの代わりに使う自分のサーバーのIP:ポート。そのサーバーにはあなたのIPアドレスが見えます。空欄：公式リストを使います。",
+ "hint.rival_lane": "オン：Networkの対戦中に相手のレーンと縦長パネルを表示します。オリジナル：ディスクどおりの画面。",
+ "hint.net_rtt": "Network中、相手との応答時間をミリ秒で画面の隅に表示します。",
+ "entry.hint": "キーボードで入力するか、上下で文字を変え、左右で移動します。OKで保存、戻るでキャンセル。",
+ "entry.bad.net_name": "その名前は使えません。",
+ "entry.bad.net_server": "アドレスが正しくありません。"
 }

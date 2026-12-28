@@ -92,6 +92,11 @@ def is_valid_high_fps(v: object) -> bool:
     except ValueError:
         return False
 
+RIVAL_LANE_VALUES, NET_RTT_VALUES = ("on", "original"), ("off", "on")
+NET_NAME_ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -_."   # NAME_ABC, SERVER_ABC of game/code_entry.h
+NET_SERVER_ABC = "0123456789.:"
+
+
 def is_valid_net_name(v: str) -> bool:
     """As game/net_opts.c."""
     return len(v) <= 10 and v == v.strip(" ") and re.fullmatch(r"[A-Za-z0-9 _.-]*", v) is not None
@@ -292,7 +297,7 @@ def validate_config(raw: Mapping) -> dict:
     if "language" in raw and str(raw["language"]) in LANGUAGE_VALUES:
         cfg["language"] = str(raw["language"])
     for key, ok in (("net_name", is_valid_net_name), ("net_server", is_valid_net_address),
-                    ("rival_lane", ("on", "original").__contains__), ("net_rtt", ("off", "on").__contains__),
+                    ("rival_lane", RIVAL_LANE_VALUES.__contains__), ("net_rtt", NET_RTT_VALUES.__contains__),
                     ("net_ip_ok", lambda v: v == "list" or is_valid_net_address(v))):
         if isinstance(raw.get(key), str) and ok(raw[key]):
             cfg[key] = raw[key]

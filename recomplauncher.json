@@ -64,6 +64,7 @@
     }
   ],
   "groups": [
+    { "id": "Network" },
     { "id": "Advanced", "advanced": true }
   ],
   "settings": [
@@ -354,6 +355,24 @@
       "help": "Positive when the sound arrives late: notes and judgment wait for it. The in-game calibration sets this too.",
       "slider": { "key": "audio_offset", "min": -200, "max": 300, "step": 1, "format": "%d" },
       "defaults": { "audio_offset": "0" }
+    },
+    {
+      "id": "rival_lane", "label": "Rival lane", "group": "Network",
+      "help": "Network matches: the rival's lane and tall panel, or the screen of the disc. The player name and an own server are typed in the game's options screen (Network tab).",
+      "choices": [
+        { "label": "On", "set": { "rival_lane": "\"on\"" } },
+        { "label": "Original", "set": { "rival_lane": "\"original\"" } }
+      ],
+      "defaults": { "rival_lane": "\"on\"" }
+    },
+    {
+      "id": "net_rtt", "label": "Response time", "group": "Network",
+      "help": "Shows the time to the rival, in milliseconds, during Network. The player name and an own server are typed in the game's options screen (Network tab).",
+      "choices": [
+        { "label": "Off", "set": { "net_rtt": "\"off\"" } },
+        { "label": "On", "set": { "net_rtt": "\"on\"" } }
+      ],
+      "defaults": { "net_rtt": "\"off\"" }
     },
     {
       "id": "theme", "label": "Launcher theme", "group": "Advanced",

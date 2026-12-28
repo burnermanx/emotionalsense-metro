@@ -222,5 +222,19 @@
  "keymap.action.stick_right": "Analógico direita",
  "keymap.action.trigger_left": "Gatilho L (LT)",
  "keymap.action.trigger_right": "Gatilho R (RT)",
- "keymap.action.stick_spin": "Girar analógico (segurar)"
+ "keymap.action.stick_spin": "Girar analógico (segurar)",
+ "options.tab.network": "Rede",
+ "opt.net_name": "Nome do jogador",
+ "opt.net_server": "Servidor próprio",
+ "opt.rival_lane": "Pista do rival",
+ "opt.net_rtt": "Tempo de resposta",
+ "val.net_name.default": "Nome do perfil",
+ "val.net_server.default": "Lista oficial",
+ "hint.net_name": "Como os outros veem você no Network. Até 10 letras, números, espaços, - _ ou . Vazio: o nome do seu perfil.",
+ "hint.net_server": "IP:porta de um servidor seu, usado no lugar da lista. Esse servidor vê o seu endereço IP. Vazio: a lista oficial.",
+ "hint.rival_lane": "Ligada: a pista e o painel alto do rival durante a partida no Network. Original: a tela do disco.",
+ "hint.net_rtt": "Mostra no canto da tela o tempo até o rival, em milissegundos, durante o Network.",
+ "entry.hint": "Digite, ou use cima e baixo para trocar a letra e esquerda e direita para andar. OK salva, Voltar cancela.",
+ "entry.bad.net_name": "Nome inválido.",
+ "entry.bad.net_server": "Endereço inválido."
 }

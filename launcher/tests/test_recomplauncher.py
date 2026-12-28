@@ -43,6 +43,8 @@ class Manifest(unittest.TestCase):
             "audio_buf": metro_config.AUDIO_BUF_VALUES,
             "theme": metro_config.THEME_VALUES,
             "language": metro_config.LANGUAGE_VALUES,
+            "rival_lane": metro_config.RIVAL_LANE_VALUES,
+            "net_rtt": metro_config.NET_RTT_VALUES,
         }
         for key, vals in metro_config.BS_PLAY.items():
             values[key] = vals
@@ -69,8 +71,7 @@ class Manifest(unittest.TestCase):
                    "keymap", "padmap",  # offered as the "keys" and "pad" lists, one entry per action
                    "app_update_check", "fps", "verbose", "perf", "trace_audio", "tex_model", "texpack_auto", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated", "high_fps_migrated",
                    "net_name", "net_server",  # the RecompLauncher has no text field
-                   "net_ip_ok",               # the answer to a notice
-                   "rival_lane", "net_rtt"}
+                   "net_ip_ok"}               # the answer to a notice
 
     def test_every_metro_option_is_offered_or_left_out_on_purpose(self):
         self.assertEqual(set(metro_config.CONFIG_DEFAULTS) - set(self.by_id), self.NOT_OFFERED)
