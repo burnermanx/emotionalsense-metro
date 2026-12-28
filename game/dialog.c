@@ -35,6 +35,7 @@ int metro_switch_request(void) { return g_switch_req; }
 #include "bsplay.h"
 #include "dialog_text.h"
 #include "mfont.h"
+#include "net_opts.h"
 #include "opt_json.h"
 #include "overlay.h"
 #include "score.h"
@@ -47,6 +48,8 @@ int metro_switch_request(void) { return g_switch_req; }
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/window.h>
+
+#include <SDL_keyboard.h>
 
 #include <math.h>
 #include <stdatomic.h>
@@ -72,8 +75,12 @@ int metro_switch_request(void) { return g_switch_req; }
 /* ---- the options: only what the recomp has and can change with the game open (or by restarting it) ---- */
 enum { LIVE_NO, LIVE_YES };
 typedef struct { const char *key, *label; int tab, live, n; const char *val[8], *str[8]; int bs, ce; } opt_def;   /* bs: only where METRO_HAS_BSPLAY; ce: only where METRO_HAS_FEVER (both editions since R71) */
-static const char *const k_tabs[] = { "Game", "Controls", "Video and audio" };
+static const char *const k_tabs[] = { "Game", "Controls", "Video and audio", "Network" };
+#if defined(METRO_NET_LIST_COUNT) && !defined(__ANDROID__)   /* the Network tab: only where there is a Network */
+#define NTABS 4
+#else
 #define NTABS 3
+#endif
 static const opt_def k_opt[] = {
     { "speed", "Auto velocity", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
     { "fever", "Auto fever", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" }, 0, 1 },
@@ -105,6 +112,11 @@ static const opt_def k_opt[] = {
     { "tex_filter", "Texture filter", 2, LIVE_NO, 2, { "off", "lanczos" }, { "Off", "Lanczos 4x" } },
     { "audio_buf", "Audio buffer", 2, LIVE_NO, 4, { "auto", "low", "normal", "high" }, { "Auto", "Low", "Normal", "High" } },
     { "calibrate_av", "Calibrate audio & video", 2, LIVE_YES, 1, { "open" }, { "Open >" } },
+    /* the two action rows of the Network show their value; str[0] is what they say when it is empty */
+    { "net_name", "Player name", 3, LIVE_YES, 1, { "open" }, { "Profile name" } },
+    { "net_server", "Own server", 3, LIVE_YES, 1, { "open" }, { "Server list" } },
+    { "rival_lane", "Rival lane", 3, LIVE_YES, 2, { "on", "original" }, { "On", "Original" } },
+    { "net_rtt", "Response time", 3, LIVE_YES, 2, { "off", "on" }, { "Off", "On" } },
 };
 #define NOPT ((int)(sizeof k_opt / sizeof k_opt[0]))
 #define OPT_ROWS 6
@@ -149,6 +161,8 @@ static int g_run[NOPT];             /* the values this run of the game started w
 static int g_val_init;
 static atomic_int g_menu, g_menu_sel;   /* METRO_MENU_*; the line chosen: 0 local network, 1 online, 2 enter a code */
 static code_entry g_entry;               /* the letters stay until the window closes */
+static atomic_int g_edit;                /* the options' typing screen: 1 the player name, 2 the own server */
+static int g_edit_bad;                   /* reads left of "Not a valid ..." */
 static char g_typed[CODE_CELLS + 1];
 static uint64_t g_hold_vb;               /* up or down held: when it last stepped */
 static int g_code_cap;                   /* the keyboard is ours, for the code */
@@ -277,6 +291,9 @@ static void open_options(void) {
             int i = opt_find(o, g_seed[o]);
             if (i < 0 && g_root[0] && es_json_get(g_root, k_opt[o].key, buf, sizeof buf)) i = opt_find(o, buf);
             if (i < 0 && !strcmp(k_opt[o].key, "touch_haptics")) i = 2;
+            /* the Network's: what the game reads, the environment included */
+            if (!strcmp(k_opt[o].key, "rival_lane")) i = metro_net_opts()->rival_original;
+            if (!strcmp(k_opt[o].key, "net_rtt")) i = metro_net_opts()->rtt;
             g_val[o] = g_run[o] = i < 0 ? 0 : i;
         }
         g_val_init = 1;
@@ -302,6 +319,7 @@ static void opt_set(int o, int i) {
     else if (!strcmp(d->key, "green_notes")) metro_bs_green_normal = i;
     else if (!strcmp(d->key, "video_upscale")) psp_render_video_fsr = !i;
     else if (!strcmp(d->key, "touch_haptics")) atomic_store(&g_touch_haptics, i);
+    else if (d->tab == 3) metro_net_opts_reload();
     psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live ? "live" : "after a restart", w == 0 ? "saved" : "not saved");
 }
 
@@ -319,7 +337,7 @@ static void restart_undo(void) {
 static void opt_change(int row, int dir) {
     if (row >= g_nvis) return;
     const int o = g_vis[row], n = k_opt[o].n;
-    if (!strcmp(k_opt[o].key, "calibrate_av") || !strcmp(k_opt[o].key, "check_update") || !strcmp(k_opt[o].key, "keymap") || !strcmp(k_opt[o].key, "padmap")) return;
+    if (n == 1) return;   /* an action row */
     opt_set(o, (g_val[o] + dir + n) % n);
 }
 
@@ -430,8 +448,8 @@ static void code_capture(int on) {
     if (on != g_code_cap) psp_window_capture(g_code_cap = on);
 }
 
-/* the code cells: the controller's buttons, and the keyboard's keys while it is captured */
-static void code_input(int dir, int nd, int cf, int back) {
+/* the cells: the controller's buttons, and the keyboard's keys while it is captured; CODE_KEY_* */
+static int entry_input(int dir, int nd, int cf, int back) {
     const uint64_t vb = psp_display_vblanks();
     if (nd & (PAD_UP | PAD_DOWN)) g_hold_vb = vb;
     else if ((dir & (PAD_UP | PAD_DOWN)) && vb - g_hold_vb >= 20) { nd = dir; g_hold_vb = vb - 16; }   /* then every 4 */
@@ -441,9 +459,51 @@ static void code_input(int dir, int nd, int cf, int back) {
     if (nd & PAD_RIGHT) code_move(&g_entry, 1);
     char nm[64];
     /* shortcut: one key per read of the pad; a second one in the same frame is dropped by the window */
-    const int key = psp_window_capture_key(nm, sizeof nm) ? code_key(&g_entry, nm) : CODE_KEY_NONE;
-    if (back || key == CODE_KEY_BACK) g_menu_ans = METRO_ANSWER_CANCEL;
-    else if ((cf || key == CODE_KEY_CONFIRM) && code_text(&g_entry, g_typed)) g_menu_ans = METRO_ANSWER_CODE;
+    int key = CODE_KEY_NONE;
+    if (psp_window_capture_key(nm, sizeof nm)) {
+        /* a key's name says nothing of the case: where both exist (the player name), Shift or Caps Lock give the capital */
+        if (strchr(code_abc(&g_entry), 'a') && !nm[1]) {
+            const int mod = SDL_GetModState();
+            if (nm[0] >= 'A' && nm[0] <= 'Z' && !(mod & (KMOD_SHIFT | KMOD_CAPS))) nm[0] = (char)(nm[0] - 'A' + 'a');
+            if (nm[0] == '-' && (mod & KMOD_SHIFT)) nm[0] = '_';
+        }
+        key = code_key(&g_entry, nm);
+    }
+    return back || key == CODE_KEY_BACK ? CODE_KEY_BACK : cf || key == CODE_KEY_CONFIRM ? CODE_KEY_CONFIRM : CODE_KEY_NONE;
+}
+
+static void code_input(int dir, int nd, int cf, int back) {
+    const int k = entry_input(dir, nd, cf, back);
+    if (k == CODE_KEY_BACK) g_menu_ans = METRO_ANSWER_CANCEL;
+    else if (k == CODE_KEY_CONFIRM && code_text(&g_entry, g_typed)) g_menu_ans = METRO_ANSWER_CODE;
+}
+
+static void edit_open(int which) {
+    memset(&g_entry, 0, sizeof g_entry);
+    g_entry.abc = which == 1 ? NAME_ABC : SERVER_ABC;
+    g_entry.n = which == 1 ? 10 : ENTRY_MAX;
+    code_set(&g_entry, which == 1 ? metro_net_opts()->name : metro_net_opts()->server);
+    g_edit_bad = 0;
+    atomic_store(&g_edit, which);
+    code_capture(1);
+    psp_log("options: typing the %s\n", which == 1 ? "player name" : "own server");
+}
+
+/* OK writes a valid value and leaves; an invalid one stays on screen; Back leaves everything as it was */
+static void edit_input(int dir, int nd, int cf, int back) {
+    if (g_edit_bad > 0) g_edit_bad--;
+    const int k = entry_input(dir, nd, cf, back), name = atomic_load(&g_edit) == 1;
+    if (k == CODE_KEY_NONE) return;
+    if (k == CODE_KEY_CONFIRM) {
+        char v[ENTRY_MAX + 1];
+        code_string(&g_entry, v);
+        if (!(name ? metro_net_name_ok(v) : metro_net_server_ok(v))) { g_edit_bad = 180; return; }
+        const int w = g_root[0] ? es_json_set(g_root, name ? "net_name" : "net_server", v) : -1;
+        metro_net_opts_reload();
+        psp_log("options: %s = %s (%s)\n", name ? "net_name" : "net_server", *v ? "set" : "empty", w == 0 ? "saved" : "not saved");   /* never the value */
+    }
+    atomic_store(&g_edit, 0);
+    code_capture(0);
 }
 
 /* Called by psprecomp for every read of the pad; returns what the game sees. */
@@ -530,6 +590,13 @@ static uint32_t dialog_filter(uint32_t btns) {
         return 0;
     }
 
+    if (atomic_load(&g_opt_open) && atomic_load(&g_edit)) {   /* typing a name or a server: the game sees nothing */
+        edit_input(dir, nd, cf, (cancel && !prev_cancel) || esc);
+        prev_lr = (int)(btns & (PAD_LT | PAD_RT));
+        prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
+        return 0;
+    }
+
     if (atomic_load(&g_opt_open) && atomic_load(&g_kb)) {   /* the keyboard list: the game sees nothing */
         if (g_kb_msg > 0) g_kb_msg--;
         if (g_kb_wait) {
@@ -580,6 +647,8 @@ static uint32_t dialog_filter(uint32_t btns) {
             atomic_store(&g_kb, pad ? 2 : 1);
             metro_inputmap_load(g_root);
             psp_log("options: %s list opened\n", pad ? "controller" : "keyboard");
+        } else if (cf && g_row < g_nvis && (!strcmp(k_opt[g_vis[g_row]].key, "net_name") || !strcmp(k_opt[g_vis[g_row]].key, "net_server"))) {
+            edit_open(k_opt[g_vis[g_row]].key[4] == 'n' ? 1 : 2);
         } else if (cf && g_row < g_nvis && !strcmp(k_opt[g_vis[g_row]].key, "check_update")) {
             atomic_store(&g_opt_open, 0);
             update_ask();
@@ -1007,6 +1076,10 @@ static void draw_options(uint32_t *px, int w, int h) {
             char avs[32];
             snprintf(avs, sizeof avs, "A:%+d V:%+d ms", metro_audio_offset_ms, metro_video_offset_ms);
             text_c(px, w, h, avs, 0, 10.0f, S, colv + 55.0f * S, ry, col, 1.0f);
+        } else if (!strcmp(d->key, "net_name") || !strcmp(d->key, "net_server")) {
+            const char *v = d->key[4] == 'n' ? metro_net_opts()->name : metro_net_opts()->server;
+            if (!*v) text_c(px, w, h, d->str[0], 0, 11.0f, S, colv + 55.0f * S, ry, col, 1.0f);
+            else mfont_draw(px, w, h, v, 0, 10.0f * S, colv + 55.0f * S - mfont_width(v, 0, 10.0f * S) * 0.5f, ry + 3.57f * S, col, 1.0f);   /* never translated */
         } else {
             const char *v = d->str[g_val[g_vis[vi]]];
             if (!strcmp(v, "\xE2\x97\x8B"))       /* the circle button: the menu's font has no such glyph */
@@ -1204,15 +1277,30 @@ int metro_dialog_net_answer(void) {
 
 const char *metro_dialog_net_typed(void) { return g_typed; }
 
-/* ten cells in two groups of five; the current one on the red bar */
+/* the cells, the current one on the red bar; the room code's in two groups of five */
 static void draw_entry(uint32_t *px, int w, int h, float S, float cx, float y) {
-    for (int i = 0; i < CODE_CELLS; i++) {
-        const float x = cx + ((float)(i - 5) * 30.0f + (i < 5 ? 5.0f : 25.0f)) * S;   /* 20 units between the groups */
+    const int n = code_cells(&g_entry), room = !g_entry.n;
+    const float step = n > 10 ? 20.0f : 30.0f;
+    for (int i = 0; i < n; i++) {
+        const float x = cx + (room ? (float)(i - 5) * 30.0f + (i < 5 ? 5.0f : 25.0f)   /* 20 units between the groups */
+                                   : ((float)i - (float)(n - 1) * 0.5f) * step) * S;
         const int on = g_entry.pos == i;
-        const char letter[2] = { g_entry.c[i] ? g_entry.c[i] : '_', 0 };
-        if (on) draw_bar(px, w, h, x, y, 28.0f * S, 26.0f * S, S, 4.0f);
-        text_c(px, w, h, letter, 1, 18.0f, S, x, y, on ? DLG_ON : DLG_INK, 1.0f);
+        const char one[2] = { g_entry.c[i] ? g_entry.c[i] : '_', 0 };
+        const char *letter = g_entry.c[i] == ' ' ? "\xC2\xB7" : one;   /* a typed space: a middle dot */
+        if (on) draw_bar(px, w, h, x, y, (step - 2.0f) * S, 26.0f * S, S, 4.0f);
+        text_c(px, w, h, letter, 1, n > 10 ? 14.0f : 18.0f, S, x, y, on ? DLG_ON : DLG_INK, 1.0f);
     }
+}
+
+static void draw_edit(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, top = cy - 70.5f * S;
+    const int name = atomic_load(&g_edit) == 1;
+    draw_panel(px, w, h, cx, cy, 224.5f * S, 70.5f * S, S);
+    text_c(px, w, h, name ? "Player name" : "Own server", METRO_DIALOG_BS, 12.0f, S, cx, top + 30.0f * S, DLG_INK, 1.0f);
+    draw_entry(px, w, h, S, cx, top + 75.0f * S);
+    const char *note = g_edit_bad ? (name ? "Not a valid name." : "Not a valid address.")
+                                  : name ? "Empty: the name of your profile." : "IP:port. Empty: the server list.";
+    text_c(px, w, h, note, 0, 9.0f, S, cx, top + 118.0f * S, g_edit_bad ? DLG_ACCENT : DLG_DIM, 1.0f);
 }
 
 static void draw_menu(uint32_t *px, int w, int h) {
@@ -1295,7 +1383,7 @@ static int dialog_draw(uint32_t *px, int w, int h) {
         return 1;
     }
     if (atomic_load(&g_upd)) { draw_update(px, w, h); return 1; }
-    if (atomic_load(&g_opt_open)) { if (atomic_load(&g_kb)) draw_keyboard(px, w, h); else draw_options(px, w, h); return 1; }
+    if (atomic_load(&g_opt_open)) { if (atomic_load(&g_edit)) draw_edit(px, w, h); else if (atomic_load(&g_kb)) draw_keyboard(px, w, h); else draw_options(px, w, h); return 1; }
     if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
     if (atomic_load(&g_note)) { draw_note(px, w, h); return 1; }
     if (atomic_load(&g_menu)) { draw_menu(px, w, h); return 1; }
@@ -1348,6 +1436,10 @@ static uint64_t dialog_gen_base(void) {
     if (opt) {
         h = mix(h, (uint64_t)(unsigned)g_row | (uint64_t)(unsigned)g_top << 16 | (uint64_t)(unsigned)g_tab << 32 | (uint64_t)g_launcher_row << 40);
         for (int o = 0; o < NOPT; o++) h = mix(h, (uint64_t)(unsigned)g_val[o]);
+        if (atomic_load(&g_edit)) {
+            h = mix(h, (uint64_t)atomic_load(&g_edit) << 16 | (uint64_t)g_entry.pos << 1 | (uint64_t)(g_edit_bad > 0));
+            for (int i = 0; i < code_cells(&g_entry); i++) h = mix(h, (unsigned char)g_entry.c[i]);
+        }
         if (atomic_load(&g_kb)) {
             h = mix(h, 1u | (uint64_t)(unsigned)g_kb_row << 1 | (uint64_t)(unsigned)g_kb_top << 9 | (uint64_t)(g_kb_cap > 0) << 17 | (uint64_t)(g_kb_msg > 0) << 18 | (uint64_t)atomic_load(&g_kb) << 19);
             for (int i = 0; i < LIST_ACTIONS; i++) {
@@ -1369,6 +1461,7 @@ void metro_dialog_init(const char *root) {
     atomic_store(&g_menu, 0); atomic_store(&g_menu_sel, 0); g_menu_ans = g_menu_armed = g_menu_btns = 0;
     g_code_cap = 0; g_typed[0] = 0; memset(&g_entry, 0, sizeof g_entry);
     atomic_store(&g_code, 0);
+    atomic_store(&g_edit, 0); g_edit_bad = 0;
     atomic_store(&g_kb, 0); g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = g_kb_wait = 0;
     psp_window_capture(0); psp_window_pad_capture(0);
     g_restart = 0; g_enabled = 1; g_tab = g_row = g_top = 0; g_nvis = 0; memset(g_vis, 0, sizeof g_vis);

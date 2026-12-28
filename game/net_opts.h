@@ -13,6 +13,7 @@ typedef struct {
 typedef void (*metro_net_opts_log)(const char *fmt, ...);
 
 int metro_net_name_ok(const char *s);
+int metro_net_server_ok(const char *s);   /* "" or "<IPv4>:<port>" */
 /* Defaults, then <cfgdir>/launcher.json, then the environment; an invalid value is logged and left at its default. */
 void metro_net_opts_load(const char *cfgdir, metro_net_opts_log log);
 void metro_net_opts_reload(void);   /* the same again: the file may have changed at the title */

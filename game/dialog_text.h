@@ -86,6 +86,17 @@
     X("UPDATE", "ATUALIZAR", "ACTUALIZAR", "更新", "업데이트") \
     X("LATER", "DEPOIS", "DESPUÉS", "あとで", "나중에") \
     X("OK", "OK", "OK", "OK", "OK") \
+    X("Network", "Rede", "Red", "通信", "네트워크") \
+    X("Player name", "Nome do jogador", "Nombre del jugador", "プレイヤー名", "플레이어 이름") \
+    X("Own server", "Servidor próprio", "Servidor propio", "自分のサーバー", "개인 서버") \
+    X("Profile name", "Nome do perfil", "Nombre del perfil", "プロフィール名", "프로필 이름") \
+    X("Server list", "Lista oficial", "Lista oficial", "公式リスト", "공식 목록") \
+    X("Rival lane", "Pista do rival", "Pista del rival", "相手のレーン", "상대 레인") \
+    X("Response time", "Tempo de resposta", "Tiempo de respuesta", "応答時間", "응답 시간") \
+    X("Not a valid name.", "Nome inválido.", "Nombre no válido.", "その名前は使えません。", "사용할 수 없는 이름입니다.") \
+    X("Not a valid address.", "Endereço inválido.", "Dirección no válida.", "アドレスが正しくありません。", "올바른 주소가 아닙니다.") \
+    X("Empty: the name of your profile.", "Vazio: o nome do seu perfil.", "Vacío: el nombre de tu perfil.", "空欄：プロフィールの名前を使います。", "비우면 프로필 이름을 씁니다.") \
+    X("IP:port. Empty: the server list.", "IP:porta. Vazio: a lista oficial.", "IP:puerto. Vacío: la lista oficial.", "IP:ポート　空欄：公式リストを使います。", "IP:포트. 비우면 공식 목록을 씁니다.") \
     X("Version %s is available", "A versão %s está disponível", "La versión %s está disponible", "バージョン %s があります", "%s 버전이 있습니다") \
     X("Checking for updates...", "Procurando atualizações...", "Buscando actualizaciones...", "更新を確認しています...", "업데이트 확인 중...") \
     X("You have the latest version.", "Você já tem a versão mais recente.", "Ya tienes la versión más reciente.", "最新バージョンです。", "최신 버전입니다.") \

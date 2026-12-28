@@ -16,13 +16,13 @@ int metro_net_name_ok(const char *s) {
     return strspn(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -_.") == n;
 }
 
-static int address_ok(const char *s) {
+int metro_net_server_ok(const char *s) {
     uint32_t ip;
     uint16_t port;
     return !*s || (strlen(s) < sizeof g_opts.server && metro_mtrs_address(s, &ip, &port));
 }
 
-static int ip_ok_ok(const char *s) { return !strcmp(s, "list") || address_ok(s); }
+static int ip_ok_ok(const char *s) { return !strcmp(s, "list") || metro_net_server_ok(s); }
 static int rival_ok(const char *s) { return !strcmp(s, "on") || !strcmp(s, "original"); }
 static int rtt_ok(const char *s) { return !strcmp(s, "off") || !strcmp(s, "on"); }
 
@@ -43,7 +43,7 @@ void metro_net_opts_reload(void) {
     char v[16];
     memset(&g_opts, 0, sizeof g_opts);
     get("net_name", metro_net_name_ok, g_opts.name, sizeof g_opts.name);
-    get("net_server", address_ok, g_opts.server, sizeof g_opts.server);
+    get("net_server", metro_net_server_ok, g_opts.server, sizeof g_opts.server);
     get("net_ip_ok", ip_ok_ok, g_opts.ip_ok, sizeof g_opts.ip_ok);
     g_opts.rival_original = get("rival_lane", rival_ok, v, sizeof v) && !strcmp(v, "original");
     g_opts.rtt = get("net_rtt", rtt_ok, v, sizeof v) && !strcmp(v, "on");
@@ -51,7 +51,7 @@ void metro_net_opts_reload(void) {
     if (rival && *rival) g_opts.rival_original = !strcmp(rival, "original");
     if (g_log)
         g_log("net options: name=%s server=%s rival_lane=%s rtt=%s\n", g_opts.name[0] ? "set" : "profile",
-              address_ok(metro_net_opts_server()) && *metro_net_opts_server() ? "own" : "list",
+              metro_net_server_ok(metro_net_opts_server()) && *metro_net_opts_server() ? "own" : "list",
               g_opts.rival_original ? "original" : "on", g_opts.rtt ? "on" : "off");
 }
 

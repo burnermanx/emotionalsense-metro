@@ -40,6 +40,33 @@ int main(void) {
     code_move(&e, -5);
     assert(e.pos == 1);
     assert(code_key(&e, "Return") == CODE_KEY_CONFIRM && code_key(&e, "Escape") == CODE_KEY_BACK && code_key(&e, "F1") == CODE_KEY_NONE);
+    /* the name: both cases, the space, the cycle wraps through the empty cell */
+    char f[ENTRY_MAX + 1];
+    code_entry nm = { { 0 }, 0, NAME_ABC, 10 };
+    keys(&nm, "Ab");
+    code_key(&nm, "Space");
+    keys(&nm, "9#");
+    code_string(&nm, f);
+    assert(!strcmp(f, "Ab 9") && nm.pos == 4);
+    code_cycle(&nm, -1);
+    assert(nm.c[4] == '.');
+    code_set(&nm, "DJ.TEST-toolong");
+    code_string(&nm, f);
+    assert(!strcmp(f, "DJ.TEST-to") && nm.pos == 9);
+    /* the server: digits, dot and colon; ';' is ':'; letters are ignored; a hole is a space, so it is refused later */
+    code_entry sv = { { 0 }, 0, SERVER_ABC, ENTRY_MAX };
+    keys(&sv, "1.2.3.4;x47310");
+    code_string(&sv, f);
+    assert(!strcmp(f, "1.2.3.4:47310"));
+    sv.c[1] = 0;
+    code_string(&sv, f);
+    assert(f[1] == ' ');
+    code_set(&sv, "255.255.255.255:65535");
+    code_string(&sv, f);
+    assert(!strcmp(f, "255.255.255.255:65535"));
+    code_set(&sv, "");
+    code_string(&sv, f);
+    assert(!f[0] && !sv.pos);
     puts("code_entry OK");
     return 0;
 }
