@@ -604,9 +604,64 @@ static void mesh(void) {
     assert(metro_mtrs_input(&s, p, n, 2, &data, &len) == MTRS_IN_NONE && s.search == MTRS_FIND_ELSEWHERE && !s.find[0]);
 }
 
+/* a closed server: MOVED to the owner, HOST with the ticket as id, and "no such room" while it is awaited */
+static void closed(void) {
+    static const uint8_t ticket[8] = { 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7 };
+    static const char no_room[] = "4d54525301860200a0a1a2a3a4a5a6a7a8a9aaabacadaeaf0602";
+    net_mtrs s;
+    uint8_t out[MTRS_SEND_MAX], want[MTRS_SEND_MAX], p[128];
+    const uint8_t *data;
+    int len;
+    up(&s);
+    metro_mtrs_host(&s, (const uint8_t *)"room", 4, 0, 1);
+    size_t n = unhex(E_MOVED_OWN, p);
+    assert(metro_mtrs_input(&s, p, n, 2, &data, &len) == MTRS_IN_NONE);   /* the room is not there yet */
+    s.role = 1;
+    s.slot = 3;
+    assert(metro_mtrs_input(&s, p, n, 2, &data, &len) == MTRS_IN_NONE);   /* there is a guest */
+    s.slot = 0;
+    for (int i = 0; i < 2; i++)   /* a repeated one says the same; net_link ignores it while moving */
+        assert(metro_mtrs_input(&s, p, n, 2, &data, &len) == MTRS_IN_OWNER_MOVED && len == 14 && !memcmp(data + 6, ticket, 8));
+    for (size_t cut = MTRS_HEADER; cut < n; cut++) {
+        if (cut == MTRS_HEADER + 6) continue;   /* that is the guest's MOVED */
+        uint8_t q[128];
+        memcpy(q, p, cut);
+        q[6] = (uint8_t)(cut - MTRS_HEADER);
+        assert(give_bytes(&s, q, cut, 2) == MTRS_IN_NONE);
+    }
+    up(&s);
+    metro_mtrs_host(&s, (const uint8_t *)"room", 4, 0, 1);
+    metro_mtrs_host_id(&s, ticket);
+    n = unhex("4d54525301050d00a0a1a2a3a4a5a6a7a8a9aaabacadaeaf02e0e1e2e3e4e5e6e7726f6f6d", want);
+    int got = 0;
+    for (int i = 0, k; i < 4 && (k = metro_mtrs_tick(&s, 1, out)) > 0; i++)
+        if (out[5] == 5) got = k == (int)n && !memcmp(out, want, n);
+    assert(got);
+
+    static const mtrs_room kept = { .id = { 1 }, .len = 1, .num = 7, .ip = FAR_IP, .port = 47310 };
+    up(&s);
+    metro_mtrs_ticket(&s, &kept, ticket, 1);
+    assert(s.want == MTRS_WANT_GUEST && s.want_room == 7 && !s.room[0].ip && !memcmp(s.room[0].id, ticket, 8) && s.wait);
+    n = unhex(no_room, p);
+    assert(metro_mtrs_input(&s, p, n, 2, &data, &len) == MTRS_IN_NONE && s.want == MTRS_WANT_GUEST && s.room[0].num == 7);
+    s.wait = 0;   /* the time is over */
+    assert(metro_mtrs_input(&s, p, n, 3, &data, &len) == MTRS_IN_NONE && s.want == MTRS_WANT_NONE && !s.room[0].num);
+
+    up(&s);
+    metro_mtrs_search(&s, "ABCDEF2345", 1);
+    metro_mtrs_ticket(&s, NULL, ticket, 1);
+    got = 0;
+    for (int i = 0, k; i < 4 && (k = metro_mtrs_tick(&s, 1, out)) > 0; i++)
+        if (out[5] == 6) got = k == MTRS_HEADER + 9 && !out[MTRS_HEADER] && !memcmp(out + MTRS_HEADER + 1, ticket, 8);
+    assert(got);   /* by id, not by code */
+    n = unhex(no_room, p);
+    assert(metro_mtrs_input(&s, p, n, 2, &data, &len) == MTRS_IN_NONE && s.search == MTRS_FIND_SEARCHING);
+}
+
 int main(void) {
     for (int i = 0; i < 16; i++) nonce[i] = (uint8_t)i;
     mesh();
+    closed();
     examples();
     refused();
     noise();

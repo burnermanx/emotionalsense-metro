@@ -516,6 +516,7 @@ static void list_check(void) {
     for (int i = 0; g_trace && i < k; i++)
         psp_log("net: server at %u.%u.%u.%u:%u\n", n->addr[i].ip >> 24, n->addr[i].ip >> 16 & 255, n->addr[i].ip >> 8 & 255,
                 n->addr[i].ip & 255, n->addr[i].port);
+    metro_net_link_entries(n->addr, k);   /* our room may be moved to these, also with a server of our own */
     g_list_said = 0;
 }
 

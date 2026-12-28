@@ -18,7 +18,7 @@
 #define MTRS_CODE_MAX   12
 
 enum { MTRS_OFF, MTRS_CONNECTING, MTRS_UP, MTRS_NO_ANSWER, MTRS_OTHER_VERSION, MTRS_FULL, MTRS_LOST };   /* from NO_ANSWER on: over */
-enum { MTRS_IN_NONE, MTRS_IN_DATA, MTRS_IN_ROOMS, MTRS_IN_HOST_REFUSED, MTRS_IN_SERVERS, MTRS_IN_MOVED };
+enum { MTRS_IN_NONE, MTRS_IN_DATA, MTRS_IN_ROOMS, MTRS_IN_HOST_REFUSED, MTRS_IN_SERVERS, MTRS_IN_MOVED, MTRS_IN_OWNER_MOVED };
 enum { MTRS_WANT_NONE, MTRS_WANT_OWN, MTRS_WANT_GUEST, MTRS_WANT_SEARCH };
 /* how a search for a code went; anything but NONE, SEARCHING and FOUND has put the code out of use */
 enum { MTRS_FIND_NONE, MTRS_FIND_SEARCHING, MTRS_FIND_FOUND, MTRS_FIND_ABSENT, MTRS_FIND_BUSY, MTRS_FIND_TRIES, MTRS_FIND_EDITION,
@@ -45,6 +45,10 @@ typedef struct {
     const metro_server_list *blocks;
     int private_;
     uint8_t follow;   /* a search may still be sent to another server: once per attempt */
+    /* a closed server's room, brought here under a ticket (server/PROTOCOL.md, "For the game client") */
+    uint8_t by_id;    /* the code's room is room[0], asked for by its id */
+    uint8_t wait;     /* "no such room" is normal for now: its owner is on the way */
+    uint8_t has_want_id, want_id[8];   /* our next room is created with this id */
 } net_mtrs;
 
 /* a new session; the room numbers go on from the last one */
@@ -69,9 +73,13 @@ int metro_mtrs_meet(const net_mtrs *s, uint32_t ip, uint16_t port, const uint8_t
                     uint8_t out[MTRS_SEND_MAX]);
 /* in a session just started on the room's server: want that room there, under the same number */
 void metro_mtrs_join(net_mtrs *s, const mtrs_room *room, uint32_t now);
+/* want the room that will appear here with the ticket as its id: `room` under its number, or (NULL) the code's */
+void metro_mtrs_ticket(net_mtrs *s, const mtrs_room *room, const uint8_t ticket[8], uint32_t now);
+/* after metro_mtrs_host(): create the room with this id */
+void metro_mtrs_host_id(net_mtrs *s, const uint8_t id[8]);
 /* end the search with this MTRS_FIND_* */
 void metro_mtrs_give_up(net_mtrs *s, int result, uint32_t now);
-/* the i-th address of SERVERLIST's or MOVED's 6 byte entries, host order */
+/* the i-th address of SERVERLIST's or MOVED's 6 byte entries, host order (MTRS_IN_OWNER_MOVED: entry 0, then the ticket) */
 void metro_mtrs_entry(const uint8_t *data, int i, uint32_t *ip, uint16_t *port);
 /* 0 once a room (room != 0) or the guest slot of ours (room == 0) is gone */
 int metro_mtrs_alive(const net_mtrs *s, uint32_t room, uint16_t slot);

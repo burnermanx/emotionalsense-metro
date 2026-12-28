@@ -20,6 +20,9 @@ static struct srv {
     int fd, mode, delay, moved;   /* moved: the server a code is sent to, -1: the code's room is here */
     int lists;                    /* the server whose room LIST shows, -1: none */
     int role;
+    int guest, ready;             /* our room has a guest; the ticket's room has arrived */
+    uint8_t id[8], ticket[8], hosted[NET_PKT_MAX];
+    int hosted_len;
     uint16_t number;
     uint8_t key[16];
     struct sockaddr_in peer;
@@ -30,6 +33,7 @@ static struct { uint32_t due; int s, n; uint8_t p[256]; } Q[256];
 static int nq, loss;
 static uint32_t now;
 static uint8_t notice[NET_PKT_MAX];
+static const uint8_t secret_room[NET_SECRET] = { 3 };
 static int notice_len;
 
 static int lost(void) {
@@ -71,8 +75,8 @@ static void state(int s) {
     ++S[s].number;
     b[0] = (uint8_t)S[s].number; b[1] = (uint8_t)(S[s].number >> 8);
     b[2] = (uint8_t)S[s].role;
-    b[4] = 1;
-    memset(b + 6, 0x77, 8);
+    b[4] = S[s].role == 2 || S[s].guest;
+    memcpy(b + 6, S[s].id, 8);
     int n = S[s].role == 2 ? notice_len : 0;
     b[15] = (uint8_t)n;
     memcpy(b + 16, notice, (size_t)n);
@@ -98,6 +102,7 @@ static void serve(int s) {
             } else {
                 memcpy(v->key, key, 16);
                 v->role = 0;
+                memset(v->id, 0x77, 8);
                 reply(s, 0x81, key, tok, 16);
             }
             break;
@@ -117,9 +122,20 @@ static void serve(int s) {
                 reply(s, 0x84, tok, r, 19 + notice_len);
             }
             break;
-        case 0x05: v->role = 1; state(s); break;
+        case 0x05:
+            v->role = 1;
+            if (b[0] & 2) memcpy(v->id, b + 1, 8);
+            v->hosted_len = p[6] - (b[0] & 2 ? 9 : 1);
+            memcpy(v->hosted, b + (b[0] & 2 ? 9 : 1), (size_t)v->hosted_len);
+            state(s);
+            break;
         case 0x06:
             v->enter++;
+            if (b[0] == 0 && !memcmp(b + 1, v->ticket, 8)) {   /* the room of a closed server, under its ticket */
+                static const uint8_t none[2] = { 0x06, 2 };
+                if (!v->ready) { reply(s, 0x86, tok, none, 2); break; }
+                memcpy(v->id, v->ticket, 8);
+            }
             if (b[0] == 1 && v->moved >= 0) { uint8_t to[6]; put_addr(to, v->moved); reply(s, 0x88, tok, to, 6); }
             else { v->role = 2; state(s); }
             break;
@@ -131,7 +147,10 @@ static void serve(int s) {
             reply(s, 0x87, tok, l, 13);
             break;
         }
-        case 0x0A: v->meet++; break;
+        case 0x0A:
+            v->meet++;
+            if (memcmp(b + 6, "\0\0\0\0\0\0\0\0", 8)) memcpy(v->ticket, b + 6, 8);
+            break;
         case 0x10: v->data++; break;
         }
     }
@@ -276,6 +295,8 @@ static void other_code(void) {
     wait(4000);
     assert(metro_net_link_found() == MTRS_FIND_SEARCHING);
     wait(2000);
+    assert(metro_net_link_found() == MTRS_FIND_SEARCHING);   /* closed: asked to come here for 10 s more */
+    wait(10000);
     assert(metro_net_link_found() == MTRS_FIND_ELSEWHERE && on(0));
 }
 
@@ -300,9 +321,70 @@ static void given_up(void) {
     const net_addr b = { room, 1 };
     join();
     wait(4900);
-    assert(metro_net_link_alive(&b));
+    assert(metro_net_link_alive(&b) && !S[0].ticket[0]);
     wait(200);
-    assert(!metro_net_link_alive(&b) && on(0));
+    assert(metro_net_link_alive(&b));   /* closed: now its owner is asked to bring it here */
+    wait(9500);
+    assert(metro_net_link_alive(&b) && S[0].enter);
+    wait(600);
+    assert(!metro_net_link_alive(&b) && on(0));   /* refused within 16 s of the JOIN */
+    const int after = S[0].meet;
+    wait(2000);
+    assert(S[0].meet == after);
+}
+
+/* server 1 is closed to us: the room, or the code's room, comes to server 0 under the ticket */
+static void brought(int percent, int code) {
+    reset();
+    if (code) S[0].moved = 1;
+    else S[0].lists = 1;
+    S[1].mode = SILENT;
+    if (code) metro_net_link_search("ABCDEF2345");
+    online(1);
+    loss = percent;
+    wait(4000);
+    static const uint8_t zero[8];
+    if (!code) {
+        assert(room);
+        const net_addr a = { room, 1 };
+        for (int i = 0; i < 12; i++) { join(); assert(metro_net_link_alive(&a)); wait(500); }
+    } else wait(3000);
+    assert(memcmp(S[0].ticket, zero, 8));
+    S[0].ready = 1;
+    const uint32_t num = room;
+    const net_addr a = { num, 1 };
+    for (int i = 0; i < 6; i++) { if (!code) join(); wait(500); }
+    if (code) assert(metro_net_link_found() == MTRS_FIND_FOUND && room && on(0));
+    else assert(metro_net_link_alive(&a) && on(0) && S[0].data);
+    loss = 0;
+}
+
+/* MOVED to the owner: the room goes to a server of the list, unless someone is in it or the server is not an entry */
+static void moved_owner(void) {
+    static const uint8_t ticket[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    for (int k = 0; k < 4; k++) {   /* 0: moves; 1: not an entry; 2: a guest; 3: the other server says nothing */
+        reset();
+        if (k == 3) S[1].mode = SILENT;
+        online(1);
+        wait(500);
+        const net_addr e[2] = { at(0), at(1) };
+        metro_net_link_entries(e, k == 1 ? 1 : 2);
+        metro_net_link_send(NULL, NL_HELLO, secret_room, notice + NET_HEADER, 2);
+        wait(1000);
+        assert(S[0].role == 1);
+        if (k == 2) { S[0].guest = 1; state(0); wait(300); }
+        uint8_t to[14], tok[16];
+        put_addr(to, 1);
+        memcpy(to + 6, ticket, 8);
+        memset(tok, 0x50, 16);
+        reply(0, 0x88, tok, to, 14);
+        for (int i = 0; i < 24; i++) { metro_net_link_send(NULL, NL_HELLO, secret_room, notice + NET_HEADER, 2); wait(500); }
+        if (!k) {
+            assert(on(1) && S[1].role == 1 && !memcmp(S[1].id, ticket, 8) && S[1].hosted_len == NET_HEADER + 2 &&
+                   !memcmp(S[1].hosted, S[0].hosted, NET_HEADER + 2) && S[0].role == 0 && S[0].leave);
+        } else assert(on(0) && S[0].role == 1 && !S[1].role && (k == 3 || !S[1].hello));
+        metro_net_link_entries(NULL, 0);
+    }
 }
 
 static void reserve(void) {
@@ -332,6 +414,11 @@ int main(void) {
     other_room(30);
     other_code();
     given_up();
+    brought(0, 0);
+    brought(30, 0);
+    brought(0, 1);
+    brought(30, 1);
+    moved_owner();
     reserve();
     metro_net_link_close();
     puts("net_mesh: ok");

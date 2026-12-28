@@ -46,6 +46,7 @@ static int is_code(const char *c, size_t n) {
 /* the code is no longer in use: `result` says why, and the list starts again */
 static void drop_code(net_mtrs *s, int result, uint32_t now) {
     s->search = result;
+    s->by_id = s->wait = 0;
     if (s->want == MTRS_WANT_SEARCH) s->want = MTRS_WANT_NONE;
     if (!s->find[0]) return;
     s->find[0] = 0;
@@ -63,6 +64,7 @@ void metro_mtrs_search(net_mtrs *s, const char *code, uint32_t now) {
     s->want = MTRS_WANT_SEARCH;
     s->asked = 0;
     s->follow = 1;
+    s->by_id = s->wait = 0;
     s->joined = 0;
     s->kick = 0;
     s->code[0] = 0;
@@ -104,6 +106,35 @@ void metro_mtrs_join(net_mtrs *s, const mtrs_room *room, uint32_t now) {
     s->due_req = now;
 }
 
+void metro_mtrs_ticket(net_mtrs *s, const mtrs_room *room, const uint8_t ticket[8], uint32_t now) {
+    mtrs_room *r = &s->room[0];
+    if (room) {
+        for (int i = 0; i < MTRS_ROOMS; i++)
+            if (s->room[i].num == room->num) r = &s->room[i];
+        *r = *room;
+        s->want_room = room->num;
+        s->want = MTRS_WANT_GUEST;
+        s->joined = 0;
+    } else {
+        memset(s->room, 0, sizeof s->room);
+        s->by_id = 1;
+        s->asked = 0;
+        s->want = MTRS_WANT_SEARCH;
+        s->search = MTRS_FIND_SEARCHING;
+    }
+    memcpy(r->id, ticket, 8);
+    r->ip = 0;
+    r->port = 0;
+    r->fresh = 0;
+    s->wait = 1;
+    s->due_req = now;
+}
+
+void metro_mtrs_host_id(net_mtrs *s, const uint8_t id[8]) {
+    memcpy(s->want_id, id, 8);
+    s->has_want_id = 1;
+}
+
 void metro_mtrs_give_up(net_mtrs *s, int result, uint32_t now) {
     if (s->find[0]) s->want = MTRS_WANT_NONE;
     drop_code(s, result, now);
@@ -111,6 +142,7 @@ void metro_mtrs_give_up(net_mtrs *s, int result, uint32_t now) {
 
 void metro_mtrs_leave(net_mtrs *s, uint32_t now) {
     if (s->search == MTRS_FIND_SEARCHING) drop_code(s, MTRS_FIND_NONE, now);
+    s->wait = 0;
     if (s->want == MTRS_WANT_NONE) return;
     s->want = MTRS_WANT_NONE;
     s->code[0] = 0;
@@ -131,7 +163,14 @@ static const mtrs_room *room_of(const net_mtrs *s, uint32_t num) {
     return NULL;
 }
 
+static int enter_id(const net_mtrs *s, const uint8_t id[8], uint8_t *out) {
+    uint8_t body[9] = { 0 };
+    memcpy(body + 1, id, 8);
+    return packet(out, K_ENTER, s->token, body, 9);
+}
+
 static int enter_code(const net_mtrs *s, uint8_t *out) {
+    if (s->by_id) return enter_id(s, s->room[0].id, out);
     uint8_t body[1 + MTRS_CODE_MAX] = { 1 };
     const size_t n = strlen(s->find);
     memcpy(body + 1, s->find, n);
@@ -159,18 +198,16 @@ static int request(net_mtrs *s, uint8_t *out) {
             s->kick = 0;
         }
         if (s->role != 1 || s->dirty) {
-            uint8_t body[1 + MTRS_NOTICE_MAX] = { s->priv };
-            memcpy(body + 1, s->notice, s->nlen);
+            uint8_t body[9 + MTRS_NOTICE_MAX] = { (uint8_t)(s->priv | (s->has_want_id ? 2 : 0)) };
+            const int at = s->has_want_id ? 9 : 1;   /* bit 1: the id comes before the notice */
+            if (s->has_want_id) memcpy(body + 1, s->want_id, 8);
+            memcpy(body + at, s->notice, s->nlen);
             if (s->dirty) s->dirty--;
-            return packet(out, K_HOST, s->token, body, 1 + s->nlen);
+            return packet(out, K_HOST, s->token, body, at + s->nlen);
         }
     } else if (s->want == MTRS_WANT_GUEST && s->role != 2) {
         const mtrs_room *r = room_of(s, s->want_room);
-        if (r && !s->find[0]) {
-            uint8_t body[9] = { 0 };
-            memcpy(body + 1, r->id, 8);
-            return packet(out, K_ENTER, s->token, body, 9);
-        }
+        if (r && (!s->find[0] || s->by_id)) return enter_id(s, r->id, out);
         if (r) return enter_code(s, out);
     } else if (s->want == MTRS_WANT_SEARCH && s->role != 2) {
         s->asked = 1;
@@ -229,6 +266,7 @@ static void on_state(net_mtrs *s, const uint8_t *b, uint32_t now) {
     s->role = role;
     s->slot = role ? slot : 0;
     memcpy(s->id, b + 6, 8);
+    if (s->has_want_id && role == 1 && !memcmp(s->id, s->want_id, 8)) s->has_want_id = 0;   /* made: it is not asked for again */
     if (s->kick && s->slot != s->kick) s->kick = 0;
     s->code[0] = 0;
     if (role == 1 && s->want == MTRS_WANT_OWN && is_code((const char *)b + 15, b[14])) {
@@ -246,6 +284,7 @@ static void on_state(net_mtrs *s, const uint8_t *b, uint32_t now) {
             r->len = nl;
             memcpy(r->notice, b + 16 + b[14], nl);
             r->fresh = 0;
+            s->wait = 0;
             s->want = MTRS_WANT_NONE;
             s->due_req = now;
         }
@@ -257,7 +296,7 @@ static void on_state(net_mtrs *s, const uint8_t *b, uint32_t now) {
     if (s->want == MTRS_WANT_GUEST) {
         const mtrs_room *r = room_of(s, s->want_room);
         const int in = role == 2 && r && !memcmp(r->id, s->id, 8);
-        if (in) s->joined = 1;
+        if (in) { s->joined = 1; s->wait = 0; }
         else if (s->joined) metro_mtrs_leave(s, now);   /* removed, or the room closed: never entered again by itself */
     }
 }
@@ -355,7 +394,7 @@ int metro_mtrs_input(net_mtrs *s, const uint8_t *p, size_t n, uint32_t now, cons
             return MTRS_IN_HOST_REFUSED;
         }
         /* no such room, busy, too many wrong codes, another edition; "already in a room" passes once the LEAVE arrives */
-        if (b[0] != K_ENTER || b[1] == 1) return MTRS_IN_NONE;
+        if (b[0] != K_ENTER || b[1] == 1 || (b[1] == 2 && s->wait)) return MTRS_IN_NONE;
         if (s->want == MTRS_WANT_SEARCH) {
             if (b[1] == 2) drop_code(s, MTRS_FIND_ABSENT, now);
             else if (b[1] == 3) drop_code(s, MTRS_FIND_BUSY, now);
@@ -375,7 +414,13 @@ int metro_mtrs_input(net_mtrs *s, const uint8_t *p, size_t n, uint32_t now, cons
         *data = b + 1;
         *len = 6 * b[0];
         return MTRS_IN_SERVERS;
-    case K_MOVED:   /* the code is of another server's room; the 14 byte one is for owners we do not move */
+    case K_MOVED:   /* 6: the code is of another server's room; 14: take our room, nobody in it yet, to that server */
+        if (size == 14) {
+            if (s->want != MTRS_WANT_OWN || s->role != 1 || s->slot) return MTRS_IN_NONE;
+            *data = b;
+            *len = 14;
+            return MTRS_IN_OWNER_MOVED;
+        }
         if (size != 6) return MTRS_IN_NONE;
         if (s->want == MTRS_WANT_GUEST && !s->joined && s->find[0]) metro_mtrs_leave(s, now);
         else if (s->want != MTRS_WANT_SEARCH) return MTRS_IN_NONE;

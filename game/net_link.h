@@ -50,6 +50,8 @@ int  metro_net_link_lan(void);
 int  metro_net_link_online(const net_addr *servers, int n, int ask, uint32_t now);
 struct metro_server_list_s;
 void metro_net_link_blocks(const struct metro_server_list_s *list);       /* kept, not copied; NULL: none */
+/* the list's own entries (up to 16): the only servers our room is ever moved to */
+void metro_net_link_entries(const net_addr *servers, int n);
 net_addr metro_net_link_server(void);                                    /* the one in use; {0, 0} while none answered */
 /* 1 once per race: which of the list answered, and how soon */
 int  metro_net_link_winner(int *index, int *total, uint32_t *ms);
