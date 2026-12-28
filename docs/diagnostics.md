@@ -43,7 +43,7 @@ Two choices: **Open folder** (opens the report's folder in the file manager) and
 `game/net_adhoc.c` and `game/net_link.c` stand in for the PSP's ad hoc libraries over UDP, so two machines on the same
 local network (or two instances on one computer) can play the Network mode of the Clazziquai Edition or of Black Square
 (KR), each only with itself. On by default on the
-PC: nothing opens a socket before the player enters Network, and the sockets are closed on leaving. Off on Android.
+PC: nothing opens a socket before the player enters Network, and the sockets are closed on leaving. On by default on Android too (`docs/android.md`, "Network").
 
 - `EMOTIONALSENSE_METRO_NET=lan` uses the private network the computer is on (IPv4); `=local` only 127.0.0.0/8, for
   two instances on one computer (each needs its own data folder). `=off` keeps the single-player
