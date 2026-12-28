@@ -80,7 +80,8 @@ const char *metro_net_msg_check(const uint8_t *p, size_t n, int sender, const ui
 
 const char *metro_net_hello_check(const uint8_t *opt, size_t n) {
     if (n != NET_HELLO_LEN) return "bad size";
-    return memchr(opt, 0, 11) ? NULL : "name without end";
+    /* a name of 11 letters fills its field and ends in the bytes after it; the game copies it with strcpy, so a zero must be inside */
+    return memchr(opt, 0, n) ? NULL : "name without end";
 }
 
 /* the name, to its end, with zeros in the rest of the field */

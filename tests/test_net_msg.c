@@ -116,7 +116,8 @@ int main(void) {
     assert(!metro_net_hello_check(hello, NET_HELLO_LEN));
     IS("bad size", metro_net_hello_check(hello, NET_HELLO_LEN - 1));
     memset(hello, 'a', 10); hello[10] = 0; assert(!metro_net_hello_check(hello, NET_HELLO_LEN));
-    hello[10] = 'a'; IS("name without end", metro_net_hello_check(hello, NET_HELLO_LEN));
+    memset(hello, 'a', 11); assert(!metro_net_hello_check(hello, NET_HELLO_LEN));   /* 11 letters: ended by the next byte */
+    memset(hello, 'a', NET_HELLO_LEN); IS("name without end", metro_net_hello_check(hello, NET_HELLO_LEN));
 
     /* a million random and mutated packets, each in a buffer of its exact size (ASan sees a read past it) */
     for (int k = 0; k < 1000000; k++) {
