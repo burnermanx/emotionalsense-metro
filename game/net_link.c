@@ -70,11 +70,20 @@ static sock_t g_data = BAD_SOCK, g_find = BAD_SOCK;
 static struct { uint32_t ip, mask; } g_if[NET_IFACES];
 static int g_ifs, g_port, g_turn;
 static uint8_t g_mac[6], g_edition;
+#define RACE      16
+#define MEET_MS   1000u
+#define ASK_MS    2000u   /* the list of servers is asked for this long after coming in */
+
 static net_mtrs g_srv;                 /* online: the session with the server */
+static net_mtrs g_far;                 /* the server of another room, while we are not in that room yet */
+static net_mtrs g_race[RACE];          /* one session per server until one answers */
+static net_addr g_srv_at, g_far_at, g_home, g_set[RACE];
 static int g_online, g_full, g_private;
+static int g_nset, g_nrace, g_far_on, g_won, g_won_index, g_ask, g_up, g_nreserve;
 static char g_find_code[MTRS_CODE_MAX + 1];
-static uint32_t g_srv_ip, g_now;
-static uint16_t g_srv_port;
+static uint32_t g_now, g_far_num, g_due_meet, g_raced_at, g_won_ms, g_up_at, g_next_num;
+static net_addr g_reserve[64];
+static const metro_server_list *g_blocks;
 
 int metro_net_link_random(uint8_t *p, size_t n) {
 #ifdef _WIN32
@@ -209,45 +218,222 @@ int metro_net_link_lan(void) {
     return g_find != BAD_SOCK;
 }
 
-static void to_server(const uint8_t *p, int n) {
-    struct sockaddr_in a = addr_of(g_srv_ip, g_srv_port);
+static void send_at(net_addr to, const uint8_t *p, int n) {
+    struct sockaddr_in a = addr_of(to.ip, to.port);
     if (n > 0) (void)sendto(g_data, (const char *)p, n, 0, (struct sockaddr *)&a, sizeof a);
+}
+
+static void to_server(const uint8_t *p, int n) { send_at(g_srv_at, p, n); }
+
+static void run(net_mtrs *s, net_addr at, uint32_t now) {
+    uint8_t out[MTRS_SEND_MAX];
+    for (int n, i = 0; i < 8 && (n = metro_mtrs_tick(s, now, out)) > 0; i++) send_at(at, out, n);
+}
+
+static int same_at(net_addr a, net_addr b) { return a.ip == b.ip && a.port == b.port; }
+
+/* rooms and searches may name other servers: which ones are taken */
+static void trust(net_mtrs *s, net_addr at) {
+    s->blocks = g_blocks;
+    s->private_ = !metro_servers_usable(NULL, at.ip, at.port, 0);   /* private ones only when this one is */
+}
+
+static int begin(net_mtrs *s, net_addr at, uint32_t now) {
+    uint8_t nonce[MTRS_KEY];
+    if (!metro_net_link_random(nonce, sizeof nonce)) return 0;
+    s->next_num = g_next_num;
+    metro_mtrs_start(s, g_edition, nonce, now);
+    trust(s, at);
+    return 1;
+}
+
+/* HELLO to all of g_set at once */
+static int start_race(uint32_t now) {
+    g_nrace = 0;
+    if (g_srv.next_num > g_next_num) g_next_num = g_srv.next_num;
+    for (int i = 0; i < g_nset; i++)
+        if (!begin(&g_race[i], g_set[i], now)) return 0;
+    g_nrace = g_nset;
+    g_raced_at = now;
+    memset(&g_srv, 0, sizeof g_srv);
+    memset(&g_srv_at, 0, sizeof g_srv_at);
+    g_srv.status = MTRS_CONNECTING;
+    g_up = 0;
+    return 1;
+}
+
+static void chosen(int i, uint32_t now) {
+    g_srv = g_race[i];
+    g_srv_at = g_home = g_set[i];
+    g_nrace = 0;
+    g_won = 1;
+    g_won_index = i;
+    g_won_ms = now - g_raced_at;
+    if (g_find_code[0]) metro_mtrs_search(&g_srv, g_find_code, now);
+}
+
+static void far_close(void) {
+    if (!g_far_on) return;
+    g_far_on = 0;
+    if (g_far.status != MTRS_UP) return;
+    if (g_far.next_num > g_next_num) g_next_num = g_far.next_num;
+    metro_mtrs_leave(&g_far, g_now);
+    run(&g_far, g_far_at, g_now);
+}
+
+/* room: join it there; NULL: look for the code there */
+static int far_open(net_addr at, const mtrs_room *room) {
+    far_close();
+    if (same_at(at, g_srv_at) || !metro_servers_usable(g_blocks, at.ip, at.port, g_srv.private_) || !begin(&g_far, at, g_now)) return 0;
+    g_far_at = at;
+    g_far_on = 1;
+    g_far_num = room ? room->num : 0;
+    g_due_meet = g_now;
+    if (room) metro_mtrs_join(&g_far, room, g_now);
+    else {
+        metro_mtrs_search(&g_far, g_srv.find, g_now);
+        g_far.follow = 0;
+    }
+    return 1;
+}
+
+/* the other server becomes ours: we are in its room, or it has the code's room */
+static void far_take(void) {
+    const uint32_t num = g_srv.next_num;
+    g_far_on = 0;
+    g_srv = g_far;
+    if (g_srv.next_num < num) g_srv.next_num = num;
+    g_srv_at = g_far_at;
+    g_up = 0;
+}
+
+static void far_tick(uint32_t now) {
+    uint8_t out[MTRS_SEND_MAX];
+    static const uint8_t ticket[8];   /* zero: the server is not asked to move the room */
+    if (!g_far_on) return;
+    run(&g_far, g_far_at, now);
+    const int failed = g_far.status >= MTRS_NO_ANSWER || (g_far_num ? g_far.want != MTRS_WANT_GUEST : g_far.search > MTRS_FIND_FOUND);
+    if (failed) {
+        if (!g_far_num)   /* the code's answer goes to whoever asked */
+            metro_mtrs_give_up(&g_srv, g_far.search > MTRS_FIND_FOUND ? g_far.search : MTRS_FIND_ELSEWHERE, now);
+        else for (int i = 0; i < MTRS_ROOMS; i++)
+            if (g_srv.room[i].num == g_far_num) memset(&g_srv.room[i], 0, sizeof g_srv.room[i]);
+        far_close();
+    } else if (g_far_num ? g_far.joined : g_far.search == MTRS_FIND_FOUND) far_take();
+    else if ((int32_t)(now - g_due_meet) >= 0) {
+        const uint8_t *id = NULL;
+        for (int i = 0; g_far_num && i < MTRS_ROOMS; i++)
+            if (g_far.room[i].num == g_far_num) id = g_far.room[i].id;
+        g_due_meet = now + MEET_MS;
+        if (id || !g_far_num) to_server(out, metro_mtrs_meet(&g_srv, g_far_at.ip, g_far_at.port, ticket, id, g_srv.find, out));
+    }
 }
 
 void metro_net_link_tick(uint32_t now) {
     uint8_t out[MTRS_SEND_MAX];
     g_now = now;
     if (!g_online) return;
-    for (int n, i = 0; i < 8 && (n = metro_mtrs_tick(&g_srv, now, out)) > 0; i++) to_server(out, n);
+    if (g_nrace) {
+        int alive = 0, other = 0;
+        for (int i = 0; i < g_nrace; i++) {
+            run(&g_race[i], g_set[i], now);
+            alive += g_race[i].status < MTRS_NO_ANSWER;
+            other |= g_race[i].status == MTRS_OTHER_VERSION;
+        }
+        if (!alive) {
+            g_srv.status = other ? MTRS_OTHER_VERSION : MTRS_NO_ANSWER;
+            g_nrace = 0;
+        }
+        return;
+    }
+    run(&g_srv, g_srv_at, now);
+    if (g_srv.next_num > g_next_num) g_next_num = g_srv.next_num;
+    if (g_srv.status == MTRS_UP && !g_up) { g_up = 1; g_up_at = now; }
+    if (g_srv.status >= MTRS_NO_ANSWER) {
+        far_close();
+        /* full, or silent after all, before we ever got in: the others run again */
+        if (!g_up) {
+            int k = 0;
+            for (int i = 0; i < g_nset; i++)
+                if (!same_at(g_set[i], g_srv_at)) g_set[k++] = g_set[i];
+            if (k && k < g_nset) { g_nset = k; (void)start_race(now); }
+        }
+        return;
+    }
+    if (g_ask && g_srv.status == MTRS_UP && now - g_up_at >= ASK_MS) {
+        g_ask = 0;
+        to_server(out, metro_mtrs_servers(&g_srv, out));
+    }
+    far_tick(now);
+    /* nothing keeps us here any more: back to the server that answered first, so that our next room is born near us */
+    if (!g_far_on && g_srv.status == MTRS_UP && g_srv.want == MTRS_WANT_NONE && !g_srv.role && !g_srv.find[0] && !same_at(g_srv_at, g_home)) {
+        if (begin(&g_srv, g_home, now)) {
+            g_srv_at = g_home;
+            g_up = 0;
+            run(&g_srv, g_srv_at, now);
+        }
+    }
 }
 
-int metro_net_link_online(uint32_t ip, uint16_t port, uint32_t now) {
-    uint8_t nonce[MTRS_KEY];
-    if (g_data == BAD_SOCK || !metro_net_link_random(nonce, sizeof nonce)) return 0;
-    shut_find();   /* nothing but the server is heard from here on */
+int metro_net_link_online(const net_addr *servers, int n, int ask, uint32_t now) {
+    if (g_data == BAD_SOCK || n < 1) return 0;
+    shut_find();   /* nothing but the servers is heard from here on */
     g_ifs = 0;
-    g_srv_ip = ip;
-    g_srv_port = port;
+    far_close();
+    g_nset = n < RACE ? n : RACE;
+    memcpy(g_set, servers, (size_t)g_nset * sizeof *g_set);
+    g_full = g_won = g_nreserve = 0;
+    g_ask = ask;
+    g_now = now;
+    if (!start_race(now)) return 0;
     g_online = 1;
-    g_full = 0;
-    metro_mtrs_start(&g_srv, g_edition, nonce, now);
-    if (g_find_code[0]) metro_mtrs_search(&g_srv, g_find_code, now);
     metro_net_link_tick(now);
     return 1;
 }
 
 void metro_net_link_offline(uint32_t now) {
     if (!g_online) return;
-    metro_mtrs_leave(&g_srv, now);
-    metro_net_link_tick(now);   /* the LEAVE; if it is lost, the server forgets a silent session by itself */
+    g_now = now;
+    far_close();
+    if (!g_nrace) {
+        metro_mtrs_leave(&g_srv, now);
+        run(&g_srv, g_srv_at, now);   /* the LEAVE; if it is lost, the server forgets a silent session by itself */
+    }
+    g_nrace = 0;
     g_online = 0;
+}
+
+void metro_net_link_blocks(const metro_server_list *list) { g_blocks = list; }
+
+net_addr metro_net_link_server(void) {
+    static const net_addr none;
+    return g_online && !g_nrace ? g_srv_at : none;
+}
+
+int metro_net_link_winner(int *index, int *total, uint32_t *ms) {
+    if (!g_won) return 0;
+    g_won = 0;
+    *index = g_won_index;
+    *total = g_nset;
+    *ms = g_won_ms;
+    return 1;
+}
+
+int metro_net_link_reserve(net_addr out[64], int *n) {
+    if (!g_nreserve) return 0;
+    memcpy(out, g_reserve, (size_t)g_nreserve * sizeof *out);
+    *n = g_nreserve;
+    g_nreserve = 0;
+    return 1;
 }
 
 void metro_net_link_private(int on) { g_private = on; }
 
 void metro_net_link_search(const char *code) {
     snprintf(g_find_code, sizeof g_find_code, "%s", code ? code : "");
-    if (g_online) metro_mtrs_search(&g_srv, code, g_now);
+    if (!g_online) return;
+    far_close();
+    metro_mtrs_search(&g_srv, code, g_now);
 }
 
 int metro_net_link_by_code(void) { return g_find_code[0] != 0; }
@@ -264,15 +450,20 @@ int metro_net_link_full(void) {
     return full;
 }
 
-int metro_net_link_alive(const net_addr *a) { return !g_online || metro_mtrs_alive(&g_srv, a->ip, a->port); }
+static int far_room(const net_addr *a) { return g_far_on && a->ip && a->ip == g_far_num; }
+
+int metro_net_link_alive(const net_addr *a) { return !g_online || far_room(a) || metro_mtrs_alive(&g_srv, a->ip, a->port); }
 
 void metro_net_link_leave(void) {
-    if (g_online) metro_mtrs_leave(&g_srv, g_now);
+    if (!g_online) return;
+    far_close();
+    metro_mtrs_leave(&g_srv, g_now);
 }
 
 void metro_net_link_drop(const net_addr *a) {
     if (!g_online) return;
-    if (!a->ip) metro_mtrs_kick(&g_srv, a->port, g_now);
+    if (far_room(a)) far_close();
+    else if (!a->ip) metro_mtrs_kick(&g_srv, a->port, g_now);
     else if (g_srv.want == MTRS_WANT_GUEST && g_srv.want_room == a->ip) metro_mtrs_leave(&g_srv, g_now);
 }
 
@@ -280,12 +471,24 @@ void metro_net_link_drop(const net_addr *a) {
 static void send_online(const net_addr *to, uint8_t kind, const uint8_t *pkt, int n) {
     uint8_t out[MTRS_SEND_MAX];
     if (!to) {
-        if (kind == NL_HELLO) metro_mtrs_host(&g_srv, pkt, n, g_private, g_now);
+        if (kind != NL_HELLO) return;
+        far_close();
+        metro_mtrs_host(&g_srv, pkt, n, g_private, g_now);
         return;
     }
     if (kind == NL_JOIN && to->ip) {
         uint32_t room;
         uint16_t slot;
+        if (far_room(to)) return;   /* on the way there */
+        for (int i = 0; i < MTRS_ROOMS; i++) {
+            const mtrs_room *r = &g_srv.room[i];
+            if (r->num == to->ip && r->ip) {
+                const net_addr at = { r->ip, r->port };
+                (void)far_open(at, r);
+                return;
+            }
+        }
+        far_close();
         metro_mtrs_enter(&g_srv, to->ip, g_now);
         if (!metro_mtrs_peer(&g_srv, &room, &slot) || room != to->ip) return;
     }
@@ -321,11 +524,33 @@ static int recv_online(net_msg *out, net_addr *from, uint8_t pkt[NET_PKT_MAX + 1
 #endif
             return 0;
         }
-        if (ntohl(a.sin_addr.s_addr) != g_srv_ip || ntohs(a.sin_port) != g_srv_port) { *why = "not from the server"; return -1; }
+        const net_addr at = { ntohl(a.sin_addr.s_addr), ntohs(a.sin_port) };
         const uint8_t *data;
         int len;
+        if (g_nrace) {
+            int i = 0;
+            while (i < g_nrace && !same_at(at, g_set[i])) i++;
+            if (i == g_nrace) { *why = "not from the server"; return -1; }
+            (void)metro_mtrs_input(&g_race[i], in, (size_t)n, g_now, &data, &len);
+            if (g_race[i].cookie_got) chosen(i, g_now);
+            continue;
+        }
+        if (g_far_on && same_at(at, g_far_at)) {   /* nothing of the game comes through it */
+            (void)metro_mtrs_input(&g_far, in, (size_t)n, g_now, &data, &len);
+            far_tick(g_now);
+            continue;
+        }
+        if (!same_at(at, g_srv_at)) { *why = "not from the server"; return -1; }
         const int got = metro_mtrs_input(&g_srv, in, (size_t)n, g_now, &data, &len);
         if (got == MTRS_IN_HOST_REFUSED) g_full = 1;
+        if (got == MTRS_IN_SERVERS)
+            for (g_nreserve = 0; g_nreserve < len / 6; g_nreserve++)
+                metro_mtrs_entry(data, g_nreserve, &g_reserve[g_nreserve].ip, &g_reserve[g_nreserve].port);
+        if (got == MTRS_IN_MOVED) {
+            net_addr there;
+            metro_mtrs_entry(data, 0, &there.ip, &there.port);
+            if (!far_open(there, NULL)) metro_mtrs_give_up(&g_srv, MTRS_FIND_ELSEWHERE, g_now);
+        }
         if (got != MTRS_IN_DATA) continue;
         uint32_t room;
         uint16_t slot;

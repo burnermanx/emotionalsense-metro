@@ -3,6 +3,8 @@
 #ifndef METRO_NET_MTRS_H
 #define METRO_NET_MTRS_H
 
+#include "net_servers.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -16,7 +18,7 @@
 #define MTRS_CODE_MAX   12
 
 enum { MTRS_OFF, MTRS_CONNECTING, MTRS_UP, MTRS_NO_ANSWER, MTRS_OTHER_VERSION, MTRS_FULL, MTRS_LOST };   /* from NO_ANSWER on: over */
-enum { MTRS_IN_NONE, MTRS_IN_DATA, MTRS_IN_ROOMS, MTRS_IN_HOST_REFUSED };
+enum { MTRS_IN_NONE, MTRS_IN_DATA, MTRS_IN_ROOMS, MTRS_IN_HOST_REFUSED, MTRS_IN_SERVERS, MTRS_IN_MOVED };
 enum { MTRS_WANT_NONE, MTRS_WANT_OWN, MTRS_WANT_GUEST, MTRS_WANT_SEARCH };
 /* how a search for a code went; anything but NONE, SEARCHING and FOUND has put the code out of use */
 enum { MTRS_FIND_NONE, MTRS_FIND_SEARCHING, MTRS_FIND_FOUND, MTRS_FIND_ABSENT, MTRS_FIND_BUSY, MTRS_FIND_TRIES, MTRS_FIND_EDITION,
@@ -25,6 +27,8 @@ enum { MTRS_FIND_NONE, MTRS_FIND_SEARCHING, MTRS_FIND_FOUND, MTRS_FIND_ABSENT, M
 typedef struct {
     uint8_t id[8], len, fresh, notice[MTRS_NOTICE_MAX];
     uint32_t num;   /* our own number of this room, never used twice; 0: free entry */
+    uint32_t ip;    /* the server it is on, host order; 0: this one */
+    uint16_t port;
 } mtrs_room;
 
 typedef struct {
@@ -37,6 +41,10 @@ typedef struct {
     uint8_t priv, asked;                                   /* our room is private; the search's ENTER went out */
     int search;                                            /* MTRS_FIND_* */
     char code[MTRS_CODE_MAX + 1], find[MTRS_CODE_MAX + 1]; /* our room's code (empty: none); the code in use */
+    /* set by the caller after metro_mtrs_start(): which addresses of another server's room are taken */
+    const metro_server_list *blocks;
+    int private_;
+    uint8_t follow;   /* a search may still be sent to another server: once per attempt */
 } net_mtrs;
 
 /* a new session; the room numbers go on from the last one */
@@ -55,6 +63,16 @@ int metro_mtrs_tick(net_mtrs *s, uint32_t now, uint8_t out[MTRS_SEND_MAX]);
 int metro_mtrs_input(net_mtrs *s, const uint8_t *p, size_t n, uint32_t now, const uint8_t **data, int *len);
 /* a DATA packet; 0 when there is no session */
 int metro_mtrs_data(const net_mtrs *s, const void *body, int len, uint8_t out[MTRS_SEND_MAX]);
+int metro_mtrs_servers(const net_mtrs *s, uint8_t out[MTRS_SEND_MAX]);
+/* ask this server to introduce us to the server of a room: id, or (id NULL) the code */
+int metro_mtrs_meet(const net_mtrs *s, uint32_t ip, uint16_t port, const uint8_t ticket[8], const uint8_t *id, const char *code,
+                    uint8_t out[MTRS_SEND_MAX]);
+/* in a session just started on the room's server: want that room there, under the same number */
+void metro_mtrs_join(net_mtrs *s, const mtrs_room *room, uint32_t now);
+/* end the search with this MTRS_FIND_* */
+void metro_mtrs_give_up(net_mtrs *s, int result, uint32_t now);
+/* the i-th address of SERVERLIST's or MOVED's 6 byte entries, host order */
+void metro_mtrs_entry(const uint8_t *data, int i, uint32_t *ip, uint16_t *port);
 /* 0 once a room (room != 0) or the guest slot of ours (room == 0) is gone */
 int metro_mtrs_alive(const net_mtrs *s, uint32_t room, uint16_t slot);
 /* the guest of our room, or our room as its guest: 0 when nobody is there. room: 0 for a slot */

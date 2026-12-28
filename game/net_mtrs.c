@@ -12,8 +12,8 @@
 #define HOST_TIMES 6       /* the owner's STATE has no notice: a changed one is simply sent a few times */
 #define SEARCH_MS  2000u   /* a wrong code costs a try at the server, a repeated one too */
 
-enum { K_HELLO = 0x01, K_OPEN, K_PING, K_LIST, K_HOST, K_ENTER, K_KICK, K_LEAVE, K_DATA = 0x10, K_CHALLENGE = 0x81, K_WELCOME, K_VERSION,
-       K_ROOMS, K_STATE, K_ERROR, K_MOVED = 0x88 };
+enum { K_HELLO = 0x01, K_OPEN, K_PING, K_LIST, K_HOST, K_ENTER, K_KICK, K_LEAVE, K_SERVERS, K_MEET, K_DATA = 0x10, K_CHALLENGE = 0x81, K_WELCOME, K_VERSION,
+       K_ROOMS, K_STATE, K_ERROR, K_SERVERLIST, K_MOVED };
 
 static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 static int due(uint32_t now, uint32_t at) { return (int32_t)(now - at) >= 0; }
@@ -62,6 +62,7 @@ void metro_mtrs_search(net_mtrs *s, const char *code, uint32_t now) {
     s->search = MTRS_FIND_SEARCHING;
     s->want = MTRS_WANT_SEARCH;
     s->asked = 0;
+    s->follow = 1;
     s->joined = 0;
     s->kick = 0;
     s->code[0] = 0;
@@ -84,13 +85,28 @@ void metro_mtrs_host(net_mtrs *s, const uint8_t *notice, int len, int priv, uint
 void metro_mtrs_enter(net_mtrs *s, uint32_t room, uint32_t now) {
     if (s->want == MTRS_WANT_GUEST && s->want_room == room) return;
     for (int i = 0; i < MTRS_ROOMS; i++)
-        if (s->room[i].num == room && room) {
+        if (s->room[i].num == room && room && !s->room[i].ip) {   /* another server's: metro_mtrs_join() there */
             s->want = MTRS_WANT_GUEST;
             s->want_room = room;
             s->joined = 0;
             s->due_req = now;
             return;
         }
+}
+
+void metro_mtrs_join(net_mtrs *s, const mtrs_room *room, uint32_t now) {
+    s->room[0] = *room;
+    s->room[0].ip = 0;
+    s->room[0].port = 0;
+    s->room[0].fresh = 0;
+    s->want = MTRS_WANT_GUEST;
+    s->want_room = room->num;
+    s->due_req = now;
+}
+
+void metro_mtrs_give_up(net_mtrs *s, int result, uint32_t now) {
+    if (s->find[0]) s->want = MTRS_WANT_NONE;
+    drop_code(s, result, now);
 }
 
 void metro_mtrs_leave(net_mtrs *s, uint32_t now) {
@@ -233,7 +249,7 @@ static void on_state(net_mtrs *s, const uint8_t *b, uint32_t now) {
             s->want = MTRS_WANT_NONE;
             s->due_req = now;
         }
-    } else if (!role && s->search == MTRS_FIND_SEARCHING) {
+    } else if (!role && s->search == MTRS_FIND_SEARCHING && s->room[0].num) {   /* not while the search is out on another server */
         s->search = MTRS_FIND_FOUND;
         s->room[0].fresh = 1;
         s->due_list = now + LIST_MS;
@@ -262,8 +278,11 @@ static int on_rooms(net_mtrs *s, const uint8_t *b, size_t len) {
         at = 4;
         for (int i = 0; i < b[3]; i++, at += 15u + b[at + 14]) {
             const uint8_t *e = b + at;
+            uint32_t ip;
+            uint16_t port;
             static const uint8_t here[6];
-            if (memcmp(e + 8, here, 6)) continue;   /* another server's room: not yet */
+            metro_mtrs_entry(e + 8, 0, &ip, &port);
+            if (memcmp(e + 8, here, 6) && !metro_servers_usable(s->blocks, ip, port, s->private_)) continue;
             mtrs_room *r = NULL, *spare = NULL;
             for (int k = 0; k < MTRS_ROOMS; k++) {
                 mtrs_room *c = &s->room[k];
@@ -278,6 +297,8 @@ static int on_rooms(net_mtrs *s, const uint8_t *b, size_t len) {
             }
             if (!r) continue;
             listed[r - s->room] = 1;
+            r->ip = ip;
+            r->port = port;
             r->len = e[14];
             memcpy(r->notice, e + 15, r->len);
             r->fresh = 1;
@@ -349,14 +370,25 @@ int metro_mtrs_input(net_mtrs *s, const uint8_t *p, size_t n, uint32_t now, cons
             }
         }
         return MTRS_IN_NONE;
+    case K_SERVERLIST:
+        if (size < 1 || b[0] > 64 || size != 1u + 6u * b[0]) return MTRS_IN_NONE;
+        *data = b + 1;
+        *len = 6 * b[0];
+        return MTRS_IN_SERVERS;
     case K_MOVED:   /* the code is of another server's room; the 14 byte one is for owners we do not move */
         if (size != 6) return MTRS_IN_NONE;
-        if (s->want == MTRS_WANT_SEARCH) drop_code(s, MTRS_FIND_ELSEWHERE, now);
-        else if (s->want == MTRS_WANT_GUEST && !s->joined && s->find[0]) {
-            metro_mtrs_leave(s, now);
-            drop_code(s, MTRS_FIND_ELSEWHERE, now);
+        if (s->want == MTRS_WANT_GUEST && !s->joined && s->find[0]) metro_mtrs_leave(s, now);
+        else if (s->want != MTRS_WANT_SEARCH) return MTRS_IN_NONE;
+        if (!s->follow) {
+            metro_mtrs_give_up(s, MTRS_FIND_ELSEWHERE, now);
+            return MTRS_IN_NONE;
         }
-        return MTRS_IN_NONE;
+        s->follow = 0;
+        s->want = MTRS_WANT_NONE;   /* the search goes on, on the other server */
+        s->search = MTRS_FIND_SEARCHING;
+        *data = b;
+        *len = 6;
+        return MTRS_IN_MOVED;
     default: return MTRS_IN_NONE;
     }
 }
@@ -364,6 +396,28 @@ int metro_mtrs_input(net_mtrs *s, const uint8_t *p, size_t n, uint32_t now, cons
 int metro_mtrs_data(const net_mtrs *s, const void *body, int len, uint8_t out[MTRS_SEND_MAX]) {
     if (s->status != MTRS_UP || len < 1 || len > MTRS_DATA_MAX) return 0;
     return packet(out, K_DATA, s->token, body, len);
+}
+
+void metro_mtrs_entry(const uint8_t *data, int i, uint32_t *ip, uint16_t *port) {
+    const uint8_t *e = data + 6 * i;
+    *ip = (uint32_t)e[0] << 24 | (uint32_t)e[1] << 16 | (uint32_t)e[2] << 8 | e[3];
+    *port = le16(e + 4);
+}
+
+int metro_mtrs_servers(const net_mtrs *s, uint8_t out[MTRS_SEND_MAX]) {
+    return s->status == MTRS_UP ? packet(out, K_SERVERS, s->token, NULL, 0) : 0;
+}
+
+int metro_mtrs_meet(const net_mtrs *s, uint32_t ip, uint16_t port, const uint8_t ticket[8], const uint8_t *id, const char *code,
+                    uint8_t out[MTRS_SEND_MAX]) {
+    uint8_t body[15 + MTRS_CODE_MAX] = { (uint8_t)(ip >> 24), (uint8_t)(ip >> 16), (uint8_t)(ip >> 8), (uint8_t)ip,
+                                         (uint8_t)port, (uint8_t)(port >> 8) };
+    const size_t n = id ? 8 : strlen(code);
+    if (s->status != MTRS_UP || n < 1 || n > MTRS_CODE_MAX) return 0;
+    memcpy(body + 6, ticket, 8);
+    body[14] = !id;
+    memcpy(body + 15, id ? (const void *)id : (const void *)code, n);
+    return packet(out, K_MEET, s->token, body, 15 + (int)n);
 }
 
 int metro_mtrs_alive(const net_mtrs *s, uint32_t room, uint16_t slot) {

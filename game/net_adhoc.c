@@ -57,6 +57,11 @@ static int g_mode, g_open, g_trace;            /* g_mode: NET_LINK_* */
 static uint32_t g_server_ip;                   /* from EMOTIONALSENSE_METRO_SERVER; port 0: none */
 static uint16_t g_server_port;
 static int g_online, g_lost;                   /* online was chosen; g_lost: the loss has been told */
+static int g_waiting;                          /* online, the server list not in yet */
+static uint32_t g_listed_at;                   /* when it arrived; 0: not yet */
+static metro_server_list g_blocks;             /* our copy of the list in use: the fetch thread rewrites its own */
+static metro_candidates g_cand;                /* the list's servers and those learned from a server */
+#define NAMES_MS 3000u                         /* what the names get after the list itself */
 static int g_asking, g_private;                /* online owner: the box is open, the room is not made yet; what was answered */
 static unsigned g_rules;                       /* NET_RULE_* of this game */
 static int g_warned;                           /* shortcut: one incompatibility box per search, the first room found says why */
@@ -483,7 +488,7 @@ static void room_check(void) {
     metro_dialog_net_code(alone ? code : NULL);
 }
 
-/* the server list: asked for once the player chooses to go online, never before; the game does not use it yet */
+/* the server list: asked for once the player chooses to go online, never before */
 static const char *g_servers;   /* the source; "" = none */
 static int g_list_said;         /* 0: nothing to tell, 1: the list, 2: the names */
 
@@ -512,6 +517,88 @@ static void list_check(void) {
     g_list_said = 0;
 }
 
+static uint32_t g_netconf;          /* 0 none, 2 running, 3 finished, 4 shutting down */
+static int g_window;                /* METRO_MENU_* */
+
+/* our own server: it alone. A downloaded list: its servers, and the reserve when they fail */
+static int connect_servers(uint32_t t) {
+    net_addr a[2 * METRO_SERVERS_MAX];
+    if (g_server_port) {
+        a[0].ip = g_server_ip;
+        a[0].port = g_server_port;
+        return metro_net_link_online(a, 1, 0, t);
+    }
+    int n = 0;
+    const int all = metro_candidates_get(&g_cand, t, a);
+    for (int i = 0; i < all; i++)   /* the list's blocks count for the learned ones too; home ranges were judged on the way in */
+        if (metro_servers_usable(&g_blocks, a[i].ip, a[i].port, 1)) a[n++] = a[i];
+    return n && metro_net_link_online(a, n, strstr(g_servers, "://") != NULL, t);
+}
+
+static int known_path(char *path, size_t max) {
+    const char *root = metro_dialog_root();
+    return *root && (size_t)snprintf(path, max, "%s/servers_known.txt", root) < max;
+}
+
+/* the servers a server told us about, last time or now: one "a.b.c.d:port" per line */
+static void known_read(void) {
+    char path[1200], line[64];
+    FILE *f = known_path(path, sizeof path) ? fopen(path, "r") : NULL;
+    if (!f) return;
+    for (int i = 0; i < 64 && fgets(line, sizeof line, f); i++) {
+        net_addr a;
+        line[strcspn(line, "\r\n")] = 0;
+        if (metro_mtrs_address(line, &a.ip, &a.port) && metro_servers_usable(&g_blocks, a.ip, a.port, 0)) metro_candidates_add(&g_cand, 1, a);
+    }
+    fclose(f);
+}
+
+static void known_learn(const net_addr *a, int n) {
+    const net_addr from = metro_net_link_server();
+    const int home = !metro_servers_usable(NULL, from.ip, from.port, 0);
+    char path[1200], tmp[1210];
+    FILE *f = NULL;
+    g_cand.n[1] = 0;
+    for (int i = 0; i < n; i++)
+        if (metro_servers_usable(&g_blocks, a[i].ip, a[i].port, home)) metro_candidates_add(&g_cand, 1, a[i]);
+    psp_log("net: %d more servers known\n", g_cand.n[1]);
+    if (!g_cand.n[1] || !known_path(path, sizeof path)) return;   /* nothing new: the old file stays */
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    if (!(f = fopen(tmp, "w"))) return;
+    int ok = 1;
+    for (int i = 0; i < g_cand.n[1]; i++) {
+        const net_addr e = g_cand.c[1][i].a;
+        ok = fprintf(f, "%u.%u.%u.%u:%u\n", e.ip >> 24, e.ip >> 16 & 255, e.ip >> 8 & 255, e.ip & 255, e.port) > 0 && ok;
+    }
+    ok = !fclose(f) && ok;
+#ifdef _WIN32
+    if (ok) remove(path);   /* rename() does not replace there */
+#endif
+    if (!ok || rename(tmp, path)) remove(tmp);
+}
+
+static void window_back(int state);
+
+/* "Connecting to the server..." until the list is in and its names have had their time */
+static void list_wait(uint32_t t) {
+    const metro_netlist *l = metro_netlist_get();
+    if (l && !atomic_load(&l->listed)) return;
+    if (l) {
+        if (!g_listed_at) g_listed_at = t | 1;
+        if (!atomic_load(&l->done) && t - g_listed_at < NAMES_MS) return;
+        g_blocks = l->list;
+        metro_net_link_blocks(&g_blocks);
+        g_cand.n[0] = 0;
+        for (int i = 0, n = atomic_load(&l->resolved); i < n; i++) metro_candidates_add(&g_cand, 0, l->addr[i]);
+        if (strstr(g_servers, "://")) known_read();
+    }
+    g_waiting = 0;
+    if (l && connect_servers(t)) return;
+    psp_log("net: no server to try\n");
+    (void)metro_dialog_net_note(l && l->list.nservers ? METRO_NOTE_NO_ANSWER : METRO_NOTE_NO_SERVER);
+    window_back(g_window == METRO_MENU_SEARCH ? METRO_MENU_CODE : METRO_MENU_CHOICE);
+}
+
 /* online: forget what the server no longer vouches for, and come back by itself after losing it */
 static void online_check(uint32_t t) {
     if (!g_online) return;
@@ -530,8 +617,14 @@ static void online_check(uint32_t t) {
             psp_log("net: the server is gone (%d)\n", state);
         }
         memset(g_known, 0, sizeof g_known);
-        metro_net_link_online(g_server_ip, g_server_port, t);
+        if (!g_server_port) metro_candidates_failed(&g_cand, metro_net_link_server(), t);
+        (void)connect_servers(t);
     }
+    int index, total, n;
+    uint32_t ms;
+    if (metro_net_link_winner(&index, &total, &ms)) psp_log("net: server %d of %d answered first in %u ms\n", index + 1, total, (unsigned)ms);
+    net_addr learned[64];
+    if (metro_net_link_reserve(learned, &n)) known_learn(learned, n);
     if (g_match.running && metro_net_link_full() && !g_warned && metro_dialog_net_note(METRO_NOTE_FULL)) {
         g_warned = 1;
         psp_log("net: the server is full\n");
@@ -554,6 +647,7 @@ void metro_net_tick(void) {
     uint32_t t = now_ms();
     online_check(t);
     list_check();
+    if (g_waiting) list_wait(t);
     room_check();
     if (g_match.running) {
         if (g_match.mode == 1 && !g_asking && t - g_match.last_hello >= HELLO_MS) {
@@ -615,7 +709,7 @@ static void net_close(void) {
     metro_dialog_net_menu(METRO_MENU_CLOSED);
     metro_net_link_close();
     g_open = 0;
-    g_online = 0;
+    g_online = g_waiting = 0;
     g_pdp_port = 0;
     g_pdp_head = g_pdp_count = 0;
     psp_log("net: closed, %u messages sent again, %u discarded on arrival\n", (unsigned)g_rel.resent, (unsigned)g_rel.dropped);
@@ -900,9 +994,6 @@ static void hle_MatchingGetMembers(void) {   /* (id, int *size, buf) */
 /* ---- the connection window (EMOTIONALSENSE_METRO_NET=menu): in the place of the PSP's, whose loop asks for GetStatus and Update every
  * frame until 3 (connected) or a negative Update (cancelled), and never reads the pad itself ---- */
 
-static uint32_t g_netconf;          /* 0 none, 2 running, 3 finished, 4 shutting down */
-static int g_window;                /* METRO_MENU_* */
-
 static void window(int state) {
     g_window = state;
     metro_dialog_net_menu(state);
@@ -933,16 +1024,20 @@ static void read_pad(void) {
 static void window_back(int state) {
     metro_net_link_offline(now_ms());
     metro_net_link_search(NULL);
-    g_online = 0;
+    g_online = g_waiting = 0;
     window(state);
 }
 
 static void go_online(int state) {
-    if (g_server_port && metro_net_link_online(g_server_ip, g_server_port, now_ms())) {
-        g_online = 1;
-        g_lost = 0;
-        window(state);
-    } else (void)metro_dialog_net_note(METRO_NOTE_NO_SERVER);
+    if (g_server_port ? !connect_servers(now_ms()) : !*g_servers) {
+        (void)metro_dialog_net_note(METRO_NOTE_NO_SERVER);
+        return;
+    }
+    g_waiting = !g_server_port;
+    g_listed_at = 0;
+    g_online = 1;
+    g_lost = 0;
+    window(state);
 }
 
 static void hle_NetconfUpdate(void) {
@@ -972,7 +1067,7 @@ static void hle_NetconfUpdate(void) {
         go_online(METRO_MENU_CONNECTING);
     } else if (answer == METRO_ANSWER_TYPE) {
         list_start();
-        if (g_server_port) window(METRO_MENU_CODE);
+        if (g_server_port || *g_servers) window(METRO_MENU_CODE);
         else (void)metro_dialog_net_note(METRO_NOTE_NO_SERVER);
     } else if (answer == METRO_ANSWER_CODE) {
         metro_net_link_search(metro_dialog_net_typed());   /* kept for the session about to start */

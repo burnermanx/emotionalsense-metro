@@ -343,6 +343,7 @@ static void codes(void) {
     metro_mtrs_search(&s, "ABC234DEFG", 10);
     expect(&s, 10, E_BYCODE10);
     assert(give(&s, E_MOVED_OWN, 20) == MTRS_IN_NONE && s.search == MTRS_FIND_SEARCHING);
+    s.follow = 0;   /* already on the other server */
     give(&s, E_MOVED, 20);
     assert(s.search == MTRS_FIND_ELSEWHERE && !enters(&s, 30, 8000));
 
@@ -521,8 +522,91 @@ static void addresses(void) {
     assert(!metro_mtrs_address(NULL, &ip, &port));
 }
 
+#define E_SERVERS   "4d54525301090000a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+#define E_LIST_OF   "4d54525301870700a0a1a2a3a4a5a6a7a8a9aaabacadaeaf015db8d822ceb8"
+#define E_MOVED     "4d54525301880600a0a1a2a3a4a5a6a7a8a9aaabacadaeaf5db8d822ceb8"
+#define E_MEET      "4d545253010a1700a0a1a2a3a4a5a6a7a8a9aaabacadaeaf5db8d822ceb8e0e1e2e3e4e5e6e7005051525354555657"
+#define E_KNOCK     "4d54525301260000000102030405060708090a0b0c0d0e0f"
+#define FAR_IP      0x5DB8D822u   /* 93.184.216.34 */
+
+/* a ROOMS of one room at ip:port */
+static int give_room(net_mtrs *s, uint32_t ip, uint16_t port, uint8_t id) {
+    uint8_t p[128];
+    const size_t n = unhex(E_ROOMS, p);
+    memset(p + MTRS_HEADER + 4, id, 8);
+    uint8_t *e = p + MTRS_HEADER + 12;
+    e[0] = (uint8_t)(ip >> 24); e[1] = (uint8_t)(ip >> 16); e[2] = (uint8_t)(ip >> 8); e[3] = (uint8_t)ip;
+    e[4] = (uint8_t)port; e[5] = (uint8_t)(port >> 8);
+    return give_bytes(s, p, n, 1);
+}
+
+static void mesh(void) {
+    static const uint8_t ticket[8] = { 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7 }, id[8] = { 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57 };
+    net_mtrs s, far;
+    uint8_t out[MTRS_SEND_MAX], want[MTRS_SEND_MAX], p[128];
+    const uint8_t *data;
+    int len;
+    uint32_t ip;
+    uint16_t port;
+    up(&s);
+    size_t n = unhex(E_SERVERS, want);
+    assert(metro_mtrs_servers(&s, out) == (int)n && !memcmp(out, want, n));
+    n = unhex(E_MEET, want);
+    assert(metro_mtrs_meet(&s, FAR_IP, 47310, ticket, id, NULL, out) == (int)n && !memcmp(out, want, n));
+    assert(metro_mtrs_meet(&s, FAR_IP, 47310, ticket, NULL, "ABCD", out) == MTRS_HEADER + 15 + 4 && out[MTRS_HEADER + 14] == 1);
+    n = unhex(E_LIST_OF, p);
+    assert(metro_mtrs_input(&s, p, n, 1, &data, &len) == MTRS_IN_SERVERS && len == 6);
+    metro_mtrs_entry(data, 0, &ip, &port);
+    assert(ip == FAR_IP && port == 47310);
+    for (size_t cut = 0; cut < n; cut++) {   /* cut at every size, the header agreeing or not */
+        assert(give_bytes(&s, p, cut, 1) == MTRS_IN_NONE);
+        if (cut < MTRS_HEADER) continue;
+        uint8_t q[128];
+        memcpy(q, p, cut);
+        q[6] = (uint8_t)(cut - MTRS_HEADER);
+        assert(give_bytes(&s, q, cut, 1) == MTRS_IN_NONE);
+    }
+    assert(give(&s, E_KNOCK, 1) == MTRS_IN_NONE);
+
+    /* another server's room: listed, and only entered through a session there */
+    assert(give_room(&s, FAR_IP, 47310, 1) == MTRS_IN_ROOMS && s.room[0].num && s.room[0].ip == FAR_IP && s.room[0].port == 47310);
+    metro_mtrs_enter(&s, s.room[0].num, 2);
+    assert(s.want == MTRS_WANT_NONE);
+    memset(&far, 0, sizeof far);
+    metro_mtrs_start(&far, 1, nonce, 0);
+    metro_mtrs_join(&far, &s.room[0], 0);
+    assert(far.want == MTRS_WANT_GUEST && far.want_room == s.room[0].num && !far.room[0].ip);
+
+    /* forbidden, private and blocked addresses, and a port under 1024 */
+    static metro_server_list blocks;
+    assert(metro_servers_parse((const uint8_t *)"{\"format\":1,\"servers\":[],\"blocked\":[\"93.184.216.0/24\"]}", strlen("{\"format\":1,\"servers\":[],\"blocked\":[\"93.184.216.0/24\"]}"), &blocks));
+    static const struct { uint32_t ip; uint16_t port; int private_, listed; } k[] = {
+        { 0x00000001u, 47310, 1, 0 }, { 0xE0000001u, 47310, 1, 0 }, { 0xA9FE0001u, 47310, 1, 0 }, { 0x0A000001u, 47310, 0, 0 },
+        { 0x0A000001u, 47310, 1, 1 }, { 0x7F000001u, 47310, 0, 0 }, { 0x08080808u, 1023, 0, 0 }, { 0x08080808u, 47310, 0, 1 },
+        { FAR_IP, 47310, 0, 0 } };
+    for (size_t i = 0; i < sizeof k / sizeof *k; i++) {
+        up(&s);
+        s.blocks = &blocks;
+        s.private_ = k[i].private_;
+        assert(give_room(&s, k[i].ip, k[i].port, 1) == MTRS_IN_ROOMS && (s.room[0].num != 0) == k[i].listed);
+    }
+
+    /* MOVED: followed once; the second one is "elsewhere" */
+    up(&s);
+    metro_mtrs_search(&s, "ABCDEF2345", 1);
+    n = unhex(E_MOVED, p);
+    assert(metro_mtrs_input(&s, p, n, 2, &data, &len) == MTRS_IN_MOVED && len == 6 && s.search == MTRS_FIND_SEARCHING &&
+           s.want == MTRS_WANT_NONE && s.find[0]);
+    assert(metro_mtrs_input(&s, p, n, 3, &data, &len) == MTRS_IN_NONE);   /* no search is out here any more */
+    up(&s);
+    metro_mtrs_search(&s, "ABCDEF2345", 1);
+    s.follow = 0;
+    assert(metro_mtrs_input(&s, p, n, 2, &data, &len) == MTRS_IN_NONE && s.search == MTRS_FIND_ELSEWHERE && !s.find[0]);
+}
+
 int main(void) {
     for (int i = 0; i < 16; i++) nonce[i] = (uint8_t)i;
+    mesh();
     examples();
     refused();
     noise();

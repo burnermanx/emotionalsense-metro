@@ -13,7 +13,7 @@
 #define METRO_BLOCKED_MAX  1024
 #define METRO_FAILED_MS    60000u
 
-typedef struct {
+typedef struct metro_server_list_s {
     int nservers, nblocked;
     int private_;   /* "private": true -- only a local file may have it honoured: the caller's job */
     struct { char host[254]; uint16_t port; } server[METRO_SERVERS_MAX];
