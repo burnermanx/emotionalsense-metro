@@ -108,7 +108,8 @@ Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeLeft(JNIEnv *env, jc
  *   bits 8..10: btnStyle (METRO_BTN_*)
  *   bit  11:    confirmSwap (1 when O/X swap is active outside active song)
  *   bit  12:    valid (always 1)
- *   bits 13..14: touchHaptics (0=off, 1=low, 2=medium, 3=high) */
+ *   bits 13..14: touchHaptics (0=off, 1=low, 2=medium, 3=high)
+ *   bit  15:    in Network (the buttons turn more transparent: its text reaches under them) */
 JNIEXPORT jint JNICALL
 Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeGetTouchContext(JNIEnv *env, jclass cls) {
     (void)env;
@@ -193,7 +194,8 @@ Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeGetTouchContext(JNIE
         | ((style & 0x7u) << 8)
         | ((swap & 1u) << 11)
         | (1u << 12)
-        | (((uint32_t)metro_dialog_touch_haptics() & 3u) << 13));
+        | (((uint32_t)metro_dialog_touch_haptics() & 3u) << 13)
+        | ((metro_net_active() ? 1u : 0u) << 15));
 }
 
 /* "Open the launcher" and "Restart the game" in the in-game options dialog: GameActivity starts the launcher or
