@@ -3,14 +3,16 @@
 
 #include <stdint.h>
 
-/* 0 = original (default), 1 = respect (Auto Velocity). Club Tour and Network always play original. */
+/* 0 = original (default), 1 = respect (Auto Velocity). Club Tour always plays original; in the Network each side picks its own
+ * speed (it only changes how that side sees the notes). */
 extern int metro_speed_respect;
 
-/* Non-zero in Club Tour / Mission mode and in the Network, where all Respect mods stay original: both ends of a match must
- * play by the disc's rules. */
+/* Non-zero in Club Tour / Mission mode and in the Network, where Fever, score and judgment stay original: both ends of a
+ * match must play by the disc's rules. Speed has its own gate, metro_club_tour_for. */
 int metro_original_rules(void);
 
-/* The condition behind it, on the scene ID and the game mode byte (pure, unit-tested). */
+/* The conditions, on the scene ID and the game mode byte (pure, unit-tested). Auto Velocity is off only in Club Tour. */
+int metro_club_tour_for(uint32_t scene, uint8_t mode);
 int metro_original_rules_for(uint32_t scene, uint8_t mode);
 
 /* Configure data directory for <data>/metro_speed.json persistence. */

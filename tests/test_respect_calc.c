@@ -27,6 +27,10 @@ static void judge_windows(void) {
 }
 
 static void original_rules(void) {
+    /* Auto Velocity is off only in Club Tour: the Network (scenes 13 to 15, mode 10) keeps it */
+    assert(metro_club_tour_for(0x10u, 0u) && metro_club_tour_for(0x0Cu, 12u));
+    assert(!metro_club_tour_for(0x0Du, 1u) && !metro_club_tour_for(0x0Eu, 1u) && !metro_club_tour_for(0x0Fu, 10u) &&
+           !metro_club_tour_for(0x19u, 10u));
     assert(metro_original_rules_for(0x10u, 0u) && metro_original_rules_for(0x0Cu, 12u));   /* Club Tour */
     assert(metro_original_rules_for(0x0Du, 1u) && metro_original_rules_for(0x0Eu, 1u));    /* Network menu and room */
     assert(metro_original_rules_for(0x19u, 10u) && metro_original_rules_for(0x0Fu, 10u));  /* Network song and result */

@@ -17,7 +17,7 @@ numbers): they become the release notes on GitHub. The technical list under
 - Test aid, off by default: `EMOTIONALSENSE_METRO_NET=lan` (or `local`) lets two machines on the same network, or two instances on one computer, play the Clazziquai Edition's Network mode over UDP 47300-47309, only while the game is in Network (`docs/diagnostics.md`). It replaces `EMOTIONALSENSE_METRO_NET_ID`. Not a multiplayer feature yet.
 - That test mode now also plays Black Square (KR): two Black Square players, never with Clazziquai. Its play options (wrong key, green notes) stay off there, and two rooms with different Install Data do not meet. The controller buttons on its Network screens are not done yet.
 - That test mode checks every packet and room notice it receives (version, edition, type, size, sender and field ranges) before the game reads it.
-- In the Network both players now play by the game's original rules, as in the Club Tour: the Respect speed, Fever, score and judgment options do not apply there.
+- In the Network both players now play by the game's original rules for Fever, score and judgment, as in the Club Tour. The Respect speed option (steps of 0.1) does work there, in the room and during the song, and each player chooses their own.
 - The Network screens show your controller's buttons instead of the PSP symbols.
 - The Network test mode resends what the network loses, so a bad connection no longer leaves the two players with different results. Both need this version.
 - In the Network test mode two players only meet if they have the same notes (Link Charts and Season 2) and the same version; if something differs, a box says what.

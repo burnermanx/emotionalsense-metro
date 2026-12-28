@@ -954,6 +954,7 @@ static void hle_GetPeerList(void) {     /* (int *buflen, buf) */
 }
 
 /* ---- sceNetAdhocMatching ------------------------------------------------- */
+int metro_net_room_owner(void) { return g_match.mode == 1; }
 
 static void match_stop(void) {
     if (g_match.running) trace("matching stop", 0, NULL, 0);

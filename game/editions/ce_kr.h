@@ -101,8 +101,16 @@
 #define METRO_SPEEDUI_FRAME_RECT 330, 0, 480, 60
 #define METRO_SPEEDUI_SELDIG_KEY 0x49399157c3d80d37ull
 #define METRO_SPEEDUI_SELDIG_RECT 340, 8, 440, 36
+/* The Network room's two panels: the same box frame and digits */
+#define METRO_SPEEDUI_ROOM_FRAME_L 20, 150, 110, 195
+#define METRO_SPEEDUI_ROOM_DIG_L   36, 158, 100, 180
+#define METRO_SPEEDUI_ROOM_FRAME_R 370, 150, 460, 195
+#define METRO_SPEEDUI_ROOM_DIG_R   380, 158, 450, 180
 #define METRO_SPEEDUI_HUDDIG_KEY 0x2a4ae07ac401adeaull
 #define METRO_SPEEDUI_HUDDIG_RECT 300, 24, 900, 60
+/* the digits of a Network song: left for the room's owner, right for the guest */
+#define METRO_SPEEDUI_NETDIG_KEY  METRO_SPEEDUI_HUDDIG_KEY
+#define METRO_SPEEDUI_NETDIG_RECT -40, 24, 900, 72
 /* the pause slider reuses the frame and digit sprites: its box at the left of the menu (CE 124,133 / BS 125,123), digits 137..173 x 140..152 (BS 138..174 x 130..142) */
 #define METRO_SPEEDUI_PAUSE_FRAME_RECT 100, 110, 220, 190
 #define METRO_SPEEDUI_PAUSE_DIG_RECT 120, 120, 200, 170
@@ -253,6 +261,7 @@
 #define METRO_CALL_FEVER_TRIGGER       0004BAA8     /* Fever trigger entry: with Fever+0x166 == 0 it takes the manual path 0x0004D264 (up to x5) */
 #define METRO_CALL_GU_ENABLE           0010A18C     /* sceGuEnable(a0); 9 is the texture */
 #define METRO_CALL_GU_DISABLE          0010A1E4     /* sceGuDisable(a0) */
+#define METRO_FN_ROOM_UPDATE           0006B7D8     /* the Network room's per-frame update (its L / R step the speed byte) */
 #define METRO_FN_SELECT_SPEED_STEP     000B18D0     /* (obj, dir): the selection's L (dir != 0) and R (dir == 0) step of the speed byte */
 #define METRO_FN_PAUSE_SLIDER_UPDATE   0005927C     /* (widget): the pause slider's per-frame update; it calls the L/R step (CE 0x59864, BS 0x718A4) inside its own file */
 #define METRO_FN_JUDGE_CALC_RESULT     00050890

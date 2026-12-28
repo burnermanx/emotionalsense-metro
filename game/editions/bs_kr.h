@@ -200,8 +200,16 @@
 #define METRO_SPEEDUI_FRAME_RECT 330, 0, 480, 60
 #define METRO_SPEEDUI_SELDIG_KEY 0x5577774a8178b50dull
 #define METRO_SPEEDUI_SELDIG_RECT 340, 8, 440, 36
+/* The Network room's two panels (DRAW_TRACE: frames x 53..120 and 365..435, y 12..44; digits y 19..31) */
+#define METRO_SPEEDUI_ROOM_FRAME_L 40, 5, 135, 50
+#define METRO_SPEEDUI_ROOM_DIG_L   55, 15, 120, 35
+#define METRO_SPEEDUI_ROOM_FRAME_R 355, 5, 450, 50
+#define METRO_SPEEDUI_ROOM_DIG_R   370, 15, 425, 35
 #define METRO_SPEEDUI_HUDDIG_KEY 0x2a4ae07ac401adeaull
 #define METRO_SPEEDUI_HUDDIG_RECT 300, 24, 900, 60
+/* the digits of a Network song (another texture here): left for the room's owner, right for the guest */
+#define METRO_SPEEDUI_NETDIG_KEY  0xd45009c47c62f13dull
+#define METRO_SPEEDUI_NETDIG_RECT -40, 24, 900, 72
 /* the pause slider reuses the frame and digit sprites: its box at the left of the menu (CE 124,133 / BS 125,123), digits 137..173 x 140..152 (BS 138..174 x 130..142) */
 #define METRO_SPEEDUI_PAUSE_FRAME_RECT 100, 100, 220, 180
 #define METRO_SPEEDUI_PAUSE_DIG_RECT 120, 110, 200, 160
@@ -219,6 +227,7 @@
 #define METRO_FN_SPEED_DOWN            0006ECFC     /* CE 00051FE8 */
 #define METRO_FN_SPEED_UP              0006ABC8     /* CE 00052074 */
 #define METRO_FN_PANEL_SET_SPD_IDX     000688E8     /* CE 00052108 */
+#define METRO_FN_ROOM_UPDATE           0008AD50     /* CE 0006B7D8 */
 #define METRO_FN_SELECT_SPEED_STEP     000CCC18     /* CE 000B18D0 */
 #define METRO_FN_PAUSE_SLIDER_UPDATE   00071C28     /* (widget): the pause slider's per-frame update; it calls the L/R step (CE 0x59864, BS 0x718A4) inside its own file */
 #define METRO_FN_JUDGE_CALC_RESULT     0006801C     /* CE 00050890 */
