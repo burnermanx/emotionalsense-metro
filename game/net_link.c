@@ -582,76 +582,74 @@ static void send_online(const net_addr *to, uint8_t kind, const uint8_t *pkt, in
 /* as metro_net_link_recv, from the server alone */
 static int recv_online(net_msg *out, net_addr *from, uint8_t pkt[NET_PKT_MAX + 1], const char **why) {
     uint8_t in[MTRS_PKT_MAX + 1];
-    for (;;) {
-        for (int i = 0; i < MTRS_ROOMS; i++) {   /* one new notice per call, as a HELLO of that neighbour */
-            mtrs_room *r = &g_srv.room[i];
-            if (!r->fresh) continue;
-            r->fresh = 0;
-            if (r->len > NET_PKT_MAX) { *why = "bad room notice"; return -1; }
-            memcpy(pkt, r->notice, r->len);
-            from->ip = r->num;
-            from->port = 1;
-            if (!metro_net_parse(pkt, r->len, g_edition, out) || out->kind != NL_HELLO) {
-                *why = "bad room notice";
-                return metro_net_other_version(pkt, r->len, g_edition) ? -2 : -1;
-            }
-            if (!memcmp(out->mac, g_mac, 6)) return -1;
-            return 1;
+    for (int i = 0; i < MTRS_ROOMS; i++) {   /* one new notice per call, as a HELLO of that neighbour */
+        mtrs_room *r = &g_srv.room[i];
+        if (!r->fresh) continue;
+        r->fresh = 0;
+        if (r->len > NET_PKT_MAX) { *why = "bad room notice"; return -1; }
+        memcpy(pkt, r->notice, r->len);
+        from->ip = r->num;
+        from->port = 1;
+        if (!metro_net_parse(pkt, r->len, g_edition, out) || out->kind != NL_HELLO) {
+            *why = "bad room notice";
+            return metro_net_other_version(pkt, r->len, g_edition) ? -2 : -1;
         }
-        struct sockaddr_in a;
-        socklen_type al = sizeof a;
-        const int n = (int)recvfrom(g_data, (char *)in, sizeof in, 0, (struct sockaddr *)&a, &al);
-        if (n < 0) {
-#ifdef _WIN32
-            const int e = WSAGetLastError();
-            if (e == WSAECONNRESET || e == WSAEMSGSIZE) return -1;
-#endif
-            return 0;
-        }
-        const net_addr at = { ntohl(a.sin_addr.s_addr), ntohs(a.sin_port) };
-        const uint8_t *data;
-        int len;
-        if (g_nrace) {
-            int i = 0;
-            while (i < g_nrace && !same_at(at, g_set[i])) i++;
-            if (i == g_nrace) { *why = "not from the server"; return -1; }
-            (void)metro_mtrs_input(&g_race[i], in, (size_t)n, g_now, &data, &len);
-            if (g_race[i].cookie_got) chosen(i, g_now);
-            continue;
-        }
-        if (g_far_on && same_at(at, g_far_at)) {   /* nothing of the game comes through it */
-            (void)metro_mtrs_input(&g_far, in, (size_t)n, g_now, &data, &len);
-            far_tick(g_now);
-            continue;
-        }
-        if (!same_at(at, g_srv_at)) { *why = "not from the server"; return -1; }
-        const int got = metro_mtrs_input(&g_srv, in, (size_t)n, g_now, &data, &len);
-        if (got == MTRS_IN_HOST_REFUSED) g_full = 1;
-        if (got == MTRS_IN_SERVERS)
-            for (g_nreserve = 0; g_nreserve < len / 6; g_nreserve++)
-                metro_mtrs_entry(data, g_nreserve, &g_reserve[g_nreserve].ip, &g_reserve[g_nreserve].port);
-        if (got == MTRS_IN_OWNER_MOVED) {
-            net_addr there;
-            metro_mtrs_entry(data, 0, &there.ip, &there.port);
-            move_start(there, data + 6);
-        }
-        if (got == MTRS_IN_MOVED) {
-            net_addr there;
-            metro_mtrs_entry(data, 0, &there.ip, &there.port);
-            if (!far_open(there, NULL)) metro_mtrs_give_up(&g_srv, MTRS_FIND_ELSEWHERE, g_now);
-        }
-        if (got != MTRS_IN_DATA) continue;
-        uint32_t room;
-        uint16_t slot;
-        if (!metro_mtrs_peer(&g_srv, &room, &slot) || len > NET_PKT_MAX) return -1;
-        memcpy(pkt, data, (size_t)len);
-        from->ip = room;
-        from->port = room ? 1 : slot;
-        if (!metro_net_parse(pkt, (size_t)len, g_edition, out) || out->kind == NL_HELLO) { *why = "bad header or size"; return -1; }
         if (!memcmp(out->mac, g_mac, 6)) return -1;
-        metro_mtrs_heard(&g_srv);
         return 1;
     }
+    struct sockaddr_in a;
+    socklen_type al = sizeof a;
+    const int n = (int)recvfrom(g_data, (char *)in, sizeof in, 0, (struct sockaddr *)&a, &al);
+    if (n < 0) {
+#ifdef _WIN32
+        const int e = WSAGetLastError();
+        if (e == WSAECONNRESET || e == WSAEMSGSIZE) return -1;
+#endif
+        return 0;
+    }
+    const net_addr at = { ntohl(a.sin_addr.s_addr), ntohs(a.sin_port) };
+    const uint8_t *data;
+    int len;
+    if (g_nrace) {
+        int i = 0;
+        while (i < g_nrace && !same_at(at, g_set[i])) i++;
+        if (i == g_nrace) { *why = "not from the server"; return -1; }
+        (void)metro_mtrs_input(&g_race[i], in, (size_t)n, g_now, &data, &len);
+        if (g_race[i].cookie_got) chosen(i, g_now);
+        return -1;
+    }
+    if (g_far_on && same_at(at, g_far_at)) {   /* nothing of the game comes through it */
+        (void)metro_mtrs_input(&g_far, in, (size_t)n, g_now, &data, &len);
+        far_tick(g_now);
+        return -1;
+    }
+    if (!same_at(at, g_srv_at)) { *why = "not from the server"; return -1; }
+    const int got = metro_mtrs_input(&g_srv, in, (size_t)n, g_now, &data, &len);
+    if (got == MTRS_IN_HOST_REFUSED) g_full = 1;
+    if (got == MTRS_IN_SERVERS)
+        for (g_nreserve = 0; g_nreserve < len / 6; g_nreserve++)
+            metro_mtrs_entry(data, g_nreserve, &g_reserve[g_nreserve].ip, &g_reserve[g_nreserve].port);
+    if (got == MTRS_IN_OWNER_MOVED) {
+        net_addr there;
+        metro_mtrs_entry(data, 0, &there.ip, &there.port);
+        move_start(there, data + 6);
+    }
+    if (got == MTRS_IN_MOVED) {
+        net_addr there;
+        metro_mtrs_entry(data, 0, &there.ip, &there.port);
+        if (!far_open(there, NULL)) metro_mtrs_give_up(&g_srv, MTRS_FIND_ELSEWHERE, g_now);
+    }
+    if (got != MTRS_IN_DATA) return -1;   /* one datagram per call: the caller counts them */
+    uint32_t room;
+    uint16_t slot;
+    if (!metro_mtrs_peer(&g_srv, &room, &slot) || len > NET_PKT_MAX) return -1;
+    memcpy(pkt, data, (size_t)len);
+    from->ip = room;
+    from->port = room ? 1 : slot;
+    if (!metro_net_parse(pkt, (size_t)len, g_edition, out) || out->kind == NL_HELLO) { *why = "bad header or size"; return -1; }
+    if (!memcmp(out->mac, g_mac, 6)) return -1;
+    metro_mtrs_heard(&g_srv);
+    return 1;
 }
 
 void metro_net_link_send(const net_addr *to, uint8_t kind, const uint8_t secret[NET_SECRET], const void *data, int len) {
@@ -675,7 +673,7 @@ int metro_net_link_recv(net_msg *out, net_addr *from, uint8_t pkt[NET_PKT_MAX + 
     if (g_data == BAD_SOCK) return 0;
     if (g_online) return recv_online(out, from, pkt, why);
     if (g_find == BAD_SOCK) {   /* the window has not decided yet: what arrives is thrown away */
-        while (recvfrom(g_data, (char *)pkt, NET_PKT_MAX + 1, 0, NULL, NULL) >= 0) {}
+        for (int i = 0; i < 64 && recvfrom(g_data, (char *)pkt, NET_PKT_MAX + 1, 0, NULL, NULL) >= 0; i++) {}   /* bounded: a flood must not hold the frame */
         return 0;
     }
     /* the two sockets take turns: a flood on one does not starve the other */

@@ -399,6 +399,21 @@ static void reserve(void) {
     assert(metro_net_link_reserve(a, &n) && n == 2 && a[1].port == at(1).port && !metro_net_link_reserve(a, &n));
 }
 
+/* a hostile server: one datagram per call, so the caller's budget per frame holds */
+static void flood(void) {
+    reset();
+    online(1);
+    wait(500);
+    assert(metro_net_link_state() == MTRS_UP);
+    for (int i = 0; i < 20; i++) assert(sendto(S[0].fd, "junk", 4, 0, (struct sockaddr *)&S[0].peer, sizeof S[0].peer) == 4);
+    net_msg m;
+    net_addr from;
+    uint8_t pkt[NET_PKT_MAX + 1];
+    const char *why;
+    for (int i = 0; i < 20; i++) assert(metro_net_link_recv(&m, &from, pkt, &why) == -1);
+    assert(!metro_net_link_recv(&m, &from, pkt, &why));
+}
+
 int main(void) {
     for (int i = 0; i < N; i++) {
         struct sockaddr_in a = { .sin_family = AF_INET };
@@ -421,6 +436,7 @@ int main(void) {
     brought(30, 1);
     moved_owner();
     reserve();
+    flood();
     metro_net_link_close();
     puts("net_mesh: ok");
     return 0;
