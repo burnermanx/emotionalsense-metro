@@ -17,19 +17,41 @@ doubling up to 30); the last good copy is kept, and until there is one the copy 
 
 ## servers.json
 ```json
-{"format": 1, "servers": [{"host": "metro.example.org", "port": 47310}], "blocked": ["203.0.113.7", "198.51.100.0/24"]}
+{"format": 1, "servers": [{"host": "metro.example.org", "port": 47310, "key": "<64 hex>"}], "blocked": ["203.0.113.7", "198.51.100.0/24"]}
 ```
-At most 32 servers, 1024 blocked addresses and 64 KiB; names in lowercase, ports from 1024. One wrong
-item refuses the whole file. A blocked address is cut at once. A server only needs to know one other:
-it learns the rest from it.
+At most 32 servers, 1024 blocked addresses and 64 KiB; names in lowercase, ports from 1024. `key` is the server's
+public key (`metro-server key`) and is required: a missing or repeated key, or two with the same 4-character code
+prefix, refuses the whole file, as any other wrong item does. `host` is required too: a home server needs a name
+that follows its IP (dynamic DNS). A blocked address is cut at once. A server only needs to know one other: it
+learns the rest from it.
+
+## Who may join
+A server takes a neighbour only if its key is **approved**: in the list it uses, or in its own `METRO_TRUST`
+(that server only: a game with the project's list does not show the rooms of a neighbour that is not on it). A key
+taken out of the list loses its place at the next read. An unapproved server still works alone, for whoever sets
+it as their own server. A neighbour whose mesh version differs by more than 2 is refused too.
+
+**Private mesh:** a local file with `"private": true` and the keys; the same rule, and private and loopback
+addresses are allowed. `"private"` is ignored in a list from the network.
+
+## Getting on the project's list
+1. Start the server, run `metro-server key` and open a pull request with its address and key.
+2. The maintainer runs the entry test from another internet connection. It prints its own key first; put that key
+   in the server's `METRO_TRUST`, restart, and leave it there while the test runs:
+
+       metro-server check metro.example.org:47310 <the server's key>
+
+3. Only a `passed` run (every line `ok`, exit 0) is merged. `not checked` does not pass. Take the key out of
+   `METRO_TRUST` afterwards.
+
+**The test catches a server that is out of date, broken or badly set up, not bad faith:** its owner can change the
+program afterwards. Against that there are `blocked`, taking the key out of the list, and `METRO_BLOCK`. The test
+runs once, at the entry; nothing tests a server again. It says nothing about reachability by other players.
 
 **Who the game talks to:** only the IPs of the list's names (not the ports: a server behind CGNAT changes them). An
 address that a server gives the game for any other IP is ignored. So a server has to be in the list to receive players.
 The game does not check a server's key: it has no signature code, and trusts the list and the address. A server of the
 player's own (`EMOTIONALSENSE_METRO_SERVER`) is followed to its neighbours, internal and blocked addresses still refused.
-
-**Closed network:** a local file with `"private": true` also allows private and loopback addresses.
-It is ignored in a list from the network.
 
 ## Ports
 Neighbours are answered at the address their packets come from, so **the outgoing port must be the
@@ -45,7 +67,9 @@ server behaves as before.
 
 ## Risks
 - The owner of a server sees the IP of whoever connects to it, and can read and alter the matches on it.
-  Any server can join the mesh and advertise rooms.
+  Only approved keys join, and the game only goes to the list's addresses, but approval is trust in the owner.
+- The key is the server's identity: whoever copies the `key` file can pose as that server. Take it out of the list.
+- The version a server says is its own word.
 - A server can copy another's rooms and advertise them as its own.
 - Whoever has many IPs can take the 48 places not kept for the list's entries.
 - With much packet loss another server's rooms may leave the list for some seconds and come back.

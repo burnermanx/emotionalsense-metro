@@ -14,6 +14,7 @@ from outside whether it worked. See [At home](#at-home).
 
     docker compose exec metro-server /metro-server status   # "ok" and the counts
     docker compose exec metro-server /metro-server key      # this server's public key
+    docker compose exec metro-server /metro-server check <host:port> <key>   # tests another server: MESH.md
     docker compose logs metro-server                        # a line a minute, when something changed
     docker compose down
 

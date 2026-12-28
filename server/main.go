@@ -346,8 +346,19 @@ func main() {
 			os.Exit(1) // loadKey said why
 		}
 		fmt.Printf("%x\n", priv.Public())
+	case len(os.Args) == 4 && os.Args[1] == "check":
+		path, pathErr := keyFile()
+		priv, _, err := loadKey(path, pathErr)
+		if err != nil {
+			log.Fatal(err)
+		}
+		code, err := runCheck(os.Args[2], os.Args[3], priv, 5*time.Second, os.Stdout)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		os.Exit(code)
 	default:
-		fmt.Fprintln(os.Stderr, "usage: metro-server [status | key]")
+		fmt.Fprintln(os.Stderr, "usage: metro-server [status | key | check <host:port> <key>]")
 		os.Exit(2)
 	}
 }

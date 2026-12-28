@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"flag"
-	"net"
 	"net/netip"
 	"testing"
 	"time"
@@ -18,91 +17,10 @@ var (
 	natExpect = flag.String("nat-expect", "direct", "direct or moved")
 )
 
-type natPacket struct {
-	p    []byte
-	from netip.AddrPort
-}
-
-// natPlayer is a player with one socket for every server.
-type natPlayer struct {
-	t    *testing.T
-	conn *net.UDPConn
-	in   chan natPacket
-}
-
-type natSession struct {
-	server netip.AddrPort
-	token  []byte
-}
-
-func (c *natPlayer) send(to netip.AddrPort, p []byte) { c.conn.WriteToUDPAddrPort(p, to) }
-
-// wait calls resend every interval until got accepts a packet or the time is over.
-func (c *natPlayer) wait(limit, interval time.Duration, resend func(), got func(kind byte, key, body []byte, from netip.AddrPort) bool) bool {
-	end := time.After(limit)
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
-	resend()
-	for {
-		select {
-		case <-end:
-			return false
-		case <-tick.C:
-			resend()
-		case in := <-c.in:
-			if kind, key, body, ok := parse(in.p); ok && got(kind, key, body, in.from) {
-				return true
-			}
-		}
-	}
-}
-
-// on accepts a packet of a kind for a session.
-func (s *natSession) on(kind byte, got func(body []byte) bool) func(byte, []byte, []byte, netip.AddrPort) bool {
-	return func(k byte, key, body []byte, from netip.AddrPort) bool {
-		return k == kind && from == s.server && bytes.Equal(key, s.token) && got(body)
-	}
-}
-
-// open does HELLO and OPEN; also meet goes with every HELLO.
-func (c *natPlayer) open(server netip.AddrPort, limit time.Duration, meet func()) *natSession {
-	s := &natSession{server: server, token: make([]byte, keyLen)}
-	rand.Read(s.token)
-	var cookie []byte
-	if !c.wait(limit, 500*time.Millisecond, func() {
-		meet()
-		c.send(server, packet(kindHello, s.token, make([]byte, 16)))
-	}, s.on(kindChallenge, func(b []byte) bool { cookie = bytes.Clone(b); return true })) {
-		return nil
-	}
-	var token []byte
-	if !c.wait(5*time.Second, 500*time.Millisecond, func() { c.send(server, packet(kindOpen, s.token, append(cookie, 1))) },
-		s.on(kindWelcome, func(b []byte) bool { token = bytes.Clone(b); return true })) {
-		return nil
-	}
-	s.token = token
-	return s
-}
-
-// enter repeats a HOST or ENTER until the STATE shows the role.
-func (c *natPlayer) enter(s *natSession, limit time.Duration, kind byte, body []byte, role byte, also func()) (state []byte) {
-	c.wait(limit, 500*time.Millisecond, func() {
-		also()
-		c.send(s.server, packet(kind, s.token, body))
-	}, s.on(kindState, func(b []byte) bool {
-		if b[2] != role {
-			return false
-		}
-		state = bytes.Clone(b)
-		return true
-	}))
-	return state
-}
-
 const natData = 100
 
 // exchange sends and receives natData packets of DATA; the owner starts at the guest's first.
-func (c *natPlayer) exchange(s *natSession, mine, theirs byte, started bool, seen map[byte]bool) {
+func (c *natPlayer) exchange(t *testing.T, s *natSession, mine, theirs byte, started bool, seen map[byte]bool) {
 	sent, after := 0, 0
 	if !c.wait(20*time.Second, 10*time.Millisecond, func() {
 		if started && sent < natData {
@@ -121,7 +39,7 @@ func (c *natPlayer) exchange(s *natSession, mine, theirs byte, started bool, see
 		// a second more, so that the server passes the last ones on
 		return len(seen) == natData && sent == natData && after > 100
 	}) && (len(seen) != natData || sent != natData) {
-		c.t.Fatalf("DATA: sent %d, received %d", sent, len(seen))
+		t.Fatalf("DATA: sent %d, received %d", sent, len(seen))
 	}
 }
 
@@ -133,22 +51,11 @@ func TestNatPlayer(t *testing.T) {
 	}
 	server := netip.MustParseAddrPort(*natServer)
 	entry := netip.MustParseAddrPort(*natEntry)
-	conn, err := net.ListenUDP("udp4", &net.UDPAddr{})
+	c, err := newNatPlayer()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
-	c := &natPlayer{t, conn, make(chan natPacket, 1024)}
-	go func() {
-		b := make([]byte, 2048)
-		for {
-			n, from, err := conn.ReadFromUDPAddrPort(b)
-			if err != nil {
-				return
-			}
-			c.in <- natPacket{bytes.Clone(b[:n]), netip.AddrPortFrom(from.Addr().Unmap(), from.Port())}
-		}
-	}()
+	defer c.conn.Close()
 	s := c.open(server, 10*time.Second, func() {})
 	if s == nil {
 		t.Fatal("no session")
@@ -204,7 +111,7 @@ func TestNatPlayer(t *testing.T) {
 				t.Fatal("the guest did not follow")
 			}
 		}
-		c.exchange(s, 'o', 'g', true, seen)
+		c.exchange(t, s, 'o', 'g', true, seen)
 		if result != *natExpect {
 			t.Fatal(result, "instead of", *natExpect)
 		}
@@ -252,7 +159,7 @@ func TestNatPlayer(t *testing.T) {
 	} else if c.enter(there, 10*time.Second, kindEnter, ref, roleGuest, ping) == nil {
 		t.Fatal("could not enter")
 	}
-	c.exchange(there, 'g', 'o', true, map[byte]bool{})
+	c.exchange(t, there, 'g', 'o', true, map[byte]bool{})
 	if result != *natExpect {
 		t.Fatal(result, "instead of", *natExpect)
 	}
