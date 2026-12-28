@@ -135,6 +135,12 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   on Black Square, its Install Data instead of Season 2) and `NET_RULE_ALL_SONGS`: the room lists every song whatever the
   player level (the game hides the songs whose NM level is above a limit set by it; the level shown and saved does not
   change; log `net: song list level=L songs=N mode=M`), so a build without the rule is told "another version".
+- **Mixed room (CE only):** a difference in Link Charts alone does not refuse the room. The guest's byte of rules also goes
+  in the join request. While the two are paired, the side that has the charts (Black Square prepared and `link_charts` on)
+  closes the added columns (level 0, which the game's column key skips) and reads the corrected charts from the CE disc
+  again; if the owner is on a closed column it goes back to NM as a key press would, and both sides show why. Everything
+  returns when the pair ends. Log: `link charts: rival without the Link Disc: N of M charts closed, K swapped for the disc's`,
+  `link charts: Link Disc back: ...`, `net: song S column C closed, back to NM`.
   A room that differs, or one of another protocol version, is not listed or joined: a box in the game says what differs
   (once per search) and the log has `net: room refused: ...`. Unlocked songs, saves and file contents are not compared.
 - **Autoplay** (`EMOTIONALSENSE_METRO_AUTOPLAY=1`) does nothing while the Network is open (`autoplay: off in the
