@@ -1918,7 +1918,7 @@ void metro_hle_register(void) {
     psp_hle_register(0xEA3C6108, "sceNetAdhocMatching", "sceNetAdhocMatchingCancelTarget", hle_ok);
     psp_hle_register(0xB58E61B7, "sceNetAdhocMatching", "sceNetAdhocMatchingSetHelloOpt",  hle_ok);
     psp_hle_register(0xC58BCD9E, "sceNetAdhocMatching", "sceNetAdhocMatchingGetMembers",   hle_ok);
-    metro_net_register();   /* replaces the stubs above when EMOTIONALSENSE_METRO_NET is set */
+    metro_net_register();   /* replaces the stubs above, unless the network is off (see metro_net_register) */
 
     /* sceLibFont */
     psp_hle_register(0x67F17ED7, "sceLibFont", "sceFontNewLib",            hle_FontNewLib);

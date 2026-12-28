@@ -104,7 +104,7 @@ no pre-generated masks.
   | Network | Rival lane (`rival_lane`) | On, Original | yes |
   | Network | Response time (`net_rtt`: `NN ms` in a corner of the room and the song) | Off, On | yes |
 
-  The Network tab exists where the edition has a network (`METRO_NET_LIST_COUNT`) and not on Android. On the typing screens
+  The Network tab exists where the edition has a network (`METRO_NET_LIST_COUNT`, where the network is on by default) and not on Android. On the typing screens
   Up/Down change the cell, Left/Right move, OK saves, Back leaves as it was; a keyboard types directly (`;` is `:`). A value
   that is not valid shows a sentence and is not written.
 

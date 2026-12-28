@@ -169,6 +169,7 @@ Rotas determinísticas contendo apenas sequências `vblank:mascara_botoes:duraca
 O script `scripts/check_scripts.sh`:
 - Recusa rodar se `METRO_CHECK_DATA` apontar para `psp-files/` ou para a pasta padrão do usuário (`~/.local/share/emotionalsense-metro`), para uma `EmotionalSense-Metro-data/` ou para uma `recompdata/`.
 - Cria sempre uma cópia temporária descartável (`ln -s disc module`, cópia de `disc_lba.txt`, `ms/` isolado).
+- Roda com `EMOTIONALSENSE_METRO_NET=off`. As rotas `net_menu` e `bs_net_menu` usam o padrão (variável ausente), só dentro de uma rede isolada (`unshare -Urn`; sem ela, são puladas): entram no Network, cancelam a janela e voltam ao menu.
 - Executa em modo headless (`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy`, `--renderer null` por padrão) e exige `bad_mem=0`, `dispatch_misses=0`, zero ocorrências de `(unimplemented)` e exit status 0 em todas as rotas.
 
 ```bash

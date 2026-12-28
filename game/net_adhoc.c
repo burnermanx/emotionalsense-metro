@@ -1246,7 +1246,15 @@ void METRO_WRAP(METRO_FN_NET_SONGLIST)(void) {
 
 void metro_net_register(void) {
     const char *v = getenv("EMOTIONALSENSE_METRO_NET");
-    if (!v || !*v || !strcmp(v, "off")) return;
+#ifdef __ANDROID__
+    if (!v || !*v) {   /* not on Android yet */
+        psp_log("net: network stays off on Android\n");
+        return;
+    }
+#else
+    if (!v || !*v) v = "menu";   /* on by default: nothing opens a socket before the player enters Network */
+#endif
+    if (!strcmp(v, "off")) return;
 #ifndef METRO_NET_LIST_COUNT
     psp_log("net: no message table for this edition, network stays off\n");
     return;

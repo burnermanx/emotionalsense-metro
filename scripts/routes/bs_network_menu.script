@@ -1,7 +1,7 @@
-# Black Square: title -> Network menu. Needs EMOTIONALSENSE_METRO_NET (without it, entering Network freezes the game),
-# so it is not part of check_scripts.sh.
+# Black Square: title -> Network menu -> cancel -> menu. Run with EMOTIONALSENSE_METRO_NET unset, in an isolated network.
 120:0008:6
 160:2000:6
 360:0020:6
 440:0020:6
 520:2000:6
+800:4000:6

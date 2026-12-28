@@ -38,19 +38,19 @@ Two choices: **Open folder** (opens the report's folder in the file manager) and
 
 `<data>/logs/sync.log`, always written, truncated at each run: for every song, at 1, 2, 4... 32 s (and 2 s after a pause), how long the note clock ran against what each audio channel played (`behind`, ms), the silence the channel got because it ran dry, and what was queued. Compare a good start with a bad one.
 
-## Network mode prototype (test only)
+## Network mode
 
 `game/net_adhoc.c` and `game/net_link.c` stand in for the PSP's ad hoc libraries over UDP, so two machines on the same
 local network (or two instances on one computer) can play the Network mode of the Clazziquai Edition or of Black Square
-(KR), each only with itself. Not a finished
-feature: off unless the variable is set, no launcher option, no warning to the player.
+(KR), each only with itself. On by default on the
+PC: nothing opens a socket before the player enters Network, and the sockets are closed on leaving. Off on Android.
 
 - `EMOTIONALSENSE_METRO_NET=lan` uses the private network the computer is on (IPv4); `=local` only 127.0.0.0/8, for
-  two instances on one computer (each needs its own data folder). `=off` is the same as unset: the single-player stubs
-  stay as before.
+  two instances on one computer (each needs its own data folder). `=off` keeps the single-player
+  stubs, in which choosing Network in the game's menu leads nowhere (for tests that must not open a socket).
 - `launcher.json` also has `net_name`, `net_server`, `rival_lane`, `net_rtt` and `net_ip_ok` (the first four also in the Network tab of the options).
   `EMOTIONALSENSE_METRO_SERVER`, `_SERVERS` and `_RIVAL` win over it; it is read again when the network window opens.
-- `EMOTIONALSENSE_METRO_NET=menu` shows a window when the game opens its network dialog: **Local network** (the same as
+- `EMOTIONALSENSE_METRO_NET=menu` (the same as unset on the PC) shows a window when the game opens its network dialog: **Local network** (the same as
   `lan`) or **Online**, through our server (`server/`). The server's address comes from
   `EMOTIONALSENSE_METRO_SERVER=<IPv4>:<port>` or from a server list (next item); there is no public server, so without
   either Online only says that none is configured. Neither player sends anything to the other's address. Without linked
@@ -156,8 +156,8 @@ feature: off unless the variable is set, no launcher option, no warning to the p
   one instance with `=lan` in each, and on both ends add, for example,
   `tc qdisc add dev <veth> root netem delay 50ms 10ms loss 5% duplicate 5%` (the delay is one way).
 - **Black Square:** the three play options (wrong key, green notes, analog intro) do nothing in a Network match
-  (`docs/bs-play-options.md`). `scripts/routes/bs_network_menu.script` walks from the title to the Network menu; it needs
-  the variable, so it is not part of the script battery.
+  (`docs/bs-play-options.md`). `scripts/routes/bs_network_menu.script` walks from the title to the Network menu and cancels the
+  window; the battery runs it and `net_menu.script` (CE) with the variable unset, inside `unshare -Urn`.
 - **The rival's panel (both editions):** in a match it is drawn tall and on the right on both machines, with the
   guest's own values on the left (`game/rival_panel.c`, `tests/test_rival_panel.c`).
   `EMOTIONALSENSE_METRO_RIVAL=original` draws it as the disc does, and also stops this side from sending the score and
