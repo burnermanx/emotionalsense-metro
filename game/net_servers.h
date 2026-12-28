@@ -1,0 +1,40 @@
+/* net_servers.c -- the server list (server/MESH.md; the rules are those of server/mesh_list.go) and which server to try.
+ * Pure: no socket, no file, no clock, no psprecomp. */
+#ifndef METRO_NET_SERVERS_H
+#define METRO_NET_SERVERS_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "net_link.h"   /* net_addr, host order */
+
+#define METRO_LIST_BYTES   (64 * 1024)
+#define METRO_SERVERS_MAX  16
+#define METRO_BLOCKED_MAX  1024
+#define METRO_FAILED_MS    60000u
+
+typedef struct {
+    int nservers, nblocked;
+    int private_;   /* "private": true -- only a local file may have it honoured: the caller's job */
+    struct { char host[254]; uint16_t port; } server[METRO_SERVERS_MAX];
+    struct { uint32_t net; uint8_t bits; } blocked[METRO_BLOCKED_MAX];
+} metro_server_list;
+
+/* 1: the whole file was good. 0: *out is empty */
+int metro_servers_parse(const uint8_t *data, size_t n, metro_server_list *out);
+
+/* may we send to this address? list (NULL: none): its blocks count too. private_: home and loopback ranges are allowed */
+int metro_servers_usable(const metro_server_list *list, uint32_t ip, uint16_t port, int private_);
+
+/* who to try: the addresses of the list and, behind them, those learned from servers */
+typedef struct {
+    int n[2];   /* [0]: the list, [1]: the reserve */
+    struct { net_addr a; uint8_t failed; uint32_t at; } c[2][METRO_SERVERS_MAX];
+} metro_candidates;
+
+void metro_candidates_add(metro_candidates *m, int reserve, net_addr a);   /* repeated and above 16: ignored */
+void metro_candidates_failed(metro_candidates *m, net_addr a, uint32_t now);
+/* the list's that did not fail in the last 60 s; none: the reserve's; none: all of them again. Returns how many */
+int metro_candidates_get(const metro_candidates *m, uint32_t now, net_addr out[2 * METRO_SERVERS_MAX]);
+
+#endif

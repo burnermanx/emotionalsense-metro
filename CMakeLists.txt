@@ -97,6 +97,14 @@ add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
     endif()
     add_test(NAME net_mtrs COMMAND test_net_mtrs)
 
+    add_executable(test_net_servers tests/test_net_servers.c game/net_servers.c)
+    target_include_directories(test_net_servers PRIVATE game)
+    if(NOT MSVC)
+        target_compile_options(test_net_servers PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
+        target_link_options(test_net_servers PRIVATE -fsanitize=address,undefined)
+    endif()
+    add_test(NAME net_servers COMMAND test_net_servers)
+
     add_executable(test_net_rel tests/test_net_rel.c game/net_rel.c)
     add_test(NAME net_rel COMMAND test_net_rel)
 
