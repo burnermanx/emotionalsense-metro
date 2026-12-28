@@ -135,6 +135,7 @@
     X("The servers and your opponent", "Os servidores e o seu adversário", "Los servidores y tu rival", "各サーバーと対戦相手に", "서버들과 상대방이") \
     X("will see your IP address.", "verão o seu endereço IP.", "verán tu dirección IP.", "あなたのIPアドレスが見えます。", "당신의 IP 주소를 보게 됩니다.") \
     X("Servers from the official list.", "Servidores da lista oficial.", "Servidores de la lista oficial.", "公式リストのサーバー", "공식 목록의 서버") \
+    X("No Link Disc charts: one player has no Black Square.", "Sem as dificuldades do Link Disc: um dos dois não tem o Black Square.", "Sin las dificultades del Link Disc: uno de los dos no tiene Black Square.", "リンクディスクの譜面なし：片方にBlack Squareがありません。", "링크 디스크 채보 없음: 한쪽에 Black Square가 없습니다.") \
     X("Room code:", "Código da sala:", "Código de la sala:", "部屋コード：", "방 코드:") \
     X("Online", "Online", "En línea", "オンライン", "온라인") \
     X("Connecting to the server...", "Conectando ao servidor...", "Conectando con el servidor...", "サーバーに接続中...", "서버에 연결 중...") \

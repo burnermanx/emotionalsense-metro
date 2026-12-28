@@ -202,8 +202,8 @@ static int on(int i) { const net_addr a = metro_net_link_server(), b = at(i); re
 
 static void join(void) {
     const net_addr to = { room, 1 };
-    static const uint8_t secret[NET_SECRET] = { 9 };
-    metro_net_link_send(&to, NL_JOIN, secret, secret, NET_SECRET);
+    static const uint8_t secret[NET_SECRET + 1] = { 9 };   /* the secret and the rules byte */
+    metro_net_link_send(&to, NL_JOIN, secret, secret, NET_SECRET + 1);
 }
 
 static void race(void) {

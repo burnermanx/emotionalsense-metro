@@ -25,7 +25,7 @@ typedef struct {
     uint8_t kind;
     uint16_t len;
     const uint8_t *mac, *secret;
-    const uint8_t *data;   /* NL_HELLO: the rules byte (NET_RULE_*) and the room data; NL_JOIN, NL_ACCEPT: a new secret; NL_PDP, NL_PDPR: number, ports (NET_PDP_HEAD), game bytes */
+    const uint8_t *data;   /* NL_HELLO: the rules byte (NET_RULE_*) and the room data; NL_JOIN, NL_ACCEPT: a new secret (NL_JOIN: then the guest's rules byte); NL_PDP, NL_PDPR: number, ports (NET_PDP_HEAD), game bytes */
 } net_msg;
 
 typedef struct { uint32_t ip; uint16_t port; } net_addr;   /* host order */

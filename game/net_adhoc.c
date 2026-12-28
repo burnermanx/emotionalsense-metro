@@ -76,9 +76,9 @@ static int g_pdp_head, g_pdp_count;
 
 static struct { uint32_t mode, handler, last_hello, last_ping; int created, running, optlen; uint8_t opt[NET_OPT_MAX], room[NET_SECRET]; } g_match;
 /* who has been heard: the rooms (guest) or the requests to join ours (owner). secret: the room's, or the requester's */
-static struct known { int used; uint8_t mac[6], secret[NET_SECRET]; net_addr addr; uint32_t seen, told; } g_known[KNOWN];
+static struct known { int used; uint8_t mac[6], secret[NET_SECRET]; net_addr addr; uint32_t seen, told; uint8_t rules; } g_known[KNOWN];
 /* the one on the other side. tx goes in our packets, rx must come in theirs */
-static struct { int state; uint8_t mac[6], tx[NET_SECRET], rx[NET_SECRET]; net_addr addr; uint32_t seen, window, count, asked, joined; } g_pair;
+static struct { int state; uint8_t mac[6], tx[NET_SECRET], rx[NET_SECRET]; net_addr addr; uint32_t seen, window, count, asked, joined; uint8_t rules; } g_pair;   /* rules: the other side's NET_RULE_* */
 static net_rel g_rel;
 static net_rtt g_rtt;
 static net_live g_live;                        /* our score and combo, repeated every vblank of a match */
@@ -178,6 +178,14 @@ static struct known *remember(const net_msg *m, const net_addr *from, const uint
 }
 
 static void pair_send(uint8_t kind, const void *data, int len) { metro_net_link_send(&g_pair.addr, kind, g_pair.tx, data, len); }
+
+/* the request to join carries our secret and our rules */
+static void join_send(void) {
+    uint8_t b[NET_SECRET + 1];
+    memcpy(b, g_pair.rx, NET_SECRET);
+    b[NET_SECRET] = (uint8_t)g_rules;
+    pair_send(NL_JOIN, b, sizeof b);
+}
 
 /* CANCEL or BYE */
 static void send_leave(const net_addr *to, uint8_t kind, const uint8_t *secret) {
@@ -304,8 +312,10 @@ static void from_stranger(const net_msg *m, const net_addr *from) {
     if (m->kind == NL_HELLO && g_match.mode == 2) {
         const char *why = metro_net_hello_check(m->data + 1, m->len - 1);   /* the game's part: the rules byte is ours */
         if (why) { refused(why); return; }
-        if (m->data[0] != g_rules) { incompatible(m->data[0] ^ g_rules); return; }
+        const unsigned diff = (m->data[0] ^ g_rules) & ~NET_RULE_LINK_CHARTS;   /* the Link Disc's charts: a mixed room */
+        if (diff) { incompatible(diff); return; }
         struct known *k = remember(m, from, m->secret);
+        if (k) k->rules = m->data[0];
         if (k && k->seen - k->told >= HELLO_MS / 2u) {   /* a flood of notices must not fill the event queue */
             k->told = k->seen;
             push_event(EV_HELLO, k->mac, m->data + 1, m->len - 1);
@@ -323,6 +333,7 @@ static void from_stranger(const net_msg *m, const net_addr *from) {
         int asked = old && !memcmp(old->secret, m->data, NET_SECRET);
         if (old && !asked && now_ms() - old->told < HELLO_MS) return;   /* the next repeat brings it */
         struct known *k = remember(m, from, m->data);
+        if (k) k->rules = m->data[NET_SECRET];
         if (k && !asked) {
             k->told = k->seen;
             push_event(EV_REQUEST, k->mac, NULL, 0);
@@ -655,6 +666,49 @@ static void online_check(uint32_t t) {
     }
 }
 
+/* A room with and without the Black Square: whoever has the Link Disc's charts leaves them aside while the two are together. */
+#ifdef METRO_NET_SELECT
+/* a guest function, called from the host between two of the guest's frames */
+static uint32_t room_call(uint32_t fn, uint32_t a0, uint32_t a1, uint32_t a2) {
+    if (!psp_lookup(fn)) return 0;
+    const psp_cpu_state saved = psp_cpu;
+    psp_cpu.r[PSP_REG_A0] = a0;
+    psp_cpu.r[PSP_REG_A1] = a1;
+    psp_cpu.r[PSP_REG_A2] = a2;
+    psp_cpu.r[PSP_REG_SP] = (psp_cpu.r[PSP_REG_SP] - 64u) & ~15u;
+    psp_cpu.r[PSP_REG_RA] = 0;
+    psp_call_from_host(fn);
+    const uint32_t v0 = psp_cpu.r[PSP_REG_V0];
+    psp_cpu = saved;
+    return v0;
+}
+#endif
+
+static void mixed_room(void) {   /* only CE has Link Disc charts to close */
+#ifdef METRO_NET_SELECT
+    const int differ = g_pair.state == P_MEMBER && ((g_pair.rules ^ g_rules) & NET_RULE_LINK_CHARTS);
+    const uint32_t scene = psp_read32(METRO_SCENE_WORD);
+    metro_link_charts_room(differ && (g_rules & NET_RULE_LINK_CHARTS));
+    metro_dialog_net_disc(differ && scene == METRO_SCENE_NETWORK_ROOM);
+    if (!differ || g_match.mode != 1 || scene != METRO_SCENE_NETWORK_ROOM || psp_read32(METRO_SCENE_NEXT_WORD) != 0x1Eu) return;
+    const uint32_t obj = psp_read32(METRO_SCENE_TABLE + 4u * METRO_SCENE_NETWORK_ROOM), sel = METRO_NET_SELECT;
+    if (!obj || psp_read8(obj + 2497u)) return;   /* not while the key mode is being picked */
+    const uint32_t slot = psp_read32(sel + 1032u), mode = psp_read8(sel + 1028u), col = psp_read32(sel + 1036u);
+    if (slot >= 51u || mode > 4u || !col || col > 3u) return;
+    const uint32_t song = psp_read32(sel + 20u * slot);
+    if (song >= psp_read32(METRO_NET_SONG_COUNT)) return;
+    const uint32_t entry = METRO_NET_LEVELS + song * METRO_NET_LEVELS_STRIDE;
+    if (psp_read8(entry + (col == 3u ? 66u : 40u + 3u * mode + col))) return;
+    /* the owner is on a chart the rival does not have: back to NM, then what a press does */
+    psp_log("net: song %u column %u closed, back to NM\n", (unsigned)song, (unsigned)col);
+    const uint32_t before = room_call(METRO_NET_ROOM_TAG, sel, 0, 0);
+    psp_write32(sel + 1036u, 0);
+    room_call(METRO_NET_ROOM_ANIM, obj, before, room_call(METRO_NET_ROOM_TAG, sel, 0, 0));
+    room_call(METRO_NET_ROOM_SEND, obj, 0, 0);
+    room_call(METRO_NET_ROOM_DRAW, obj, 0, 0);
+#endif
+}
+
 void metro_net_tick(void) {
     static int busy;
     if (!g_open || busy) return;
@@ -682,7 +736,7 @@ void metro_net_tick(void) {
         }
         if (g_pair.state == P_ASKED && t - g_pair.joined >= JOIN_MS && t - g_pair.asked < REQUEST_MS) {
             g_pair.joined = t;
-            pair_send(NL_JOIN, g_pair.rx, NET_SECRET);
+            join_send();
         }
         if (g_pair.state == P_MEMBER) {
             if (t - g_match.last_ping >= PING_MS) { g_match.last_ping = t; pair_send(NL_PING, NULL, 0); }
@@ -717,6 +771,7 @@ void metro_net_tick(void) {
         g_ev_count--;
         call_handler(event, mac, opt, optlen);
     }
+    mixed_room();
     const uint32_t scene = psp_read32(METRO_SCENE_WORD);
     /* the game asks for the clock only in the room: during the song the last value stays */
     metro_dialog_net_rtt(metro_net_opts()->rtt && g_pair.state == P_MEMBER && (scene == METRO_SCENE_NETWORK_ROOM || scene == METRO_SCENE_MAINGAME)
@@ -775,7 +830,7 @@ static void hle_NetInit(void) {
     psp_ret(0);
 }
 
-static void hle_NetTerm(void) { net_close(); psp_ret(0); }
+static void hle_NetTerm(void) { net_close(); metro_link_charts_room(0); metro_dialog_net_disc(0); psp_ret(0); }
 
 void metro_net_shutdown(void) { net_close(); }
 
@@ -964,6 +1019,7 @@ static void hle_MatchingSelectTarget(void) {   /* (id, mac, optLen, opt): a chil
     }
     memcpy(g_pair.mac, k->mac, 6);
     g_pair.addr = k->addr;
+    g_pair.rules = k->rules;
     g_pair.seen = g_pair.window = now_ms();
     g_pair.count = 0;
     g_pdp_head = g_pdp_count = 0;
@@ -984,7 +1040,7 @@ static void hle_MatchingSelectTarget(void) {   /* (id, mac, optLen, opt): a chil
         memcpy(g_pair.tx, k->secret, NET_SECRET);
         memcpy(g_pair.rx, fresh, NET_SECRET);
         g_pair.asked = g_pair.joined = g_pair.seen;
-        pair_send(NL_JOIN, fresh, NET_SECRET);
+        join_send();
     }
     psp_ret(0);
 }

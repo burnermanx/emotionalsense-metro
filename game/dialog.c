@@ -160,6 +160,7 @@ static int g_val[NOPT];             /* current value index; -1 until the first o
 static int g_run[NOPT];             /* the values this run of the game started with */
 static int g_val_init;
 static atomic_int g_rtt_ms = METRO_RTT_HIDDEN;
+static atomic_int g_disc_note;           /* the room is mixed: no Link Disc charts */
 static atomic_int g_menu, g_menu_sel;   /* METRO_MENU_*; the line chosen: 0 local network, 1 online, 2 enter a code */
 static code_entry g_entry;               /* the letters stay until the window closes */
 static atomic_int g_edit;                /* the options' typing screen: 1 the player name, 2 the own server */
@@ -1372,6 +1373,15 @@ static void text_halo(uint32_t *px, int w, int h, const char *s, int bold, float
     }
 }
 
+void metro_dialog_net_disc(int on) { atomic_store(&g_disc_note, on != 0); }
+
+/* at the bottom, where the Clazziquai Edition's room has nothing to read (the Black Square never shows it) */
+static void draw_disc_note(uint32_t *px, int w, int h) {
+    static const char *const t = "No Link Disc charts: one player has no Black Square.";
+    const float S = scale_of(w), em = 9.0f;
+    text_halo(px, w, h, t, 0, em, S, (float)w - 6.0f * S - text_width(t, 0, em * S), 29.0f * S);   /* top right, under the response time */
+}
+
 void metro_dialog_net_rtt(int ms) { atomic_store(&g_rtt_ms, ms < 0 ? ms : ms > 999 ? 1000 : ms); }
 
 /* the corner the room code uses: it is only there while nobody is in the room, this only with a rival */
@@ -1430,9 +1440,11 @@ static int dialog_draw(uint32_t *px, int w, int h) {
     if (atomic_load(&g_on_title)) { draw_title_extras(px, w, h); if (metro_switch_enabled) draw_switch_hint(px, w, h); return 1; }
     if (atomic_load(&g_on_link)) { draw_back_hint(px, w, h); return 1; }
     const int code = atomic_load(&g_code), ms = atomic_load(&g_rtt_ms);
+    const int disc = atomic_load(&g_disc_note);
     if (code) draw_code(px, w, h);
     if (ms != METRO_RTT_HIDDEN) draw_rtt(px, w, h, ms);
-    return code || ms != METRO_RTT_HIDDEN;
+    if (disc) draw_disc_note(px, w, h);
+    return code || ms != METRO_RTT_HIDDEN || disc;
 }
 
 static int dialog_overlay(uint32_t *px, int w, int h) {
@@ -1472,7 +1484,8 @@ static uint64_t dialog_gen_base(void) {
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
     if (!opt && !open && !title) {
         const int code = atomic_load(&g_code), ms = atomic_load(&g_rtt_ms);
-        if (ms != METRO_RTT_HIDDEN) return mix(0x277ull, (uint64_t)(unsigned)code << 32 | (uint64_t)(unsigned)(ms + 2)) | 1u;
+        const int disc = atomic_load(&g_disc_note);
+        if (ms != METRO_RTT_HIDDEN || disc) return mix(mix(0x277ull, (uint64_t)(unsigned)code << 32 | (uint64_t)(unsigned)(ms + 3)), (uint64_t)disc) | 1u;
         return code ? 0xC0DE0000ull | (uint64_t)code << 1 | 1u : 0;
     }
     uint64_t h = mix(14695981039346656037ull, (uint64_t)opt | (uint64_t)open << 1 | (uint64_t)title << 2);
@@ -1503,7 +1516,7 @@ void metro_dialog_init(const char *root) {
     atomic_store(&g_open, 0); atomic_store(&g_sel, 1); atomic_store(&g_opt_open, 0); atomic_store(&g_opt_req, 0); atomic_store(&g_on_title, 0); atomic_store(&g_on_link, 0); atomic_store(&g_note, 0);
     atomic_store(&g_menu, 0); atomic_store(&g_menu_sel, 0); g_menu_ans = g_menu_armed = g_menu_btns = 0;
     g_code_cap = 0; g_typed[0] = 0; memset(&g_entry, 0, sizeof g_entry);
-    atomic_store(&g_code, 0); atomic_store(&g_rtt_ms, METRO_RTT_HIDDEN);
+    atomic_store(&g_code, 0); atomic_store(&g_rtt_ms, METRO_RTT_HIDDEN); atomic_store(&g_disc_note, 0);
     atomic_store(&g_edit, 0); g_edit_bad = 0;
     atomic_store(&g_kb, 0); g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = g_kb_wait = 0;
     psp_window_capture(0); psp_window_pad_capture(0);
@@ -1549,6 +1562,7 @@ int metro_dialog_net_note(int note) { (void)note; return 0; }
 void metro_dialog_net_menu(int state) { (void)state; }
 void metro_dialog_net_code(const char *code) { (void)code; }
 void metro_dialog_net_rtt(int ms) { (void)ms; }
+void metro_dialog_net_disc(int on) { (void)on; }
 int metro_dialog_net_answer(void) { return METRO_ANSWER_LAN; }   /* no window in this build: the local network */
 const char *metro_dialog_net_typed(void) { return ""; }
 #endif

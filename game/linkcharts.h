@@ -11,3 +11,5 @@ unsigned metro_link_charts_rules(void);
 
 /* Library mode: free the virtual data.tpa/common_script buffers and files before the module is unloaded. Safe repeatedly. */
 void metro_link_charts_shutdown(void);
+/* A Network room with a rival who does not have them: 1 closes the Link Disc's added charts and gives back the disc's where it replaced one; 0 undoes it. */
+void metro_link_charts_room(int disc_only);

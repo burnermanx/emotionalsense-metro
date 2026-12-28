@@ -30,7 +30,7 @@ int main(void) {
     p[6] = NL_PDP; p[0] = 'X'; assert(!metro_net_parse(p, (size_t)n, 1, &m));
     assert(!BUILD(0, 0) && !BUILD(NL_ACK + 1, 0));
     assert(!BUILD(NL_PING, 1) && BUILD(NL_PING, 0) == NET_HEADER);
-    assert(!BUILD(NL_JOIN, 0) && BUILD(NL_JOIN, NET_SECRET) && !BUILD(NL_ACCEPT, NET_SECRET + 1));
+    assert(!BUILD(NL_JOIN, 0) && BUILD(NL_JOIN, NET_SECRET + 1) && !BUILD(NL_JOIN, NET_SECRET) && !BUILD(NL_ACCEPT, NET_SECRET + 1));
     assert(!BUILD(NL_HELLO, 0) && BUILD(NL_HELLO, 1) && BUILD(NL_HELLO, 1 + NET_OPT_MAX) && !BUILD(NL_HELLO, 2 + NET_OPT_MAX));
     /* another version's room notice: said so; anything shorter than the fixed bytes, another edition or kind, or ours is not */
     n = BUILD(NL_HELLO, 1 + NET_OPT_MAX);

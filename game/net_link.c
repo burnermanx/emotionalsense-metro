@@ -11,7 +11,8 @@ int metro_net_parse(const uint8_t *p, size_t n, uint8_t edition, net_msg *out) {
     if (len != n - NET_HEADER) return 0;
     switch (kind) {
     case NL_HELLO: if (len < 1 || len > 1 + NET_OPT_MAX) return 0; break;
-    case NL_JOIN: case NL_ACCEPT: if (len != NET_SECRET) return 0; break;
+    case NL_JOIN: if (len != NET_SECRET + 1) return 0; break;   /* and the guest's rules byte */
+    case NL_ACCEPT: if (len != NET_SECRET) return 0; break;
     case NL_CANCEL: case NL_BYE: case NL_PING: if (len != 0) return 0; break;
     case NL_PDP: case NL_PDPR: if (len < NET_PDP_HEAD + 1 || len > NET_PDP_HEAD + NET_DATA_MAX) return 0; break;
     case NL_ACK: if (len != 2) return 0; break;

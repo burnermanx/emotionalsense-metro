@@ -28,6 +28,14 @@
 #define METRO_NET_MODE_MAX         4             /* highest key mode of a room (0..4) */
 /* combo bonus (net_fair.c): gives it (a0 match, a1 own combo; with a1 = 0 it gives nothing), its table of 11 (combo, points) pairs,
  * and in the match my player number (0 owner) and the index of the next goal */
+#define METRO_NET_LEVELS           0x003EEA88u   /* the song table's levels: stride below; +40 NM, HD, MX for each of the 5 key modes, +66 RD */
+#define METRO_NET_LEVELS_STRIDE    67u
+/* The room's song selection and what its "next difficulty" key (0x0006C6DC) does after changing the column; $a0 = the room object */
+#define METRO_NET_SELECT           0x001A0750u   /* +20*slot song, +1028 u8 key mode, +1032 slot, +1036 column (0 NM, 1 HD, 2 MX, 3 RD) */
+#define METRO_NET_ROOM_TAG         0x000B6E70u   /* (selection) -> what the column change animates */
+#define METRO_NET_ROOM_ANIM        0x0006D7C0u   /* (room, old, new) */
+#define METRO_NET_ROOM_SEND        0x000725ECu   /* (room): tells the guest */
+#define METRO_NET_ROOM_DRAW        0x0006EE48u   /* (room) */
 #define METRO_FN_NET_BONUS         00047634
 #define METRO_NET_GOALS            0x00134A6Cu
 #define METRO_NET_OFF_PLAYER       91u

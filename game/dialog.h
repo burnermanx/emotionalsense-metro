@@ -41,6 +41,8 @@ void metro_dialog_net_code(const char *code);
 /* "NN ms" in a corner: the response time to the rival; -1: "-- ms" */
 #define METRO_RTT_HIDDEN (-2)
 void metro_dialog_net_rtt(int ms);
+/* the line that says the room has no Link Disc charts */
+void metro_dialog_net_disc(int on);
 
 /* The shell (shell/, round 37): on the title screen L asks for the Clazziquai Edition and R for the Black Square, when the shell turned it on
  * (both editions prepared, both saves there). metro_switch_request() is 0 (none), or the METRO_SWITCH_* asked; the host loop then returns. */
