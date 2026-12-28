@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.hardware.input.InputManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -372,7 +373,20 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         super.onPause()
     }
 
+    // Wi-Fi may drop packets not addressed to this device, which the local network search relies on
+    private var wifiLock: WifiManager.MulticastLock? = null
+
+    override fun onStart() {
+        super.onStart()
+        if (wifiLock == null) {
+            wifiLock = applicationContext.getSystemService(WifiManager::class.java)
+                ?.createMulticastLock("metro-net")?.apply { setReferenceCounted(false) }
+        }
+        wifiLock?.acquire()
+    }
+
     override fun onStop() {
+        wifiLock?.release()
         safeLeft()   // ends a Network match; not onPause, which also runs for a mere dialog over the game
         super.onStop()
     }
