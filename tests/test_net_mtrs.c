@@ -108,8 +108,16 @@ static void examples(void) {
     assert(give(&s, E_ERROR, 5) == MTRS_IN_NONE);
     memset(&s, 0, sizeof s);
     metro_mtrs_start(&s, 1, nonce, 0);
+    /* K_VERSION carries no key anyone must know: it counts only if no CHALLENGE comes until the deadline */
     give(&s, E_VERSION, 1);
+    assert(s.status == MTRS_CONNECTING);
+    (void)metro_mtrs_tick(&s, 6000, out);
     assert(s.status == MTRS_OTHER_VERSION);
+    metro_mtrs_start(&s, 1, nonce, 0);
+    give(&s, E_VERSION, 1);
+    give(&s, E_CHALLENGE, 2);
+    (void)metro_mtrs_tick(&s, 6000, out);
+    assert(s.status == MTRS_NO_ANSWER);
     up(&s);
     give(&s, E_VERSION, 1);
     assert(s.status == MTRS_UP);   /* only while connecting */

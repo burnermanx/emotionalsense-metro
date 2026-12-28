@@ -32,7 +32,7 @@ typedef struct {
 } mtrs_room;
 
 typedef struct {
-    int status, want, dirty, have_state, joined, heard, cookie_got;
+    int status, want, dirty, have_state, joined, heard, cookie_got, old_version;
     uint8_t edition, nonce[MTRS_KEY], token[MTRS_KEY], cookie[MTRS_KEY];
     uint32_t start, state_at, due_connect, due_ping, due_list, due_req, slot_since, want_room, next_num;
     uint16_t number, slot, kick;

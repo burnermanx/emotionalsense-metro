@@ -218,7 +218,7 @@ static int request(net_mtrs *s, uint8_t *out) {
 
 int metro_mtrs_tick(net_mtrs *s, uint32_t now, uint8_t out[MTRS_SEND_MAX]) {
     if (s->status == MTRS_CONNECTING) {
-        if (now - s->start >= CONNECT_MS) { s->status = MTRS_NO_ANSWER; return 0; }
+        if (now - s->start >= CONNECT_MS) { s->status = s->old_version && !s->cookie_got ? MTRS_OTHER_VERSION : MTRS_NO_ANSWER; return 0; }
         if (!due(now, s->due_connect)) return 0;
         if (s->cookie_got == 1) {   /* OPEN and then HELLO, both, so that one loss does not cost a whole turn */
             uint8_t body[MTRS_KEY + 1];
@@ -354,7 +354,7 @@ int metro_mtrs_input(net_mtrs *s, const uint8_t *p, size_t n, uint32_t now, cons
     const uint8_t kind = p[5], *key = p + 8, *b = p + MTRS_HEADER;
     if (s->status == MTRS_CONNECTING) {
         if (kind == K_VERSION) {
-            if (size == 2 && !memcmp(key, zero, MTRS_KEY)) s->status = MTRS_OTHER_VERSION;
+            if (size == 2 && !memcmp(key, zero, MTRS_KEY)) s->old_version = 1;   /* anyone can forge it: told only if no CHALLENGE comes */
             return MTRS_IN_NONE;
         }
         if (memcmp(key, s->nonce, MTRS_KEY)) return MTRS_IN_NONE;
