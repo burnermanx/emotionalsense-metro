@@ -22,6 +22,36 @@ The server's key is what the mesh knows it by: another server takes it only if t
 list or in that server's `METRO_TRUST`. It is kept in the `state` volume. **`docker compose down -v`
 deletes the key**, and the new one has to be approved again.
 
+## Update
+
+Get the new source, then, in its `server` folder:
+
+    docker compose up -d
+
+The image is built again and the key stays in the volume.
+
+## Keep a copy of the key
+
+    docker compose cp metro-server:/state/metro-server/key - > metro-server-key.tar
+
+Whoever has this file can pose as your server ([SECURITY.md](../SECURITY.md)): keep it private. To put it back,
+on a new machine or after `down -v`, start the server once, stop it and copy the file over the new key:
+
+    docker compose up -d
+    docker compose stop
+    docker compose cp - metro-server:/state/metro-server < metro-server-key.tar
+    docker compose start
+
+Without Docker, the key is the file `key` ([Variables](#variables) says where): copy it, and put it back with the
+server stopped.
+
+## A friend on your server
+
+Both players set **Own server**, in the Network tab of the game's options, to your server's address, then choose
+**Online** ([docs/network.md](../docs/network.md)). It is the IPv4 address and the port, such as
+`203.0.113.7:47310`: no host names and no IPv6. From outside your home, use your public IP address, and the UDP
+port has to reach your server ([At home](#at-home)). On your own network, use the server's local address.
+
 ## Variables
 
 Set them in the shell or in a `.env` file next to `compose.yml`.

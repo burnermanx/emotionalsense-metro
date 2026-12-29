@@ -15,6 +15,18 @@ talks to it directly. The protocol is in [PROTOCOL.md](PROTOCOL.md), "Between se
 `http://` is refused. A list from the network is read every 30 minutes (after a failure, 1 minute,
 doubling up to 30); the last good copy is kept, and until there is one the copy built into the program.
 
+The game does not read the project's list yet: its address is not filled in, so approving a server there does not
+bring it players.
+
+## Mesh version
+A number of the mesh's behaviour, `1` today. It is not the version of the player protocol (MTRS) nor of the game.
+It shows in the start log (`mesh version 1`), in `status` (`mesh_version`) and in `check`. A neighbour more than 2
+away is refused; a server that is the old one of the two writes `mesh: this server is too old for a neighbour
+(version 1, the neighbour has 4): update it`, once.
+
+**When it goes up:** by 1, in a release where the mesh's behaviour changed from the previous release. It is what
+the server says of itself, so it catches an old server, not a liar.
+
 ## servers.json
 ```json
 {"format": 1, "servers": [{"host": "metro.example.org", "port": 47310, "key": "<64 hex>"}], "blocked": ["203.0.113.7", "198.51.100.0/24"]}
@@ -68,7 +80,7 @@ server behaves as before.
 ## Risks
 - The owner of a server sees the IP of whoever connects to it, and can read and alter the matches on it.
   Only approved keys join, and the game only goes to the list's addresses, but approval is trust in the owner.
-- The key is the server's identity: whoever copies the `key` file can pose as that server. Take it out of the list.
+- The key is the server's identity: whoever copies the `key` file can pose as that server. What to do: [SECURITY.md](../SECURITY.md).
 - The version a server says is its own word.
 - A server can copy another's rooms and advertise them as its own.
 - Whoever has many IPs can take the 48 places not kept for the list's entries.

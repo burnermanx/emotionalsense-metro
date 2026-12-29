@@ -36,8 +36,9 @@ const (
 
 	prefixLen = 4 // of the code: which server
 
-	// meshVersion is added to by hand in each release that changes server/. A neighbour more than
-	// versionWindow away is refused. It is what the server says of itself: it catches an old one, not a liar.
+	// meshVersion is added to by hand, in a release where the mesh's behaviour changed from the
+	// previous release. A neighbour more than versionWindow away is refused. It is what the server says of
+	// itself: it catches an old one, not a liar.
 	meshVersion   = 1
 	versionWindow = 2
 )
