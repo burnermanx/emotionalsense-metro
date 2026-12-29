@@ -20,3 +20,8 @@
 { 0xed7ef856d02e2adfULL, 256,  64, 131, 36, 10,  7, 'r', 0 }, /* Pause menu speed slider: R shoulder pill */
 { 0x85636f6377358278ULL, 512, 512,  67, 451, 18, 18, 'x', 0 }, /* Arcade mode select: Cross (EXIT) */
 { 0x85636f6377358278ULL, 512, 512,  67, 471, 18, 18, 'o', 0 }, /* Arcade mode select: Circle (OK) */
+{ 0x50bce1831f8bc0c0ULL, 128,  64,   1,  1, 18, 18, 's', 0 }, /* Network room footer: Square */
+{ 0x50bce1831f8bc0c0ULL, 128,  64,  21,  1, 18, 18, 'x', 0 }, /* Network room footer: Cross */
+{ 0x50bce1831f8bc0c0ULL, 128,  64,  41,  1, 18, 18, 'o', 0 }, /* Network room footer: Circle */
+{ 0x50bce1831f8bc0c0ULL, 128,  64,   5, 26, 26,  7, 'E', 0 }, /* Network room footer: SELECT pill */
+{ 0x50bce1831f8bc0c0ULL, 128,  64,  44, 26, 22,  7, 'S', 0 }, /* Network room footer: START pill */

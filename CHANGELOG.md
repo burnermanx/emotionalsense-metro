@@ -14,6 +14,7 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- Black Square: the buttons at the bottom of the Network room now follow your controller, as the other screens do.
 - Auto Velocity now starts as Respect on a new install. An install that already saved "Original" keeps it; change it in OPTION or in the launcher.
 - The game's OPTION now opens one new screen with every option: the game's own (gear position, difficulty, language and the others) and the recomp's. It replaces the menu that SELECT opened.
 - SELECT on the title now takes you to OPTION, and the first time a box says the options moved there. The title keeps the "Press SELECT for options" hint.
