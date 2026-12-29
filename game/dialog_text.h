@@ -131,9 +131,9 @@
     X("Wait a minute and try again.", "Espere um minuto e tente de novo.", "Espera un minuto e inténtalo de nuevo.", "1分ほど待ってから再試行してください。", "1분 후 다시 시도하세요.") \
     X("This code is for another game.", "Esse código é de outro jogo.", "Ese código es de otro juego.", "別のゲームのコードです。", "다른 게임의 코드입니다.") \
     X("This room is on another server.", "Essa sala está em outro servidor.", "Esa sala está en otro servidor.", "別のサーバーの部屋です。", "다른 서버의 방입니다.") \
-    X("The server and your opponent", "O servidor e o seu adversário", "El servidor y tu rival", "サーバーと対戦相手に", "서버와 상대방이") \
-    X("The servers and your opponent", "Os servidores e o seu adversário", "Los servidores y tu rival", "各サーバーと対戦相手に", "서버들과 상대방이") \
-    X("will see your IP address.", "verão o seu endereço IP.", "verán tu dirección IP.", "あなたのIPアドレスが見えます。", "당신의 IP 주소를 보게 됩니다.") \
+    X("Your IP address is visible", "O seu endereço IP é visível", "Tu dirección IP será visible", "あなたのIPアドレスは", "당신의 IP 주소가") \
+    X("to the server.", "para o servidor.", "para el servidor.", "サーバーに表示されます。", "서버에 공개됩니다.") \
+    X("to the servers.", "para os servidores.", "para los servidores.", "各サーバーに表示されます。", "각 서버에 공개됩니다.") \
     X("Servers from the official list.", "Servidores da lista oficial.", "Servidores de la lista oficial.", "公式リストのサーバー", "공식 목록의 서버") \
     X("No Link Disc charts: one player has no Black Square.", "Sem as dificuldades do Link Disc: um dos dois não tem o Black Square.", "Sin las dificultades del Link Disc: uno de los dos no tiene Black Square.", "リンクディスクの譜面なし：片方にBlack Squareがありません。", "링크 디스크 채보 없음: 한쪽에 Black Square가 없습니다.") \
     X("Room code:", "Código da sala:", "Código de la sala:", "部屋コード：", "방 코드:") \

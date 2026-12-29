@@ -36,7 +36,7 @@ of those ports is free, the game goes back to the title without a message.
 3. Both open **Network** and choose **Online**.
 
 Before the first connection to a server, the game shows a notice about your IP address. Nothing is sent before
-you choose **OK**. The notice says that your opponent will see your IP address: online that is not so, see
+you choose **OK**. The notice says that the server will see your IP address; see
 [Who sees your IP address](#who-sees-your-ip-address).
 
 ### Private rooms and codes
@@ -81,7 +81,6 @@ RecompLauncher shows only **Rival lane** and **Response time**.
 - There is no public server, and the official server list is empty.
 - **Nothing is encrypted.** Whoever is on the path, the server's owner included, can read and change a match. Play
   on a network and on a server you trust.
-- The game's notice before going online says that your opponent will see your IP address. Online they do not.
 - A match ends after 15 seconds of silence from the other side. Leaving the app on Android ends it too.
 - The pause buttons do not pause a Network song, as on the PSP.
 - The rival's lane is partly guessed until news arrives; after a long network failure a note may stay as guessed.

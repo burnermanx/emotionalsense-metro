@@ -1331,8 +1331,8 @@ static void draw_menu(uint32_t *px, int w, int h) {
     if (menu == METRO_MENU_NOTICE) {
         const char *dest = metro_net_opts_dest();
         const int own = strcmp(dest, "list") != 0;
-        text_c(px, w, h, own ? "The server and your opponent" : "The servers and your opponent", METRO_DIALOG_BS, 12.0f, S, cx, top + 24.0f * S, DLG_INK, 1.0f);
-        text_c(px, w, h, "will see your IP address.", METRO_DIALOG_BS, 12.0f, S, cx, top + 41.0f * S, DLG_INK, 1.0f);
+        text_c(px, w, h, "Your IP address is visible", METRO_DIALOG_BS, 12.0f, S, cx, top + 24.0f * S, DLG_INK, 1.0f);
+        text_c(px, w, h, own ? "to the server." : "to the servers.", METRO_DIALOG_BS, 12.0f, S, cx, top + 41.0f * S, DLG_INK, 1.0f);
         text_c(px, w, h, own ? dest : "Servers from the official list.", 0, 9.0f, S, cx, top + 61.0f * S, DLG_DIM, 1.0f);
         for (int i = 0; i < 2; i++) {
             const float y = top + (87.0f + 29.0f * (float)i) * S;

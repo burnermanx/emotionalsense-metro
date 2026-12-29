@@ -21,7 +21,7 @@ numbers): they become the release notes on GitHub. The technical list under
 - **See your rival play:** a tall panel with a small lane, the keys held, the last judgment and the live score.
 - **Every song is open in the Network**, and nothing of that is saved. The game's original rules apply.
 - **New Network options:** your player name, your own server, the rival's lane and the response time.
-- Before you go online, the game shows a notice about your IP address. Read in the documentation who really sees it.
+- Before you go online, the game shows a notice about your IP address. Online, only the server sees it.
 - How to play, who can play together and what has not been tested yet are in [docs/network.md](docs/network.md).
 
 ### Network: game
