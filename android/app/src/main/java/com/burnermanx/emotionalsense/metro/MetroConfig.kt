@@ -27,7 +27,7 @@ object MetroConfig {
         "verbose" to false,
         "perf" to false,
         "trace_audio" to false,
-        "speed" to "original",
+        "speed" to "respect",
         "fever" to "respect",
         "score" to "respect",
         "judgment" to "respect",

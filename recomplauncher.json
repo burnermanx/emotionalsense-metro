@@ -75,7 +75,7 @@
         { "label": "Original", "set": { "speed": "\"original\"" } },
         { "label": "Respect", "set": { "speed": "\"respect\"" } }
       ],
-      "defaults": { "speed": "\"original\"" }
+      "defaults": { "speed": "\"respect\"" }
     },
     {
       "id": "fever", "label": "Fever mode", "group": "Gameplay",

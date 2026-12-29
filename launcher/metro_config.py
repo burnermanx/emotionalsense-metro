@@ -123,7 +123,7 @@ CONFIG_DEFAULTS: dict = {
     "verbose": False,         # --verbose / EMOTIONALSENSE_METRO_LOG=1
     "perf": False,            # EMOTIONALSENSE_METRO_PERF=1
     "trace_audio": False,     # EMOTIONALSENSE_METRO_TRACE_AUDIO=1
-    "speed": "original",      # original | respect (Auto Velocity; Club Tour always original)
+    "speed": "respect",       # original | respect (Auto Velocity; Club Tour always original)
     "fever": "respect",      # original | respect (Auto Fever, no lane speed-up)
     "score": "respect",      # original | respect (1,000,000-point score)
     "judgment": "respect",    # original | portable3 (wider MAX 100%) | respect (DJMAX Respect V windows); Club Tour always original

@@ -76,7 +76,7 @@ class TestConfigAndCli(unittest.TestCase):
     def test_respect_options(self):
         d = metro_config.validate_config({})
         # Round 66: the defaults are the Respect score and (CE-only) auto-fever; speed stays the PSP's
-        self.assertEqual((d["speed"], d["fever"], d["score"]), ("original", "respect", "respect"))
+        self.assertEqual((d["speed"], d["fever"], d["score"]), ("respect", "respect", "respect"))
         cfg = metro_config.validate_config({"speed": "respect", "fever": "bogus", "score": "respect"})
         self.assertEqual((cfg["speed"], cfg["fever"], cfg["score"]), ("respect", "respect", "respect"))
         cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg)
@@ -366,7 +366,7 @@ class TestRunGame(unittest.TestCase):
                     return metro_config.GAME_EXIT_RESTART
                 return 0
 
-            rc = metro_launcher.run_game(Path(td), metro_config.load_config(Path(td)), ["--frames", "5"], call=fake)
+            rc = metro_launcher.run_game(Path(td), {**metro_config.load_config(Path(td)), "speed": "original"}, ["--frames", "5"], call=fake)
             self.assertEqual(rc, 0)
             self.assertEqual(len(seen), 2)
             self.assertNotIn("--speed", seen[0][0])
