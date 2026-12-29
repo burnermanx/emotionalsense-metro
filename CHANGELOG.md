@@ -14,25 +14,61 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
-- Test aid, off by default: `EMOTIONALSENSE_METRO_NET=lan` (or `local`) lets two machines on the same network, or two instances on one computer, play the Clazziquai Edition's Network mode over UDP 47300-47309, only while the game is in Network (`docs/diagnostics.md`). It replaces `EMOTIONALSENSE_METRO_NET_ID`. Not a multiplayer feature yet.
-- That test mode now also plays Black Square (KR): two Black Square players, never with Clazziquai. Its play options (wrong key, green notes) stay off there, and two rooms with different Install Data do not meet. The controller buttons on its Network screens are not done yet.
-- That test mode checks every packet and room notice it receives (version, edition, type, size, sender and field ranges) before the game reads it.
-- In the Network both players now play by the game's original rules for Fever, score and judgment, as in the Club Tour. The Respect speed option (steps of 0.1) does work there, in the room and during the song, and each player chooses their own.
-- The Network screens show your controller's buttons instead of the PSP symbols.
-- The Network test mode resends what the network loses, so a bad connection no longer leaves the two players with different results. Both need this version.
-- In the Network test mode two players only meet if they have the same notes (Link Charts and Season 2) and the same version; if something differs, a box says what.
-- Autoplay does nothing in the Network, and leaving the app on Android during a match ends it and says so.
-- In a Network match the rival's score panel is now tall and on the right, on both machines.
-- In a Network match the rival's score now follows the game in real time.
-- In a Network match the rival's panel now has a small lane with the song's notes, the keys the rival holds, the last judgment, the combo and the notes missed or let go. Both players need this version.
-- In a Network match a combo bonus now goes only to whoever got there first, even on a slow connection. Both players need this version.
-- The source now has our own server for playing over the internet (`server/`, with a Docker image). No public server exists yet, and the game only uses it in the test mode below.
-- Test aid, off by default: `EMOTIONALSENSE_METRO_NET=menu` asks how to play when the game opens Network, on the local network or online through a server you run (`EMOTIONALSENSE_METRO_SERVER`, `docs/diagnostics.md`). Online, a private room shows a code and a friend enters it with that code. There is no public server yet.
-- In that test window, Online can also take a list of servers (`EMOTIONALSENSE_METRO_SERVERS`, `docs/diagnostics.md`): it uses the one that answers first, shows the rooms of the linked servers and can enter a room on another one, even one whose server cannot be reached from outside. There is no public server yet.
-- In the Network test mode, with a list of servers the game only talks to the addresses of the list (up to 32 servers): another server cannot send you somewhere else.
-- In the Network test mode, a lost or refused message no longer closes a room or changes the rival's score.
-- `metro-server check <host:port> <key>` tests a new server from outside before it goes on a list (`server/MESH.md`). It catches an outdated, broken or misconfigured server, not one set up in bad faith.
-- The game's network files are built with stack protection and fortified libc calls.
+- **Play the Network mode again, with two players**, in Clazziquai Edition and in Black Square, on PC and on Android.
+  It works on your local network, or over the internet through a server that you or a friend run. There is no public
+  server yet.
+- **Private rooms:** online, a room can be kept off the list and joined with its code.
+- **See your rival play:** a tall panel with a small lane, the keys held, the last judgment and the live score.
+- **Every song is open in the Network**, and nothing of that is saved. The game's original rules apply.
+- **New Network options:** your player name, your own server, the rival's lane and the response time.
+- Before you go online, the game shows a notice about your IP address. Read in the documentation who really sees it.
+- How to play, who can play together and what has not been tested yet are in [docs/network.md](docs/network.md).
+
+### Network: game
+
+- On by default on PC and on Android; no socket is opened before the player enters Network, and `EMOTIONALSENSE_METRO_NET`
+  takes `menu` (the default), `lan`, `local` or `off` (it replaces `EMOTIONALSENSE_METRO_NET_ID`). UDP 47300-47309 on the
+  local network (`docs/diagnostics.md`).
+- Black Square (KR) too: two Black Square players, never with Clazziquai. Its play options (wrong key, green notes) stay
+  off there, and rooms with different Install Data do not meet. Its Network screens still show the PSP's button symbols.
+- Players only meet with the same notes (Link Charts and Season 2) and the same version, and a box says what differs. A
+  Clazziquai room where only the Link Charts differ stays open, without the extra difficulties while the two are paired.
+- Every song is listed in the room whatever the player level; no save carries the temporary unlock.
+- Both players play by the disc's rules for Fever, score and judgment. The Respect speed system (steps of 0.1) does work,
+  in the room and during the song, each side with its own.
+- The rival's panel is tall and on the right on both machines, the score follows in real time, and the small lane shows
+  the notes, the keys held, the last judgment, the combo and the notes missed or let go. A combo bonus goes only to who
+  got there first.
+- The network resends what is lost, so a bad connection no longer leaves two different results.
+- A Network tab in the launcher, in the game's options and in the Android app: player name, own server, rival lane and
+  response time (the last two also in RecompLauncher). A profile name of 11 letters can now be challenged.
+- A notice about the IP address before going online for the first time to each destination.
+- Online takes an own server (`EMOTIONALSENSE_METRO_SERVER`) or a server list (`EMOTIONALSENSE_METRO_SERVERS`): it uses
+  the one that answers first, shows the rooms of linked servers and can enter a room on another one, even one that cannot
+  be reached from outside. The built-in address of the list is still empty.
+- With a server list the game only sends to the addresses of the list (up to 32 servers).
+- Every packet and room notice is checked before the game reads it. A rival's icon, name, key mode or chart that the game
+  cannot show is refused; a flood from a server, a forged "another version", a lost or refused message and a made-up song
+  time no longer stall, end or disturb a room or the score.
+- The Network screens of Clazziquai Edition show your controller's buttons.
+- Autoplay does nothing in the Network. Leaving the app on Android during a match ends it and says so.
+- Android: the touch buttons are more transparent in Network, and a multicast lock is held while the game is on screen.
+- The network files are built with stack protection and fortified libc calls.
+
+### Network: server
+
+- Our own server (`server/`, with a Docker image and `compose.yml`): sessions, rooms, private codes, relay, a port
+  opened on the home router (PCP, NAT-PMP, UPnP), hole punching, counts, `status` and OpenTelemetry metrics. No image is
+  published.
+- Linked servers (a mesh) share public rooms. Only approved keys are accepted (the list's, or `METRO_TRUST`);
+  `METRO_BLOCK` and per-address limits keep others out; the key is kept in a volume.
+- `metro-server check <host:port> <key>` tests a new server from outside before it goes on a list (`server/MESH.md`). It
+  catches an outdated, broken or misconfigured server, not one set up in bad faith.
+
+### Documentation and development
+
+- `docs/network.md` and `SECURITY.md`, with what to do if a server's key leaks.
+- Fuzzers for the network readers and the server, and the CI's Actions pinned by commit.
 
 ## [0.2.0] - 2026-12-26
 
