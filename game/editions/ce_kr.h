@@ -109,10 +109,11 @@
 #define METRO_SPEEDUI_SELDIG_KEY 0x49399157c3d80d37ull
 #define METRO_SPEEDUI_SELDIG_RECT 340, 8, 440, 36
 /* The Network room's two panels: the same box frame and digits */
-#define METRO_SPEEDUI_ROOM_FRAME_L 20, 150, 110, 195
-#define METRO_SPEEDUI_ROOM_DIG_L   36, 158, 100, 180
-#define METRO_SPEEDUI_ROOM_FRAME_R 370, 150, 460, 195
-#define METRO_SPEEDUI_ROOM_DIG_R   380, 158, 450, 180
+/* the box slides along its bar with the speed (left x 29..120, right from 365): the rects cover the whole run */
+#define METRO_SPEEDUI_ROOM_FRAME_L 20, 150, 130, 195
+#define METRO_SPEEDUI_ROOM_DIG_L   30, 158, 120, 180
+#define METRO_SPEEDUI_ROOM_FRAME_R 345, 150, 470, 195
+#define METRO_SPEEDUI_ROOM_DIG_R   355, 158, 465, 180
 #define METRO_SPEEDUI_HUDDIG_KEY 0x2a4ae07ac401adeaull
 #define METRO_SPEEDUI_HUDDIG_RECT 300, 24, 900, 60
 /* the digits of a Network song: left for the room's owner, right for the guest */
