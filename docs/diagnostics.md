@@ -87,9 +87,10 @@ PC: nothing opens a socket before the player enters Network, and the sockets are
   `net: server list: <host>:<port>` and `net: server at <address>`), `net: no room by this code (<n>)` (`MTRS_FIND` in `game/net_mtrs.h`: 3 no
   such room, 4 busy, 5 too many wrong codes, 6 another game, 7 on another server); the states are those of
   `game/net_mtrs.h`.
-- The Network plays by the disc's rules on both ends, whatever the Respect options say (`docs/respect-options.md`).
+- In the Network, Fever, score and judgment follow the disc's rules on both ends, whatever the Respect options say; the
+  Respect speed system does work, each side with its own (`docs/respect-options.md`).
 - Sockets exist only while the game is in Network and are closed when it leaves. Each session draws a new random
-  address. No outside server, no typed IP, no IPv6.
+  address. The local network uses no outside server and no typed IP; Online goes through a server (above). No IPv6.
 - **Ports:** UDP 47300 (room notices, shared by the instances) and the first free one of 47301 to 47309. A firewall
   has to let UDP 47300-47309 in from the local network. With none free, the game goes back from Network to the title
   without a message (the log says `net: no usable network or no free UDP port`).
@@ -103,8 +104,8 @@ PC: nothing opens a socket before the player enters Network, and the sockets are
   In a match, the score (`0F`) and combo (`10`) of the moment are also sent every vblank, as two copies of the game's
   own messages, not confirmed (the game sends each only about three times a second). They start with the game's first
   `0F` and stop one second after its last; from a `13`, `14` or `15` (GAME OVER, winner, end) until the next `0D` or
-  `0E`, none is sent and a `0F` or `10` that arrives late is discarded, so the result cannot change. The combo reaches
-  the other game but is not drawn on screen.
+  `0E`, none is sent and a `0F` or `10` that arrives late is discarded, so the result cannot change. The combo is drawn
+  in the rival's lane (below).
 - **Combo bonus:** in a match each bonus goes to one player, the one whose combo reached the goal earlier in the song
   (an exact tie goes to the room's owner). The game would give it to itself at once, so `game/net_fair.c` holds it: at a
   goal each side sends message `1A` (channel, `1A 00`, player, goal 0 to 10, song time as u32 little-endian;
@@ -178,4 +179,4 @@ PC: nothing opens a socket before the player enters Network, and the sockets are
   news is late by more than half a beat, the whole lane is drawn that much behind, moving there gradually. The combo is
   the value the game itself received from the rival, hidden at 0, outside the song and after the rival's GAME OVER.
   `EMOTIONALSENSE_METRO_RIVAL=original` turns it all off together with the tall panel, and this side sends no `1B`.
-- Without the variable, entering Network freezes the game (it did before this test mode too).
+- With `=off`, choosing Network in the game's menu leads nowhere, as before the mode existed.

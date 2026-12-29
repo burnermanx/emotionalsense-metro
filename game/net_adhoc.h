@@ -1,7 +1,6 @@
 /* net_adhoc.c -- the PSP's ad hoc functions (PDP, Matching, AdhocCtl) over net_link. The network mode:
- * on when EMOTIONALSENSE_METRO_NET=menu (a window asks "local network or online"), lan or local is set (not yet for players), otherwise the
- * single player stubs stay. Sockets are only
- * open between the game's sceNetInit and sceNetTerm. */
+ * on by default (EMOTIONALSENSE_METRO_NET=menu: a window asks "local network or online"); lan and local skip the window, off keeps the
+ * single player stubs. Sockets are only open between the game's sceNetInit and sceNetTerm. */
 #ifndef METRO_NET_ADHOC_H
 #define METRO_NET_ADHOC_H
 
