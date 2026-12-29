@@ -15,7 +15,7 @@ numbers): they become the release notes on GitHub. The technical list under
 ## [Unreleased]
 
 - The game's OPTION now opens one new screen with every option: the game's own (gear position, difficulty, language and the others) and the recomp's. It replaces the menu that SELECT opened.
-- SELECT on the title now takes you to OPTION, and the first time a box says the options moved there.
+- SELECT on the title now takes you to OPTION, and the first time a box says the options moved there. The title keeps the "Press SELECT for options" hint.
 - Data Install, Save Data, Reset Data and the custom control setup of the original OPTION screen are no longer reachable.
 - Test aid, off by default: `EMOTIONALSENSE_METRO_NET=lan` (or `local`) lets two machines on the same network, or two instances on one computer, play the Clazziquai Edition's Network mode over UDP 47300-47309, only while the game is in Network (`docs/diagnostics.md`). It replaces `EMOTIONALSENSE_METRO_NET_ID`. Not a multiplayer feature yet.
 - That test mode now also plays Black Square (KR): two Black Square players, never with Clazziquai. Its play options (wrong key, green notes) stay off there, and two rooms with different Install Data do not meet. The controller buttons on its Network screens are not done yet.

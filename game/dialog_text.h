@@ -104,6 +104,7 @@
     X("Downloads it, then recompiles the game (a few minutes).", "Baixa e recompila o jogo (alguns minutos).", "La descarga y recompila el juego (unos minutos).", "ダウンロードしてゲームを再コンパイルします（数分）。", "내려받은 뒤 게임을 다시 컴파일합니다 (몇 분).") \
     X("Check the internet connection.", "Verifique a conexão com a internet.", "Comprueba la conexión a internet.", "インターネット接続を確認してください。", "인터넷 연결을 확인하세요.") \
     X("Press", "Aperte", "Pulsa", "", "") \
+    X("for options", "para opções", "para opciones", "でオプション", "으로 옵션 열기") \
     X("to go to launcher", "para o launcher", "para el launcher", "でランチャーへ", "으로 런처 열기") \
     X("to go back", "para voltar", "para volver", "で戻る", "으로 돌아가기") \
     X("To play Link Disc, open the Black Square", "Para jogar o Link Disc, abra o Black Square", "Para jugar Link Disc, abre Black Square", "Link Discで遊ぶには、Black Squareを開いて", "Link Disc를 하려면 Black Square를 열고") \

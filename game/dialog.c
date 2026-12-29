@@ -1302,6 +1302,35 @@ static void draw_options(uint32_t *px, int w, int h) {
 #ifndef METRO_TITLE_TEXT_TOPLEFT
 #define METRO_TITLE_TEXT_TOPLEFT 0
 #endif
+/* the SELECT symbol follows the button style (buttons.c): a pill with the word for PlayStation and the keyboard, the View
+ * button (two squares) for Xbox, the minus for Nintendo; own shapes. Draws with the left edge at x, centred on cy; returns its width. */
+static float draw_select_symbol(uint32_t *px, int w, int h, float x, float cy, float S) {
+    const int st = metro_buttons_effective_style();
+    if (st == METRO_BTN_XBOX || st == METRO_BTN_STEAMDECK || st == METRO_BTN_NINTENDO) {
+        const float r = 4.6f * S, cx = x + r;
+        fill_rrect(px, w, h, cx, cy, r, r, r, 0x303030, 1.0f);
+        ring_rrect(px, w, h, cx, cy, r, r, r, 0.6f * S, 0xB0B0B0);
+        if (st == METRO_BTN_NINTENDO) fill_rrect(px, w, h, cx, cy, 2.0f * S, 0.45f * S, 0.2f * S, 0xFFFFFF, 1.0f);
+        else {
+            ring_rrect(px, w, h, cx - 0.9f * S, cy + 0.9f * S, 1.5f * S, 1.5f * S, 0.2f * S, 0.55f * S, 0xFFFFFF);
+            ring_rrect(px, w, h, cx + 0.9f * S, cy - 0.9f * S, 1.5f * S, 1.5f * S, 0.2f * S, 0.55f * S, 0xFFFFFF);
+        }
+        return 2.0f * r;
+    }
+    const char *word = st == METRO_BTN_KEYBOARD ? "BKSP" : "SELECT";
+    const float tw = mfont_width(word, 1, 5.2f * S), pw = tw + 6.0f * S;
+    fill_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0x585858, 1.0f);
+    ring_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0.5f * S, 0xB0B0B0);
+    text_c(px, w, h, word, 1, 5.2f, S, x + pw * 0.5f, cy, 0xFFFFFF, 1.0f);
+    return pw;
+}
+
+static float symbol_width(float S) {
+    const int st = metro_buttons_effective_style();
+    if (st == METRO_BTN_XBOX || st == METRO_BTN_STEAMDECK || st == METRO_BTN_NINTENDO) return 9.2f * S;
+    return mfont_width(st == METRO_BTN_KEYBOARD ? "BKSP" : "SELECT", 1, 5.2f * S) + 6.0f * S;
+}
+
 static float pill_width(const char *lab, float S);
 static void draw_pill(uint32_t *px, int w, int h, float x, float cy, const char *lab, float S);
 static const char *shoulder(int right) {      /* the name on the controller in use */
@@ -1314,24 +1343,36 @@ static const char *shoulder(int right) {      /* the name on the controller in u
 static void draw_title_extras(uint32_t *px, int w, int h) {
     const float S = scale_of(w), em = 9.0f;
     const int top = METRO_TITLE_TEXT_TOPLEFT;
-    const float base = (top ? 26.0f : 265.0f) * S;
+    const float base = (top ? 26.0f : g_launcher_row ? 244.0f : 265.0f) * S;     /* the launcher line goes right below this one */
     const unsigned ink = top ? 0xFFFFFF : 0x2A2A2A, halo = top ? 0x000000 : 0xFFFFFF;
-    const char *pre = "Press";
+    const char *pre = "Press", *post = "for options";
     const float x0 = 6.0f * S, gap = 2.5f * S;
-    char v[32];
-    snprintf(v, sizeof v, "%s", EMOTIONALSENSE_METRO_VERSION);
-    const float vb = top ? 13.0f * S : base - (g_launcher_row ? 11.0f * S : 0.0f);   /* the CE: bottom left, above the launcher line */
     for (int pass = 0; pass < 2; pass++) {          /* 0: the halo, one pixel down-right, 1: the text */
-        const float o = pass ? 0.0f : S * 0.6f, a = pass ? 1.0f : 0.85f;
+        const float o = pass ? 0.0f : S * 0.6f;
         const unsigned col = pass ? ink : halo;
-        text_at(px, w, h, v, 0, em, S, x0 + o, vb + o, col, a);
-        if (!g_launcher_row) continue;
-        const char *l = shoulder(0);
+        const float a = pass ? 1.0f : 0.85f;
         float x = x0 + o;
         text_at(px, w, h, pre, 0, em, S, x, base + o, col, a);
         x += text_width(pre, 0, em * S) + gap;
-        if (pass) draw_pill(px, w, h, x, base - 3.2f * S, l, S);
-        text_at(px, w, h, "to go to launcher", 0, em, S, x + pill_width(l, S) + gap, base + o, col, a);
+        const float sw = pass ? draw_select_symbol(px, w, h, x - o, base - 3.2f * S, S) : symbol_width(S);
+        x += sw + gap;
+        text_at(px, w, h, post, 0, em, S, x, base + o, col, a);
+        if (g_launcher_row) {
+            const float lb = base + 13.0f * S;
+            const char *l = shoulder(0);
+            x = x0 + o;
+            text_at(px, w, h, pre, 0, em, S, x, lb + o, col, a);
+            x += text_width(pre, 0, em * S) + gap;
+            if (pass) draw_pill(px, w, h, x, lb - 3.2f * S, l, S);
+            text_at(px, w, h, "to go to launcher", 0, em, S, x + pill_width(l, S) + gap, lb + o, col, a);
+        }
+    }
+    char v[32];
+    snprintf(v, sizeof v, "%s", EMOTIONALSENSE_METRO_VERSION);
+    const float vx = x0, vb = top ? 13.0f * S : base - 11.0f * S;   /* the CE: bottom left, above the SELECT hint */
+    for (int pass = 0; pass < 2; pass++) {
+        const float o = pass ? 0.0f : S * 0.6f;
+        text_at(px, w, h, v, 0, em, S, vx + o, vb + o, pass ? ink : halo, pass ? 1.0f : 0.85f);
     }
 }
 

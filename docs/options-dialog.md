@@ -82,7 +82,7 @@ no pre-generated masks.
   in the colours of each edition (no art of the game). Three columns: category, option, values. Up/Down wrap; Right or confirm goes
   in and chooses; cancel (or Left, in the middle and right columns) goes back one level; cancel or Esc on the categories, or
   confirm on **Exit**, closes. Up to 8 rows show, with scroll.
-- **SELECT on the title** takes the carousel to OPTION with the game's own Left and Right (any button of the player's stops it).
+- **SELECT on the title** takes the carousel to OPTION with the game's own Left and Right (any button of the player's stops it). The title's corner says "Press [SELECT] for options".
   The first time, a box says the options are there now; the marker is the file `options_note_seen` beside `launcher.json` (not a
   key in it: the launcher drops the keys it does not know).
 
