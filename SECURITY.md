@@ -2,8 +2,9 @@
 
 ## Reporting a problem
 
-There is **no private channel** today. Open an [issue](https://github.com/burnermanx/emotionalsense-metro/issues)
-that says only that you found a security problem, with no details, and wait for the answer.
+Report it in private: in the repository's **Security** tab, choose
+[Report a vulnerability](https://github.com/burnermanx/emotionalsense-metro/security/advisories/new).
+Do not open a public issue with the details.
 
 ## What is covered
 
