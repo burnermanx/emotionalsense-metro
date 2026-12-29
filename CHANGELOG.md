@@ -14,6 +14,7 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- Auto Velocity: the speed slider no longer shows two numbers on top of each other on the game over screen, or a stray red "x" in the music selection above 4.0x. On Black Square it now looks like the game's own: dark box, ruby digits, original bar.
 - Black Square: the buttons at the bottom of the Network room now follow your controller, as the other screens do.
 - Auto Velocity now starts as Respect on a new install. An install that already saved "Original" keeps it; change it in OPTION or in the launcher.
 - The game's OPTION now opens one new screen with every option: the game's own (gear position, difficulty, language and the others) and the recomp's. It replaces the menu that SELECT opened.

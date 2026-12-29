@@ -208,21 +208,18 @@
 #define METRO_SPEEDUI_FRAME_KEY  0xb0b30c9cb77f7b65ull
 #define METRO_SPEEDUI_FRAME_RECT 330, 0, 480, 60
 #define METRO_SPEEDUI_SELDIG_KEY 0x5577774a8178b50dull
-#define METRO_SPEEDUI_SELDIG_RECT 340, 8, 440, 36
 /* The Network room's two panels (DRAW_TRACE: frames x 53..120 and 365..435, y 12..44; digits y 19..31) */
 /* the box slides along its bar with the speed (left x 29..120, right from 365): the rects cover the whole run */
 #define METRO_SPEEDUI_ROOM_FRAME_L 20, 5, 130, 50
-#define METRO_SPEEDUI_ROOM_DIG_L   30, 15, 120, 35
 #define METRO_SPEEDUI_ROOM_FRAME_R 345, 5, 470, 50
-#define METRO_SPEEDUI_ROOM_DIG_R   355, 15, 465, 35
 #define METRO_SPEEDUI_HUDDIG_KEY 0x2a4ae07ac401adeaull
 #define METRO_SPEEDUI_HUDDIG_RECT 300, 24, 900, 60
 /* the digits of a Network song (another texture here): left for the room's owner, right for the guest */
 #define METRO_SPEEDUI_NETDIG_KEY  0xd45009c47c62f13dull
 #define METRO_SPEEDUI_NETDIG_RECT -40, 24, 900, 72
 /* the pause slider reuses the frame and digit sprites: its box at the left of the menu (CE 124,133 / BS 125,123), digits 137..173 x 140..152 (BS 138..174 x 130..142) */
-#define METRO_SPEEDUI_PAUSE_FRAME_RECT 100, 100, 220, 180
-#define METRO_SPEEDUI_PAUSE_DIG_RECT 120, 110, 200, 160
+#define METRO_SPEEDUI_PAUSE_FRAME_RECT 60, 90, 260, 200   /* the box slides with the value; the game over screen has it lower */
+#define METRO_SPEEDUI_GAME_BAR   1         /* bar and pills: the game's; the box: its look, ruby digits */
 #define METRO_SPEEDUI_PAUSE_RGB  0xA53431  /* colour of the digits in the pause slider's box */
 #define METRO_PAUSE_SLIDER_VAL   0xB4u  /* the slider widget's value (game index 0..10), at the widget's +0xB4 */
 
