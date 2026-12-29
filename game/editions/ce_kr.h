@@ -20,6 +20,12 @@
 #define METRO_HAS_HFPS_MOTION      1
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_DIALOG           1
+/* The game's own OPTION values, one byte each (+1 gear, +2 combo, +3 Fever style, +5 sound, +6 control, +7 difficulty, +8 language,
+ * +0xB auto save): in RAM, and the same block inside its SD.BIN. */
+#define METRO_OPT_BYTES            0x0019F4A0u
+#define METRO_SD_FILE              "ms/PSP/SAVEDATA/ULKS46190/SD.BIN"
+#define METRO_SD_AT                9216
+#define METRO_SD_SIZE              12080
 /* network mode (net_adhoc.c): words that bound what a received packet may carry */
 #define METRO_NET_EDITION          1             /* in the packet header: only the same edition pairs */
 #define METRO_NET_LIST_COUNT       0x001A0B50u   /* u32: entries of the room's song list; the cursor is at +8 */

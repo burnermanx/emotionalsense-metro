@@ -5,7 +5,7 @@
 #
 #   METRO_SHELL=<shell binary> METRO_SHELL_CE_LIB=<libmetro_game_ce_kr.so> METRO_SHELL_BS_LIB=<libmetro_game_bs_kr.so> \
 #   [METRO_CHECK_MS=<ms with the saves, copied>] METRO_CHECK_DATA=<prepared CE data> METRO_CHECK_BS_DATA=<prepared bs_kr data> scripts/check_shell_restart.sh [ce|bs|ce:b|bs:b|ce:undo|bs:undo ...]
-# :b closes the options with CROSS after the changes and picks RESTART in "Restart to apply the changes?"; :undo picks CANCEL (no restart, changes undone).
+# :b closes the options screen after the changes and picks RESTART in "Restart to apply the changes?"; :undo picks CANCEL (no restart, changes undone).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
@@ -23,7 +23,7 @@ for spec in "$@"; do
     printf '{"buttons": "playstation", "audio_buf": "normal"}\n' > "$cfg/launcher.json"
     log="$tmp/$ed$mode.log"; rc=0
     env EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_METRO_BUTTONS=playstation EMOTIONALSENSE_METRO_CONFIRM=circle EMOTIONALSENSE_METRO_SCRIPT="@$root/scripts/routes/shell_restart${mode:+_$mode}.script" \
-        timeout 120 "$METRO_SHELL" --game "$ed=$lib,$d" --start "$ed" --window 480x272 --config "$cfg" --frames 800 -- --buttons playstation --audio-buf normal --fps 600 >"$log" 2>&1 || rc=$?
+        timeout 120 "$METRO_SHELL" --game "$ed=$lib,$d" --start "$ed" --window 480x272 --config "$cfg" --frames 1200 -- --buttons playstation --audio-buf normal --fps 600 >"$log" 2>&1 || rc=$?
     fail() { echo "FAIL [${ed}_shell_restart]: $1" >&2; grep "^shell:\|^run \|^options:\|^exit:\|^restart:\|^buttons:" "$log" >&2; exit 1; }
     [ "$rc" -eq 0 ] || fail "shell exit code $rc"
     if [ "$mode" = undo ]; then

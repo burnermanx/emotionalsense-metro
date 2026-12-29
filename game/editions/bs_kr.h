@@ -30,6 +30,12 @@
 /* Korean release confirms with Circle in menus, as the CE (the menu footers read "X cancel / O confirm"). */
 /* Host features this edition supports (see edition.h); each is turned on once measured on this disc (Round 33). */
 #define METRO_HAS_DIALOG           1
+/* The game's own OPTION values, one byte each (+1 gear, +2 combo, +3 Fever style, +5 sound, +6 control, +7 difficulty, +8 language,
+ * +0xB auto save): in RAM, and the same block inside its SD.BIN. */
+#define METRO_OPT_BYTES            0x001AC074u
+#define METRO_SD_FILE              "ms/PSP/SAVEDATA/ULKS46189/SD.BIN"
+#define METRO_SD_AT                9396
+#define METRO_SD_SIZE              12900
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_UNLOCK           1
 #define METRO_HAS_RESPECT          1

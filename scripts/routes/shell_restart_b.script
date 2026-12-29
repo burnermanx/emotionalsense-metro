@@ -1,18 +1,44 @@
-# Route: shell_restart_b. As shell_restart, but CROSS (cancel) after the changes: "Restart to apply the changes?" -> RESTART.
+# Route: shell_restart_b. As shell_restart, but closing the screen after the changes: "Restart to apply?" -> RESTART.
+# Masks: 0001=SELECT, 0008=START, 0010=UP, 0020=RIGHT, 0040=DOWN, 0080=LEFT, 2000=CIRCLE (confirm), 4000=CROSS (cancel)
+
+# skip the opening 1.pmf
 120:0008:6
 160:2000:6
-300:0001:6
-320:0200:6
-340:0020:6
-360:0200:6
-380:0040:6
-400:0040:6
-420:0040:6
-440:0040:6
-460:0040:6
-500:0020:6
+
+# OPTION in the carousel, START: the options screen
+240:0020:4
+280:0020:4
+320:0020:4
+360:0020:4
+440:0008:6
+# Controls: button symbols playstation -> xbox
+500:0040:6
 520:0040:6
 540:0020:6
-580:4000:6
-600:0080:6
-620:2000:6
+560:0020:6
+580:0040:6
+600:2000:6
+620:4000:6
+# Video: texture filter (sixth row) off -> lanczos
+640:0040:6
+660:0020:6
+680:0040:6
+700:0040:6
+720:0040:6
+740:0040:6
+760:0040:6
+780:0020:6
+800:0040:6
+820:2000:6
+840:4000:6
+# Audio: audio buffer normal -> high
+860:0040:6
+880:0020:6
+900:0020:6
+920:0040:6
+940:2000:6
+960:4000:6
+# close, RESTART
+980:4000:6
+1000:0080:6
+1020:2000:6
