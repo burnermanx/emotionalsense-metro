@@ -1,4 +1,5 @@
-/* libFuzzer targets for what the network mode reads from others. One target per build, chosen by FUZZ_PACOTE, FUZZ_SESSAO or FUZZ_LISTA
+/* libFuzzer targets for what the network mode reads from others. One target per build, chosen by FUZZ_PACOTE, FUZZ_SESSAO, FUZZ_LISTA or
+ * FUZZ_ADHOC
  * (CMake: -DMETRO_FUZZ=ON, clang). No socket, a made-up clock. The headers are filled in most of the time: without that the fuzzer
  * stops at the magic, the size and the key. */
 #include <stddef.h>
@@ -549,6 +550,174 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     (void)metro_mtrs_address(text + (n < 5 ? n : 5), &ip, &port);
     free(text);
     free(l);
+    return 0;
+}
+#endif
+
+#ifdef FUZZ_ADHOC
+/* net_adhoc.c itself in the made-up world of test_net_adhoc.c: what the rival and strangers send goes through receive(), from_stranger()
+ * and from_pair(), between what the game asks and the frame's tick */
+#include "test_net_adhoc.c"
+
+static uint8_t *g_in;   /* the packet on the wire, a heap copy of its exact size */
+static size_t g_in_n;
+static net_addr g_in_from;
+int metro_net_link_recv(net_msg *o, net_addr *f, uint8_t p[NET_PKT_MAX + 1], const char **why) {
+    static uint8_t *last;
+    (void)p;
+    *why = NULL;
+    free(last);
+    last = g_in;
+    g_in = NULL;
+    if (!last) return 0;
+    *f = g_in_from;
+    return metro_net_parse(last, g_in_n, NET_EDITION, o) ? 1 : -1;
+}
+
+#define GUEST_RAM 0x300000u   /* where the game's arguments and the song's objects are made up */
+
+static void args(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4) {
+    const uint32_t a[5] = { a0, a1, a2, a3, a4 };
+    for (int i = 0; i < 5; i++) psp_cpu.r[PSP_REG_A0 + i] = a[i];
+}
+
+static void packet(in_t *in) {
+    static const uint8_t macs[3][6] = { { 2, 1, 1, 1, 1, 1 }, { 2, 2, 2, 2, 2, 2 }, { 2, 3, 3, 3, 3, 3 } };
+    const unsigned how = u8(in), who = u8(in);
+    uint8_t kind = (uint8_t)(1 + how % 9);
+    size_t n = u8(in) % (NET_PDP_HEAD + NET_DATA_MAX + 1);
+    if (!(how & 0x80)) switch (kind) {   /* a size the parser takes */
+        case NL_HELLO: n = 1 + n % (1 + NET_OPT_MAX); break;
+        case NL_JOIN: n = NET_SECRET + 1; break;
+        case NL_ACCEPT: n = NET_SECRET; break;
+        case NL_PDP: case NL_PDPR: if (n <= NET_PDP_HEAD) n += NET_PDP_HEAD + 1; break;
+        case NL_ACK: n = 2; break;
+        default: n = 0; break;
+    }
+    uint8_t body[NET_PDP_HEAD + NET_DATA_MAX] = { 0 }, pkt[NET_PKT_MAX];
+    size_t got = n;
+    const uint8_t *d = take(in, &got);
+    if (got) memcpy(body, d, got);
+    if ((kind == NL_PDP || kind == NL_PDPR) && !(how & 0x40)) {   /* the next number, our port */
+        const uint16_t seq = kind == NL_PDPR ? g_rel.rx : g_rel.urx;
+        body[0] = (uint8_t)seq; body[1] = (uint8_t)(seq >> 8);
+        body[4] = (uint8_t)g_pdp_port; body[5] = (uint8_t)(g_pdp_port >> 8);
+    }
+    const int paired = g_pair.state && !(who & 0x40);
+    const uint8_t *mac = paired ? g_pair.mac : macs[who % 3];
+    const uint8_t *key = who & 0x80 ? body : paired ? g_pair.rx : g_match.room;
+    const int len = metro_net_build(pkt, NET_EDITION, kind, mac, key, body, (int)n);
+    if (!len) return;
+    g_in = exact(pkt, (size_t)len);
+    g_in_n = (size_t)len;
+    g_in_from = paired ? g_pair.addr : (net_addr){ 0x0A000002u + (who >> 2 & 3), 47301 };
+    receive();
+}
+
+/* what no packet may break */
+static void invariants(int was_online) {
+    assert(g_pdp_count >= 0 && g_pdp_count <= PDP_QUEUE && g_ev_count >= 0 && g_ev_count <= EV_QUEUE);
+    for (int i = 0; i < g_pdp_count; i++) assert(g_pdp[(g_pdp_head + i) % PDP_QUEUE].len <= NET_DATA_MAX);
+    for (int i = 0; i < g_ev_count; i++) assert(g_ev[(g_ev_head + i) % EV_QUEUE].optlen <= NET_OPT_MAX);
+    if (was_online) return;   /* a room gone stale with the server may come back at any address */
+    const uint32_t t = now_ms();
+    for (int i = 0; i < KNOWN; i++) {
+        int same = 0;
+        for (int k = 0; k < KNOWN; k++) same += live(&g_known[i], t) && live(&g_known[k], t) && g_known[k].addr.ip == g_known[i].addr.ip;
+        assert(same <= PER_ADDRESS);
+    }
+}
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
+    in_t in = { data, size };
+    const unsigned setup = u8(&in);
+    reset(setup & 1 ? 1 : 2);
+    memset(&g_rtt, 0, sizeof g_rtt);
+    memset(&g_fair, 0, sizeof g_fair);
+    lane_forget();
+    memset(&g_lane_mine, 0, sizeof g_lane_mine);
+    memset(g_pdp, 0, sizeof g_pdp);
+    memset(g_ev, 0, sizeof g_ev);
+    g_clock = 1000000u;
+    g_asking = g_private = g_warned = g_waiting = g_lost = 0;
+    g_match.created = 1;
+    g_pdp_port = 1;
+    g_live_on = 1;
+    g_trace = setup >> 1 & 1;
+    g_rules = setup >> 2 & (NET_RULE_LINK_CHARTS | NET_RULE_SEASON2);
+    int was_online = g_online = setup >> 4 & 1;
+    memset(g_ram + GUEST_RAM, 0, 0x20000);
+    psp_write32(METRO_APP_PTR, GUEST_RAM + 0x1000);
+    psp_write32(METRO_SCENE_WORD, METRO_SCENE_NETWORK_ROOM);
+    psp_write32(METRO_NET_SONG_COUNT, 30);
+    psp_write32(METRO_NET_LIST_COUNT, 20);
+    for (uint32_t i = 0; i < 30 * METRO_NET_LEVELS_STRIDE; i++) psp_write8(METRO_NET_LEVELS + i, 1);
+
+    for (int ops = 0; in.n && ops < 600; ops++) {
+        switch (u8(&in) % 12) {
+        case 0: case 1: case 2: case 3: packet(&in); break;
+        case 4: {   /* the same packet many times over, for the queues and the rate limit */
+            const in_t from = in;
+            for (unsigned i = u8(&in); i; i--) { in_t again = from; (void)u8(&again); packet(&again); }
+            break;
+        }
+        case 5: g_clock += u16(&in) % 20000u; break;
+        case 6: metro_net_tick(); break;
+        case 7: {   /* the game picks, or gives up on, someone it has heard */
+            const unsigned how = u8(&in);
+            const struct known *k = &g_known[how % KNOWN];
+            put_mac(how & 0x80 ? g_pair.mac : k->mac, GUEST_RAM);
+            args(1, GUEST_RAM, 0, 0, 0);
+            if (how & 0x40) hle_MatchingCancelTarget();
+            else hle_MatchingSelectTarget();
+            break;
+        }
+        case 8: {   /* the game reads and lists */
+            psp_write32(GUEST_RAM, u16(&in) % 4096u);
+            args(1, GUEST_RAM + 8, GUEST_RAM + 16, GUEST_RAM + 0x100, GUEST_RAM);
+            hle_PdpRecv();
+            args(GUEST_RAM, GUEST_RAM + 0x2000, 0, 0, 0);
+            psp_write32(GUEST_RAM, 16u * 152u);
+            hle_GetPeerList();
+            args(1, GUEST_RAM, GUEST_RAM + 0x3000, 0, 0);
+            psp_write32(GUEST_RAM, 24);
+            hle_MatchingGetMembers();
+            break;
+        }
+        case 9: {   /* the game sends */
+            size_t n = u8(&in) % (NET_DATA_MAX + 1);
+            const uint32_t len = (uint32_t)n;
+            const uint8_t *d = take(&in, &n);
+            for (size_t i = 0; i < n; i++) psp_write8(GUEST_RAM + 0x100 + (uint32_t)i, d[i]);
+            put_mac(g_pair.mac, GUEST_RAM);
+            args(1, GUEST_RAM, 1, GUEST_RAM + 0x100, len);
+            hle_PdpSend();
+            break;
+        }
+        case 10: {   /* where the game is, its song and the server */
+            const unsigned how = u8(&in);
+            psp_write32(METRO_SCENE_WORD, how & 1 ? METRO_SCENE_MAINGAME : METRO_SCENE_NETWORK_ROOM);
+            psp_write32(GUEST_RAM + 0x1000 + METRO_MG_OFF_SP + METRO_SP_OFF_TICK, u16(&in));
+            g_link_state = how & 2 ? MTRS_NO_ANSWER : 0;
+            if (how & 4) was_online = g_online = 1;
+            break;
+        }
+        default: {
+#ifdef METRO_FN_NET_BONUS
+            const uint32_t obj = GUEST_RAM + 0x10000;
+            psp_write8(obj + METRO_NET_OFF_GOAL, (uint8_t)u8(&in));
+            psp_write8(obj + METRO_NET_OFF_PLAYER, (uint8_t)u8(&in));
+            for (uint32_t i = 0; i < NFAIR_GOALS; i++) psp_write32(METRO_NET_GOALS + 8u * i, 100u * (i + 1));
+            args(obj, u16(&in), 0, 0, 0);
+            METRO_WRAP(METRO_FN_NET_BONUS)();
+#endif
+            break;
+        }
+        }
+        invariants(was_online);
+    }
+    free(g_in);
+    g_in = NULL;
     return 0;
 }
 #endif

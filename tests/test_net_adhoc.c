@@ -1,5 +1,6 @@
 /* What the rival's packets do to the state in net_adhoc.c. The file is compiled whole into this test; the game, the window and the wire are
- * stubs. The CE's and the BS's addresses are real, the memory behind them is made up. */
+ * stubs. The CE's and the BS's addresses are real, the memory behind them is made up. tests/fuzz_net.c (FUZZ_ADHOC) includes this file for
+ * the same world, with its own wire in and no tests. */
 #include <time.h>
 #include <stdint.h>
 
@@ -83,7 +84,9 @@ int metro_net_link_random(uint8_t *p, size_t n) { memset(p, 7, n); return 1; }
 const uint8_t *metro_net_link_mac(void) { static const uint8_t m[6]; return m; }
 int metro_net_link_port(void) { return 0; }
 void metro_net_link_send(const net_addr *to, uint8_t k, const uint8_t s[NET_SECRET], const void *d, int len) { (void)to; (void)k; (void)s; (void)d; (void)len; }
+#ifndef FUZZ_ADHOC
 int metro_net_link_recv(net_msg *o, net_addr *f, uint8_t p[NET_PKT_MAX + 1], const char **why) { (void)o; (void)f; (void)p; *why = NULL; return 0; }
+#endif
 
 /* ---- the tests ---- */
 static const uint8_t rival[6] = { 2, 1, 1, 1, 1, 1 };
@@ -102,6 +105,7 @@ static void reset(int mode) {
     g_online = g_link_state = 0;
 }
 
+#ifndef FUZZ_ADHOC
 static void control(uint8_t kind, const uint8_t mac[6], uint8_t id) {
     memset(data, 0, sizeof data);
     data[0] = id;
@@ -206,3 +210,4 @@ int main(void) {
     score_never_back();
     return 0;
 }
+#endif
