@@ -268,6 +268,7 @@
 #define METRO_FN_ROOM_UPDATE           0006B7D8     /* the Network room's per-frame update (its L / R step the speed byte) */
 #define METRO_FN_SELECT_SPEED_STEP     000B18D0     /* (obj, dir): the selection's L (dir != 0) and R (dir == 0) step of the speed byte */
 #define METRO_FN_PAUSE_SLIDER_UPDATE   0005927C     /* (widget): the pause slider's per-frame update; it calls the L/R step (CE 0x59864, BS 0x718A4) inside its own file */
+#define METRO_CALL_PAUSE_SLIDER_SET    000595AC     /* (widget, idx): stores the slider's index and moves its box */
 #define METRO_FN_JUDGE_CALC_RESULT     00050890
 #define METRO_FN_RESULT_RENDER         00063ED4
 #define METRO_FN_SCORE_START           0005D818

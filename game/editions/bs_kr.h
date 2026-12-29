@@ -237,6 +237,7 @@
 #define METRO_FN_ROOM_UPDATE           0008AD50     /* CE 0006B7D8 */
 #define METRO_FN_SELECT_SPEED_STEP     000CCC18     /* CE 000B18D0 */
 #define METRO_FN_PAUSE_SLIDER_UPDATE   00071C28     /* (widget): the pause slider's per-frame update; it calls the L/R step (CE 0x59864, BS 0x718A4) inside its own file */
+#define METRO_CALL_PAUSE_SLIDER_SET    0007107C     /* (widget, idx): stores the slider's index and moves its box */
 #define METRO_FN_JUDGE_CALC_RESULT     0006801C     /* CE 00050890 */
 #define METRO_FN_RESULT_RENDER         0007B818     /* CE 00063ED4 */
 #define METRO_FN_HUD_SET_RECORD        000796A4     /* CE 000606E8 */

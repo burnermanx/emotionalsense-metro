@@ -451,6 +451,7 @@ void METRO_WRAP(METRO_FN_ROOM_UPDATE)(void) {
  * from the index it left, takes a 0.1 step of g_v instead, writes the valid index of the new speed back (no wrap: 1.0..7.0) and
  * applies the target to the Panel itself, since 0.1 steps often keep the same index and the push would never come. */
 void METRO_REAL(METRO_FN_PAUSE_SLIDER_UPDATE)(void);
+void METRO_CAT(psp_func_, METRO_CALL_PAUSE_SLIDER_SET)(void);
 void METRO_WRAP(METRO_FN_PAUSE_SLIDER_UPDATE)(void) {
     const uint32_t w = psp_cpu.r[PSP_REG_A0];
     const uint32_t app = psp_read32(METRO_APP_PTR);
@@ -466,7 +467,10 @@ void METRO_WRAP(METRO_FN_PAUSE_SLIDER_UPDATE)(void) {
     const int nv = g_v + (up ? 1 : -1);
     g_v = nv < MIN_T ? MIN_T : nv > MAX_T ? MAX_T : nv;
     mark_dirty();
-    psp_write32(w + METRO_PAUSE_SLIDER_VAL, opt_idx_from_tenths(g_v));
+    /* the game's own setter: its step already placed the box for n, one R at 7.0 having wrapped it to the 0.5 end */
+    psp_cpu.r[PSP_REG_A0] = w;
+    psp_cpu.r[PSP_REG_A1] = opt_idx_from_tenths(g_v);
+    METRO_CAT(psp_func_, METRO_CALL_PAUSE_SLIDER_SET)();
     float tgt = 0.0f, bpm = 0.0f;
     apply_to_panel(0, 0, &tgt, &bpm);
     psp_log("speed: pause %s -> AV %d.%d (byte %u) tgt=%.4f vb=%llu\n", up ? "R" : "L", g_v / 10, g_v % 10, (unsigned)opt_idx_from_tenths(g_v), (double)tgt, (unsigned long long)psp_display_vblanks());
