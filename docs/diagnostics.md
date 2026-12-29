@@ -168,7 +168,7 @@ PC: nothing opens a socket before the player enters Network, and the sockets are
   `EMOTIONALSENSE_METRO_RIVAL=original` draws it as the disc does, and also stops this side from sending the score and
   combo every vblank.
 - **The rival's lane and combo:** in the tall panel a small lane shows the song's notes falling in time, with the rival's
-  combo inside it (`game/rival_lane.c`, `tests/test_rival_lane.c`). The notes come from the chart this game loaded (the
+  combo inside it (`game/rival_lane.c`, `tests/test_rival_lane.c`). The columns the game draws in blue are blue and the stick's note is striped like a rainbow. The notes come from the chart this game loaded (the
   same song and key mode on both sides), never from the network. What the rival does comes in a loose message, `1B`
   (`game/net_lane.c`, `tests/test_net_lane.c`): the keys held, the song time and the last 24 note results, sent when one
   of them changes (at most once a frame) and every 100 ms otherwise. Each side reads them from its own judge, with no new

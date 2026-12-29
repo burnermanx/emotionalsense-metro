@@ -5,6 +5,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 int main(void) {
     float x0, x1, y0, y1;
@@ -25,6 +26,11 @@ int main(void) {
     }
     assert(!metro_rival_lane_column(1, 12, &x0, &x1, &lane) && !metro_rival_lane_column(0, 4, &x0, &x1, &lane));
     assert(!metro_rival_lane_column(6, 3, &x0, &x1, &lane) && !metro_rival_lane_column(1, 2, &x0, &x1, &lane));
+
+    static const char *const colours[6] = { "...", "wbbw", "wbwbw", "wbwwbw", "wbbw", "wbwwbw" };
+    for (uint32_t p = 0; p < 6; p++)        /* code 3 is the leftmost column */
+        for (uint32_t i = 0; i < 6; i++) assert(metro_rival_lane_blue(p, 3 + i) == (i < strlen(colours[p]) && colours[p][i] == 'b'));
+    assert(!metro_rival_lane_blue(1, 13) && !metro_rival_lane_blue(6, 4) && !metro_rival_lane_blue(1, 2));
 
     const float px = 0.5f;
     assert(metro_rival_lane_span(0, 0, px, &y0, &y1) && y1 == METRO_RLANE_LINE && y0 == METRO_RLANE_LINE - 3.f);
