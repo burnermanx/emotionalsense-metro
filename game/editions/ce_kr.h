@@ -278,6 +278,9 @@
 #define METRO_FN_NOTE_SOUND            0005DFFC
 #define METRO_FN_NOTE_STOP             0005DFB4
 #define METRO_FN_PRESS_SOUND           0005DB9C   /* (sp, track) the sound of the note under a press; only sound */
+/* the ScorePlayer's own two calls (same translation unit as the callee): the wraps let them through */
+#define METRO_RA_SCORE_TRACK_MODE      0x0005DAE0u
+#define METRO_RA_SCORE_NOTE_SOUND      0x0005E8CCu
 #define METRO_FN_SCENE_STEP            00017FD4
 #define METRO_FN_HUD_SET_RECORD        000606E8
 #define METRO_FN_MEMSET                000FA700     /* guest memset(dst, val, n), hot in the load copies */

@@ -71,12 +71,14 @@ static void move_events(uint32_t sp, int offset_ms) {
 
 #ifdef METRO_FN_TRACK_MODE
 /* Keysounds with the music: the player's tracks become automatic ones (what the game's own debug autoplay does) and the sound
- * calls of the player's side (the Judge's, and the press function) do nothing. The ScorePlayer's calls are in the same
- * translation unit as their callees and do not come through here. The option is read when a song sets its tracks up. */
+ * calls of the player's side (the Judge's, and the press function) do nothing. The ScorePlayer's own calls must go through
+ * unchanged, and they are told apart by $ra: GNU ld never wraps a call inside one translation unit, but lld (the player's
+ * kit, Windows, Android) does. The option is read when a song sets its tracks up. */
 static int g_music;
 
 void METRO_REAL(METRO_FN_TRACK_MODE)(void);
 void METRO_WRAP(METRO_FN_TRACK_MODE)(void) {
+    if (psp_cpu.r[PSP_REG_RA] == METRO_RA_SCORE_TRACK_MODE) { METRO_REAL(METRO_FN_TRACK_MODE)(); return; }
     g_music = metro_keysounds_music && !metro_calibrate_in_stage();
     if (g_music && psp_cpu.r[PSP_REG_A2] == 1u) psp_cpu.r[PSP_REG_A2] = 2u;
     METRO_REAL(METRO_FN_TRACK_MODE)();
@@ -84,7 +86,7 @@ void METRO_WRAP(METRO_FN_TRACK_MODE)(void) {
 
 void METRO_REAL(METRO_FN_NOTE_SOUND)(void);
 void METRO_WRAP(METRO_FN_NOTE_SOUND)(void) {
-    if (!g_music) METRO_REAL(METRO_FN_NOTE_SOUND)();
+    if (!g_music || psp_cpu.r[PSP_REG_RA] == METRO_RA_SCORE_NOTE_SOUND) METRO_REAL(METRO_FN_NOTE_SOUND)();
 }
 
 void METRO_REAL(METRO_FN_PRESS_SOUND)(void);
