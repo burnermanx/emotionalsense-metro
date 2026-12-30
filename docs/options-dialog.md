@@ -88,6 +88,9 @@ no pre-generated masks.
   still presents OPTION for 6 (Black Square) or 7 (Clazziquai) frames after it has left it. It leaves with its own return to
   the title. "OPTION is up" is told by the word `METRO_OPTION_MARK` of the title object (`game/editions/*.h`), which differs from
   its title value while OPTION is open; an edition without that address opens our screen in place of the game's, as before.
+  The game's bytes changed on our screen reach RAM only after that: on leaving, the game's OPTION saves its whole block to
+  `SD.BIN` if a byte differs from what it had on entry, and with `unlock_all` the block in RAM holds the unlock. So only the bytes
+  the player changed are written, by us (`game/sdbin.c`).
   Calibration leaves OPTION first. If OPTION does not open, or does not close (the log says which), the buttons go back to
   the game, uncovered.
 - **SELECT on the title** takes the carousel to OPTION with the game's own Left and Right (any button of the player's stops it). The title's corner says "Press [SELECT] for options".

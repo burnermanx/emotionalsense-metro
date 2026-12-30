@@ -339,8 +339,18 @@ static void update_poll(void) {
  * dialog has been open they stay as the player left them */
 static void sd_path(char *out, size_t n) { snprintf(out, n, "%s/%s", psp_io_root(), METRO_SD_FILE); }
 
+/* The game's bytes changed under its own OPTION reach RAM only after it has closed: on leaving, it saves its whole block to
+ * SD.BIN when a byte differs from what it had on entry, and that block holds what unlock_all opened in RAM only. */
+static uint8_t g_late[ES_SDBIN_N];
+static uint32_t g_late_mask;
+
+static void late_flush(void) {
+    for (int i = 0; i < ES_SDBIN_N; i++) if (g_late_mask >> i & 1u) psp_write8(METRO_OPT_BYTES + (uint32_t)i, g_late[i]);
+    g_late_mask = 0;
+}
+
 static void open_options(void) {
-    for (int i = 0; i < ES_SDBIN_N; i++) g_orig[i] = psp_read8(METRO_OPT_BYTES + (uint32_t)i);
+    for (int i = 0; i < ES_SDBIN_N; i++) g_orig[i] = g_late_mask >> i & 1u ? g_late[i] : psp_read8(METRO_OPT_BYTES + (uint32_t)i);
     char path[1100];
     sd_path(path, sizeof path);
     es_sdbin_open(&g_sd, path, METRO_SD_AT, METRO_SD_SIZE, g_orig);
@@ -399,7 +409,8 @@ static void opt_set(int o, int i) {
     g_val[o] = i;
     if (d->off) {
         g_orig[d->off] = (uint8_t)i;
-        psp_write8(METRO_OPT_BYTES + (uint32_t)d->off, (uint8_t)i);
+        if (atomic_load(&g_cover) == COVER_OFF) psp_write8(METRO_OPT_BYTES + (uint32_t)d->off, (uint8_t)i);
+        else { g_late[d->off] = (uint8_t)i; g_late_mask |= 1u << d->off; }
         psp_log("options: game value +%d = %d\n", d->off, i);
         return;
     }
@@ -1000,13 +1011,14 @@ static uint32_t cover_filter(uint32_t btns) {
     }
     if (st == COVER_BACK || back || psp_read32(METRO_SCENE_WORD) != METRO_SCENE_TITLE) {
         atomic_store(&g_cover, COVER_OFF);
+        late_flush();
         title_reads = 0;
         hold_mask = (int)btns;
         psp_log("options: back on the title at vblank %llu\n", (unsigned long long)vb);
         if (g_cover_cal) { g_cover_cal = 0; metro_calibrate_open(0); }
         return 0;
     }
-    if (st == COVER_LEAVE && t > 600) { atomic_store(&g_cover, COVER_STUCK); psp_log("options: the game's OPTION did not close\n"); }
+    if (st == COVER_LEAVE && t > 600) { atomic_store(&g_cover, COVER_STUCK); late_flush(); psp_log("options: the game's OPTION did not close\n"); }
     if (st == COVER_STUCK) return btns;
     return t % 24 >= 4 && t % 24 < 8 ? PAD_CANCEL : 0;   /* again until it leaves: one is ignored while it fades in */
 }
@@ -1893,7 +1905,7 @@ void metro_dialog_init(const char *root) {
     atomic_store(&g_edit, 0); g_edit_bad = 0;
     atomic_store(&g_kb, 0); g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = g_kb_wait = 0;
     psp_window_capture(0); psp_window_pad_capture(0);
-    atomic_store(&g_cover, COVER_OFF); g_cover_cal = g_goto_open = 0;
+    atomic_store(&g_cover, COVER_OFF); g_cover_cal = g_goto_open = 0; g_late_mask = 0;
     g_restart = 0; g_enabled = 1; g_col = g_cat = g_row = g_top = g_vsel = g_custom = 0; g_nvis = 0; memset(g_vis, 0, sizeof g_vis);
     g_launcher_row = 0;
     memset(g_val, 0, sizeof g_val); memset(g_run, 0, sizeof g_run); memset(g_seed, 0, sizeof g_seed);
