@@ -1264,6 +1264,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_link_charts_shutdown();
     metro_sos_full_shutdown();
     metro_tribute_shutdown();
+    metro_dialog_shutdown();
     metro_calibrate_reset();
 #ifdef METRO_SHELL_LIB
     host_unsetenv_bridged();

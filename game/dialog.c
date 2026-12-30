@@ -54,6 +54,7 @@ int metro_switch_request(void) { return g_switch_req; }
 #include <SDL_keyboard.h>
 
 #include <math.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1083,9 +1084,12 @@ static void draw_update(uint32_t *px, int w, int h) {
 
 /* the key or the button of action i, as the open list shows it */
 static void list_name(int i, char *nm, size_t n) {
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;   /* SDL answers in a shared buffer; the options worker asks too */
+    pthread_mutex_lock(&mu);
     if (atomic_load(&g_kb) == 2) psp_window_pad_button_name(psp_window_action_name(i), nm, n);
     else psp_window_key_name(psp_window_action_name(i), nm, n);
     if (atomic_load(&g_kb) != 2 && i == KB_ACTIONS - 1 && strstr(nm, " Shift")) snprintf(nm, n, "Shift");      /* the spin: either one */
+    pthread_mutex_unlock(&mu);
 }
 
 /* a key's name, short enough for a box of the diagram */
@@ -1609,6 +1613,97 @@ static void draw_note(uint32_t *px, int w, int h) {
     text_c(px, w, h, "OK", 1, 18.0f, S, cx, top + 111.5f * S, DLG_ON, 1.0f);
 }
 
+/* ---- the options screen off the present thread -------------------------------------------------------------------
+ * Drawing the whole screen takes tens of ms and stalled the presented frames at every key press, so a worker draws it into
+ * a back buffer while the present thread keeps copying the previous one. dialog_gen (present thread, before the overlay)
+ * asks for the redraw and swaps, so both overlay passes of a frame see the same picture. The first frame, and a caller
+ * with no generation function, draw in place. Only the screens that cover the whole frame come here (not the text entry). */
+static void draw_screen(uint32_t *px, int w, int h) {
+    if (atomic_load(&g_kb)) draw_keyboard(px, w, h);
+    else draw_options(px, w, h);
+}
+
+static uint32_t *g_front, *g_back;
+static uint64_t g_front_hash, g_back_hash, g_opt_hash, g_bg_serial;
+static int g_bg_w, g_bg_h, g_front_ok, g_bg_live;      /* present thread only (w, h are read by the worker while it owns the back) */
+static atomic_int g_bg_state;                          /* 0 idle, 1 the worker owns the back buffer, 2 it is drawn */
+static atomic_int g_bg_quit;
+static pthread_t g_bg_th;
+static int g_bg_started;
+static pthread_mutex_t g_bg_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_bg_cv = PTHREAD_COND_INITIALIZER;
+
+static void *opt_worker(void *arg) {
+    (void)arg;
+    for (;;) {
+        pthread_mutex_lock(&g_bg_mu);
+        while (atomic_load(&g_bg_state) != 1 && !atomic_load(&g_bg_quit)) pthread_cond_wait(&g_bg_cv, &g_bg_mu);
+        pthread_mutex_unlock(&g_bg_mu);
+        if (atomic_load(&g_bg_quit)) return NULL;
+        draw_screen(g_back, g_bg_w, g_bg_h);
+        atomic_store(&g_bg_state, 2);
+    }
+}
+
+/* takes a finished picture and asks for the next; returns the number of the one in front */
+static uint64_t opt_bg_step(uint64_t hash) {
+    g_bg_live = 1;
+    g_opt_hash = hash;
+    if (atomic_load(&g_bg_state) == 2) {
+        uint32_t *t = g_front; g_front = g_back; g_back = t;
+        g_front_hash = g_back_hash;
+        g_bg_serial++;
+        atomic_store(&g_bg_state, 0);
+    }
+    if (g_front_ok && g_front_hash != hash && atomic_load(&g_bg_state) == 0) {
+        if (!g_bg_started) {
+            if (pthread_create(&g_bg_th, NULL, opt_worker, NULL) != 0) { g_front_ok = g_bg_live = 0; return g_bg_serial; }
+            g_bg_started = 1;
+        }
+        g_back_hash = hash;
+        pthread_mutex_lock(&g_bg_mu);
+        atomic_store(&g_bg_state, 1);
+        pthread_cond_signal(&g_bg_cv);
+        pthread_mutex_unlock(&g_bg_mu);
+    }
+    return g_bg_serial;
+}
+
+static void opt_screen(uint32_t *px, int w, int h) {
+    const size_t len = (size_t)w * (size_t)h * 4u;
+    if (!g_bg_live || !g_front_ok || w != g_bg_w || h != g_bg_h) {
+        if (!g_bg_live || atomic_load(&g_bg_state) == 1) { draw_screen(px, w, h); return; }
+        if (w != g_bg_w || h != g_bg_h) {
+            free(g_front); free(g_back);
+            g_front = malloc(len); g_back = malloc(len);
+            g_bg_w = g_bg_h = 0;
+            if (!g_front || !g_back) { draw_screen(px, w, h); return; }
+            g_bg_w = w; g_bg_h = h;
+        }
+        draw_screen(g_front, w, h);
+        g_front_hash = g_opt_hash; g_front_ok = 1;
+        atomic_store(&g_bg_state, 0);                  /* a finished back buffer is older than this */
+    }
+    memcpy(px, g_front, len);
+}
+
+/* Before the shell unloads the game's library: the worker must not outlive its code. The present thread has stopped. */
+void metro_dialog_shutdown(void) {
+    if (g_bg_started) {
+        pthread_mutex_lock(&g_bg_mu);
+        atomic_store(&g_bg_quit, 1);
+        pthread_cond_signal(&g_bg_cv);
+        pthread_mutex_unlock(&g_bg_mu);
+        pthread_join(g_bg_th, NULL);
+        g_bg_started = 0;
+    }
+    free(g_front); free(g_back);
+    g_front = g_back = NULL;
+    g_bg_w = g_bg_h = g_front_ok = g_bg_live = 0;
+    atomic_store(&g_bg_quit, 0);
+    atomic_store(&g_bg_state, 0);
+}
+
 static int dialog_draw(uint32_t *px, int w, int h) {
     if (metro_calibrate_active()) return 0;
     if (metro_skip_active() || metro_linkdisc_driving()) {   /* the opening, and the menus on the way to the Link Disc, are never seen */
@@ -1620,7 +1715,7 @@ static int dialog_draw(uint32_t *px, int w, int h) {
         return 1;
     }
     if (atomic_load(&g_upd)) { draw_update(px, w, h); return 1; }
-    if (atomic_load(&g_opt_open)) { if (atomic_load(&g_edit)) draw_edit(px, w, h); else if (atomic_load(&g_kb)) draw_keyboard(px, w, h); else draw_options(px, w, h); return 1; }
+    if (atomic_load(&g_opt_open)) { if (atomic_load(&g_edit)) draw_edit(px, w, h); else opt_screen(px, w, h); return 1; }
     if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
     if (atomic_load(&g_note)) { draw_note(px, w, h); return 1; }
     if (atomic_load(&g_menu)) { draw_menu(px, w, h); return 1; }
@@ -1660,15 +1755,17 @@ static uint64_t dialog_gen_base(void) {
     if (metro_calibrate_active()) return 0;
     if (metro_skip_active()) return 0x5C1F5C1Full;
     if (metro_linkdisc_driving()) return 0x11FC11FCull;
-    if (atomic_load(&g_note)) return 0x107E0000ull | (uint64_t)atomic_load(&g_note);
-    if (atomic_load(&g_menu)) {
+    const int upd = atomic_load(&g_upd), opt = atomic_load(&g_opt_open);
+    if (!opt || atomic_load(&g_edit)) g_front_ok = 0;   /* text entry changes what the hash does not cover (name, server) */
+    if (!upd && !opt && atomic_load(&g_note)) return 0x107E0000ull | (uint64_t)atomic_load(&g_note);
+    if (!upd && !opt && atomic_load(&g_menu)) {
         uint64_t m = 0x3E700000ull | (uint64_t)atomic_load(&g_menu) << 4 | (uint64_t)atomic_load(&g_menu_sel) << 1;
         for (int i = 0; atomic_load(&g_menu) == METRO_MENU_CODE && i < CODE_CELLS; i++) m = mix(m, (uint64_t)(unsigned char)g_entry.c[i] << 4 | (uint64_t)g_entry.pos);
         return m | 1u;
     }
-    if (atomic_load(&g_on_link)) return mix(0x11FCull, (uint64_t)(unsigned)metro_buttons_effective_style() << 1 | (uint64_t)metro_buttons_swap_now()) | 1u;
-    if (atomic_load(&g_upd)) return 0x0DA7E000ull | (uint64_t)atomic_load(&g_upd) << 4 | (uint64_t)atomic_load(&g_sel) << 1 | 1u;
-    const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
+    if (!upd && !opt && atomic_load(&g_on_link)) return mix(0x11FCull, (uint64_t)(unsigned)metro_buttons_effective_style() << 1 | (uint64_t)metro_buttons_swap_now()) | 1u;
+    if (upd) return 0x0DA7E000ull | (uint64_t)atomic_load(&g_upd) << 4 | (uint64_t)atomic_load(&g_sel) << 1 | 1u;
+    const int open = atomic_load(&g_open), title = atomic_load(&g_on_title);
     if (!opt && !open && !title) {
         const int code = atomic_load(&g_code), ms = atomic_load(&g_rtt_ms);
         const int disc = atomic_load(&g_disc_note);
@@ -1693,6 +1790,7 @@ static uint64_t dialog_gen_base(void) {
                 for (const char *c = nm; *c; c++) h = mix(h, (unsigned char)*c);
             }
         }
+        if (!atomic_load(&g_edit)) return mix(0x0B6ull, opt_bg_step(h)) | 1u;   /* changes when the worker's picture does */
     } else if (open) h = mix(h, (uint64_t)atomic_load(&g_sel) | (uint64_t)g_restart << 1);
     else h = mix(h, (uint64_t)(unsigned)metro_buttons_effective_style());
     return h | 1u;
@@ -1740,6 +1838,7 @@ void metro_dialog_init(const char *root) {
 }
 #else /* edition without the options box (needs the title scene object) */
 void metro_dialog_init(const char *root) { (void)root; }
+void metro_dialog_shutdown(void) {}
 void metro_dialog_seed(const char *key, const char *val) { (void)key; (void)val; }
 int metro_dialog_exit_code(void) { return 0; }
 int metro_dialog_on_title(void) { return 0; }

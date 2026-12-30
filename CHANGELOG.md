@@ -14,6 +14,7 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- The options screen no longer loses frame rate while you move through it (most visible on the Steam Deck).
 - New option "Keysounds" (Audio): "From the buttons" (as before, the default) or "With the music", where every note sounds on time whatever you press, for those who hear their own keysounds late.
 - With an audio offset set, the song's automatic note sounds now stay in time with the music.
 - Black Square: skipping the opening now keeps your audio offset.
