@@ -7,8 +7,8 @@
 
 #include <stdatomic.h>
 
-/* The official list. Empty: nothing is downloaded. To be filled in once a public server exists. */
-#define METRO_SERVERS_URL ""
+/* The official list, the same file the servers read (server/mesh_list.go). */
+#define METRO_SERVERS_URL "https://raw.githubusercontent.com/burnermanx/emotionalsense-metro/main/server/servers.json"
 
 #define METRO_FETCH_MS 5000
 #define METRO_WHY      80

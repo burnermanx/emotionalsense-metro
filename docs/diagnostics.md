@@ -52,8 +52,8 @@ PC: nothing opens a socket before the player enters Network, and the sockets are
   `EMOTIONALSENSE_METRO_SERVER`, `_SERVERS` and `_RIVAL` win over it; it is read again when the network window opens.
 - `EMOTIONALSENSE_METRO_NET=menu` (the same as unset on the PC) shows a window when the game opens its network dialog: **Local network** (the same as
   `lan`) or **Online**, through our server (`server/`). The server's address comes from
-  `EMOTIONALSENSE_METRO_SERVER=<IPv4>:<port>` or from a server list (next item); there is no public server, so without
-  either Online only says that none is configured. Neither player sends anything to the other's address. Without linked
+  `EMOTIONALSENSE_METRO_SERVER=<IPv4>:<port>` or from a server list (next item); without the variables the project's
+  list is used. Neither player sends anything to the other's address. Without linked
   servers both must reach the same one; with servers in a mesh (`server/MESH.md`) each may be on a different one. A
   room is public (everyone on the server, or on the servers linked to it, with the same edition and version sees it) or private: the owner sees its code
   in the lobby, and only who picks **Enter with code** in the window and types it (6 or 10 letters; controller or
@@ -68,7 +68,7 @@ PC: nothing opens a socket before the player enters Network, and the sockets are
   game's own clock request (channel 0, command 2) and its answer (command 3), so nothing new is sent, and it includes up
   to one frame of waiting on each side. The game asks about every 7 s and only in the room; during the song the last
   value stays. With `EMOTIONALSENSE_METRO_TRACE_NET` each one logs `net: response time <n> ms`.
-- `EMOTIONALSENSE_METRO_SERVERS=<https URL or file path>` gives the list of servers instead of the (still empty) built-in
+- `EMOTIONALSENSE_METRO_SERVERS=<https URL or file path>` gives the list of servers instead of the built-in
   address. The format is that of `server/servers.json`; a file is for tests, and only it is used. A downloaded list is
   kept in `servers.json` in the data folder and used when the download fails. With a list and no server of your own,
   nothing is sent to an IP the list does not have, not even to a server that another one names. The session goes to the

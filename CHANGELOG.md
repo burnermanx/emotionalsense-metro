@@ -45,8 +45,7 @@ numbers): they become the release notes on GitHub. The technical list under
 - `metro-server check <host:port> <key>` tests a new server from outside before it goes on a list (`server/MESH.md`). It catches an outdated, broken or misconfigured server, not one set up in bad faith.
 - The game's network files are built with stack protection and fortified libc calls.
 - **Play the Network mode again, with two players**, in Clazziquai Edition and in Black Square, on PC and on Android.
-  It works on your local network, or over the internet through a server that you or a friend run. There is no public
-  server yet.
+  It works on your local network, or over the internet through the project's public server or one that you or a friend run.
 - **Private rooms:** online, a room can be kept off the list and joined with its code.
 - **See your rival play:** a tall panel with a small lane, the keys held, the last judgment and the live score.
 - **Every song is open in the Network**, and nothing of that is saved. The game's original rules apply.
@@ -75,7 +74,7 @@ numbers): they become the release notes on GitHub. The technical list under
 - A notice about the IP address before going online for the first time to each destination.
 - Online takes an own server (`EMOTIONALSENSE_METRO_SERVER`) or a server list (`EMOTIONALSENSE_METRO_SERVERS`): it uses
   the one that answers first, shows the rooms of linked servers and can enter a room on another one, even one that cannot
-  be reached from outside. The built-in address of the list is still empty.
+  be reached from outside. The built-in list has the project's server.
 - With a server list the game only sends to the addresses of the list (up to 32 servers).
 - Every packet and room notice is checked before the game reads it. A rival's icon, name, key mode or chart that the game
   cannot show is refused; a flood from a server, a forged "another version", a lost or refused message and a made-up song
