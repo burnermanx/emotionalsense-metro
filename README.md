@@ -122,7 +122,7 @@ and, once you enter it, the [Network](docs/network.md).
 | Q | LB, LT | on the title screen: open the launcher |
 
 On the computer each key can be changed: the launcher's **Options > Controls > Keyboard**, or **Keyboard** in the
-game's own options (SELECT on the title screen).
+game's **OPTION** screen (SELECT on the title screen takes you there).
 
 In the menus **× (A on an Xbox pad) confirms and ○ (B) cancels**; on a Nintendo controller A confirms and B cancels.
 The launcher's **Confirm button** option can fix it to × or ○. It only applies to menus, never to the lanes (the
@@ -136,7 +136,7 @@ automatically hides the on-screen overlay).
 ## Options
 
 Everything is in the launcher's Options screen and saved automatically. The same
-options are available in the game menu (SELECT on the title) and the ones that need
+options are available in the game's **OPTION** screen, which also has the original game's own options, and the ones that need
 a restart are applied by **Restart the game**.
 
 | Option | What it does |

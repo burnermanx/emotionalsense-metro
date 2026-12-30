@@ -1,5 +1,5 @@
 /* dialog.h -- the host's dialogs on the title screen (Round 23, docs/options-dialog.md): cancel / Esc asks "Quit the game?",
- * SELECT opens the options of the recomp. Drawn by the host over the frame in the look of the game's own box; texts are Noto Sans. */
+ * OPTION in the title's carousel opens the options screen. Drawn by the host over the frame; texts are Noto Sans. */
 #ifndef METRO_DIALOG_H
 #define METRO_DIALOG_H
 
@@ -23,7 +23,7 @@ void metro_dialog_request_options(void);
 /* The box with one OK button, for the Network mode. 1 when shown; 0 when another one is already open. */
 enum { METRO_NOTE_SONGS = 3, METRO_NOTE_VERSION = 6, METRO_NOTE_LEFT,
        METRO_NOTE_NO_SERVER, METRO_NOTE_NO_ANSWER, METRO_NOTE_LOST, METRO_NOTE_FULL, METRO_NOTE_SERVER_VERSION, METRO_NOTE_NO_LAN,
-       METRO_NOTE_CODE_ABSENT, METRO_NOTE_CODE_BUSY, METRO_NOTE_CODE_TRIES, METRO_NOTE_CODE_EDITION, METRO_NOTE_CODE_ELSEWHERE };   /* SONGS + NET_RULE_* that differ - 1 */
+       METRO_NOTE_CODE_ABSENT, METRO_NOTE_CODE_BUSY, METRO_NOTE_CODE_TRIES, METRO_NOTE_CODE_EDITION, METRO_NOTE_CODE_ELSEWHERE, METRO_NOTE_OPTIONS };   /* SONGS + NET_RULE_* that differ - 1 */
 int metro_dialog_net_note(int note);
 /* the connection window of the network mode (net_adhoc.c): the state to show, and what the player pressed since the last call */
 enum { METRO_MENU_CLOSED, METRO_MENU_CHOICE, METRO_MENU_CONNECTING, METRO_MENU_ROOM,

@@ -30,6 +30,12 @@
 /* Korean release confirms with Circle in menus, as the CE (the menu footers read "X cancel / O confirm"). */
 /* Host features this edition supports (see edition.h); each is turned on once measured on this disc (Round 33). */
 #define METRO_HAS_DIALOG           1
+/* The game's own OPTION values, one byte each (+1 gear, +2 combo, +3 Fever style, +5 sound, +6 control, +7 difficulty, +8 language,
+ * +0xB auto save): in RAM, and the same block inside its SD.BIN. */
+#define METRO_OPT_BYTES            0x001AC074u
+#define METRO_SD_FILE              "ms/PSP/SAVEDATA/ULKS46189/SD.BIN"
+#define METRO_SD_AT                9396
+#define METRO_SD_SIZE              12900
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_UNLOCK           1
 #define METRO_HAS_RESPECT          1
@@ -88,6 +94,14 @@
 #define METRO_TIMER_OFF_LEFT           16u
 #define METRO_TIMER_OFF_LAST_MS        20u
 #define METRO_FN_SCORE_START           000770FC     /* ScorePlayer::Start (CE 0x0005D818) */
+/* Keysounds (av_offset.c): a track's mode (sp, track, 1 the player's / 2 automatic), the note's sound and its stop on release */
+#define METRO_FN_TRACK_MODE            00077350
+#define METRO_FN_NOTE_SOUND            0007785C
+#define METRO_FN_NOTE_STOP             0007748C
+#define METRO_FN_PRESS_SOUND           00077EF0   /* (sp, track) the sound of the note under a press; only sound */
+/* the ScorePlayer's own two calls (same translation unit as the callee): the wraps let them through */
+#define METRO_RA_SCORE_TRACK_MODE      0x00077404u
+#define METRO_RA_SCORE_NOTE_SOUND      0x00077AB0u
 
 /* ---- Profile unlock tables (Round 33; the profile struct is METRO_OPT_BASE = 0x001A9BC0, CE 0x0019D0A0, filled from SD.BIN) ----
  * Songs: same encoding as the CE (u16 ^ 0x5F67, bits 0..1 == 0 locked), same strides (song 180 = 6 modes * 3 charts * 10; the accessor
@@ -202,20 +216,18 @@
 #define METRO_SPEEDUI_FRAME_KEY  0xb0b30c9cb77f7b65ull
 #define METRO_SPEEDUI_FRAME_RECT 330, 0, 480, 60
 #define METRO_SPEEDUI_SELDIG_KEY 0x5577774a8178b50dull
-#define METRO_SPEEDUI_SELDIG_RECT 340, 8, 440, 36
 /* The Network room's two panels (DRAW_TRACE: frames x 53..120 and 365..435, y 12..44; digits y 19..31) */
-#define METRO_SPEEDUI_ROOM_FRAME_L 40, 5, 135, 50
-#define METRO_SPEEDUI_ROOM_DIG_L   55, 15, 120, 35
-#define METRO_SPEEDUI_ROOM_FRAME_R 355, 5, 450, 50
-#define METRO_SPEEDUI_ROOM_DIG_R   370, 15, 425, 35
+/* the box slides along its bar with the speed (left x 29..120, right from 365): the rects cover the whole run */
+#define METRO_SPEEDUI_ROOM_FRAME_L 20, 5, 130, 50
+#define METRO_SPEEDUI_ROOM_FRAME_R 345, 5, 470, 50
 #define METRO_SPEEDUI_HUDDIG_KEY 0x2a4ae07ac401adeaull
 #define METRO_SPEEDUI_HUDDIG_RECT 300, 24, 900, 60
 /* the digits of a Network song (another texture here): left for the room's owner, right for the guest */
 #define METRO_SPEEDUI_NETDIG_KEY  0xd45009c47c62f13dull
 #define METRO_SPEEDUI_NETDIG_RECT -40, 24, 900, 72
 /* the pause slider reuses the frame and digit sprites: its box at the left of the menu (CE 124,133 / BS 125,123), digits 137..173 x 140..152 (BS 138..174 x 130..142) */
-#define METRO_SPEEDUI_PAUSE_FRAME_RECT 100, 100, 220, 180
-#define METRO_SPEEDUI_PAUSE_DIG_RECT 120, 110, 200, 160
+#define METRO_SPEEDUI_PAUSE_FRAME_RECT 60, 90, 260, 200   /* the box slides with the value; the game over screen has it lower */
+#define METRO_SPEEDUI_GAME_BAR   1         /* bar and pills: the game's; the box: its look, ruby digits */
 #define METRO_SPEEDUI_PAUSE_RGB  0xA53431  /* colour of the digits in the pause slider's box */
 #define METRO_PAUSE_SLIDER_VAL   0xB4u  /* the slider widget's value (game index 0..10), at the widget's +0xB4 */
 
@@ -233,6 +245,7 @@
 #define METRO_FN_ROOM_UPDATE           0008AD50     /* CE 0006B7D8 */
 #define METRO_FN_SELECT_SPEED_STEP     000CCC18     /* CE 000B18D0 */
 #define METRO_FN_PAUSE_SLIDER_UPDATE   00071C28     /* (widget): the pause slider's per-frame update; it calls the L/R step (CE 0x59864, BS 0x718A4) inside its own file */
+#define METRO_CALL_PAUSE_SLIDER_SET    0007107C     /* (widget, idx): stores the slider's index and moves its box */
 #define METRO_FN_JUDGE_CALC_RESULT     0006801C     /* CE 00050890 */
 #define METRO_FN_RESULT_RENDER         0007B818     /* CE 00063ED4 */
 #define METRO_FN_HUD_SET_RECORD        000796A4     /* CE 000606E8 */
@@ -311,6 +324,7 @@
  * direction, 5 any, 10 "green": the opening note, which unmutes the music when hit (every chart measured has exactly one, at tick 768). */
 #define METRO_CHART_OFF_COUNT      140u         /* u32 number of events */
 #define METRO_CHART_OFF_BPM        0x84u        /* f32 the song's first BPM */
+#define METRO_CHART_OFF_RESOLUTION   128u         /* u32 ticks of a whole note */
 #define METRO_CHART_OFF_NOTES      4958u        /* the per-lane 36-byte note table read by EventFetch/EventNext and updated by Judge */
 #define METRO_CHART_OFF_EVENTS     77740u       /* the events, in time order */
 #define METRO_SP_OFF_CHART         0u           /* ScorePlayer + 0 -> chart */

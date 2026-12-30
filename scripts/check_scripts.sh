@@ -183,11 +183,30 @@ check_net_menu() {   # route name, scratch, script
     echo "PASS [$1]: without the variable, the Network window opened and cancel went back to the menu"
 }
 
+# The options screen (both editions): SELECT takes the carousel to OPTION and says so (the first time only), it opens from
+# OPTION, changes four categories, and of SD.BIN only the gear position changes.
+check_options_dialog() {   # route name, scratch, SD.BIN inside ms/, its option block
+    cp "$2/ms/$3" "$tmp/$1.sd"
+    run_route "$1" 1800 "$2" "" options_dialog
+    for kv in 'speed": "respect' 'score": "respect' 'buttons": "xbox' 'audio_buf": "low'; do
+        grep -q "\"$kv\"" "$2/launcher.json" || { echo "FAIL [$1]: launcher.json lacks $kv" >&2; cat "$2/launcher.json" >&2; exit 1; }
+    done
+    [ "$(grep -c '^options: dialog opened' "$log")" -eq 1 ] && ! grep -q '^options: dialog opened at vblank [123]' "$log" &&
+        grep -q '^options: speed = respect (live, saved)' "$log" && grep -q '^exit: yes, closing the game$' "$log" || {
+        echo "FAIL [$1]: opened by SELECT or not once, the live change was not applied, or the game did not close" >&2
+        grep "^options:\|^exit:" "$log" >&2; exit 1; }
+    [ "$(cmp -l "$tmp/$1.sd" "$2/ms/$3" | awk '{print $1}')" = "$(($4 + 2))" ] || {
+        echo "FAIL [$1]: SD.BIN changed in other bytes than the gear position" >&2; cmp -l "$tmp/$1.sd" "$2/ms/$3" >&2; exit 1; }
+    [ -f "$2/options_note_seen" ] && [ "$(grep -c '^title: SELECT, to OPTION' "$log")" -eq 2 ] || {
+        echo "FAIL [$1]: SELECT did not go to OPTION twice, or the note was not marked as seen" >&2; exit 1; }
+    echo "PASS [$1]: SELECT to OPTION (note once), options changed in four categories, launcher.json updated, one byte of SD.BIN, exit code 0"
+}
+
 # Keyboard and controller maps: a key captured in the game's own list is saved and still there in the next run, and so is a change
 # made as RecompLauncher makes it (only the changed entry), with the swap it needs.
 check_inputmap() {   # route name, scratch
     export EMOTIONALSENSE_TEST_CAPTURE_KEY=k
-    run_route "$1" 860 "$2" "" inputmap
+    run_route "$1" 1150 "$2" "" inputmap
     unset EMOTIONALSENSE_TEST_CAPTURE_KEY
     grep -q "^options: keymap = 'left=k' (saved)" "$log" && grep -q '^options: controller list opened' "$log" && grep -q '"kb_left": *"K"' "$2/launcher.json" || {
         echo "FAIL [$1]: the captured key was not saved, or the controller list did not open" >&2; grep '^options:' "$log" >&2; exit 1; }
@@ -584,21 +603,7 @@ for r in $routes; do
             elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
                 cp -a "$abs_data/ms/." "$sc/ms/"
             fi
-            run_route options_dialog 1100 "$sc" ""
-            log="$tmp/options_dialog.log"
-            for kv in 'speed": "respect' 'score": "respect' 'buttons": "xbox' 'audio_buf": "low'; do
-                grep -q "\"$kv\"" "$sc/launcher.json" || {
-                    echo "FAIL [options_dialog]: launcher.json lacks $kv" >&2
-                    cat "$sc/launcher.json" >&2
-                    exit 1
-                }
-            done
-            grep -q '^options: speed = respect (live, saved)' "$log" && grep -q '^exit: yes, closing the game$' "$log" || {
-                echo "FAIL [options_dialog]: the live change was not applied, or the game did not close" >&2
-                grep "^options:\|^exit:" "$log" >&2
-                exit 1
-            }
-            echo "PASS [options_dialog]: four options changed in three tabs, launcher.json updated, exit code 0"
+            check_options_dialog options_dialog "$sc" PSP/SAVEDATA/ULKS46190/SD.BIN 9216
             ;;
         net_options)
             sc="$tmp/sc_net_options"
@@ -608,7 +613,7 @@ for r in $routes; do
             elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
                 cp -a "$abs_data/ms/." "$sc/ms/"
             fi
-            run_route net_options 1300 "$sc" ""
+            run_route net_options 1800 "$sc" ""
             check_net_options net_options "$sc"
             ;;
         net_menu)
@@ -639,7 +644,7 @@ for r in $routes; do
             rc=0
             env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_LAUNCHER_BACK=1 \
                 EMOTIONALSENSE_METRO_SCRIPT="@$routes_dir/options_restart.script" \
-                "$game" --data "$sc" --renderer "$renderer" --frames 900 >"$log" 2>&1 || rc=$?
+                "$game" --data "$sc" --renderer "$renderer" --frames 1000 >"$log" 2>&1 || rc=$?
             [ "$rc" -eq 76 ] || {
                 echo "FAIL [options_restart]: exit code $rc, expected 76 (Restart the game)" >&2
                 grep "^options:\|^exit:" "$log" >&2
@@ -761,21 +766,16 @@ for r in $routes; do
                 echo "PASS [bs_title_launcher]: L on the title -> exit code 75"
                 ;;
             bs_option_cancel)
-                # the game's own OPTION screen runs inside the title scene: its back must not open our quit box (one box only, from the carousel)
+                # OPTION opens our screen: its back levels must not open the quit box (one box only, from the carousel)
                 run_route bs_option_cancel 900 "$sc" "" bs_option_cancel
-                [ "$(grep -c '^exit: confirmation opened' "$tmp/bs_option_cancel.log")" -eq 1 ] || { echo "FAIL [bs_option_cancel]: expected one quit box (carousel only)" >&2; grep '^exit:\|^title:' "$tmp/bs_option_cancel.log" >&2; exit 1; }
-                echo "PASS [bs_option_cancel]: OPTION screen levels did not open the quit box; the carousel cancel off OPTION did"
+                [ "$(grep -c '^exit: confirmation opened' "$tmp/bs_option_cancel.log")" -eq 1 ] && grep -q '^options: dialog closed' "$tmp/bs_option_cancel.log" || { echo "FAIL [bs_option_cancel]: expected one quit box (carousel only)" >&2; grep '^exit:\|^title:' "$tmp/bs_option_cancel.log" >&2; exit 1; }
+                echo "PASS [bs_option_cancel]: the options screen levels did not open the quit box; the carousel cancel off OPTION did"
                 ;;
             bs_options_dialog)
-                run_route bs_options_dialog 1100 "$sc" "" options_dialog
-                for kv in 'speed": "respect' 'score": "respect' 'buttons": "xbox' 'audio_buf": "low'; do
-                    grep -q "\"$kv\"" "$sc/launcher.json" || { echo "FAIL [bs_options_dialog]: launcher.json lacks $kv" >&2; exit 1; }
-                done
-                grep -q '^options: speed = respect (live, saved)' "$tmp/bs_options_dialog.log" && grep -q '^exit: yes, closing the game$' "$tmp/bs_options_dialog.log" || { echo "FAIL [bs_options_dialog]: the live change was not applied, or the game did not close" >&2; exit 1; }
-                echo "PASS [bs_options_dialog]: options changed in the Black Square, launcher.json updated, exit code 0"
+                check_options_dialog bs_options_dialog "$sc" PSP/SAVEDATA/ULKS46189/SD.BIN 9396
                 ;;
             bs_net_options)
-                run_route bs_net_options 1300 "$sc" "" net_options
+                run_route bs_net_options 1800 "$sc" "" net_options
                 check_net_options bs_net_options "$sc"
                 ;;
             bs_net_menu) check_net_menu bs_net_menu "$sc" bs_network_menu ;;

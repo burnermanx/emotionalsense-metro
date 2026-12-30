@@ -460,6 +460,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Clazziquai Edition: use the Link Disc charts of the Black Square disc (default: on)")
     p.add_argument("--app-update-check", choices=metro_config.UNLOCK_VALUES, default=None,
                    help="Look for a newer release once a day and say so on the title screen (default: on; never under RecompLauncher or Quiver)")
+    p.add_argument("--keysounds", choices=metro_config.KEYSOUNDS_VALUES, default=None,
+                   help="Note sounds: buttons (heard when you hit) or music (the chart plays them on time) (default: buttons)")
     p.add_argument("--buttons", choices=metro_config.BUTTONS_VALUES, default=None,
                    help="Button glyph style in menus (default: auto = the controller used last; Vulkan renderer only)")
     p.add_argument("--confirm", choices=metro_config.CONFIRM_VALUES, default=None,
@@ -514,7 +516,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
         merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
                 *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "link_charts", "buttons", "confirm", "high_fps", "video_upscale", "vrr",
-                "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "video_offset", "theme", "language", "app_update_check"):
+                "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "video_offset", "keysounds", "theme", "language", "app_update_check"):
         val = getattr(args, key)
         if val is not None:
             merged[key] = val

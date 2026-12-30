@@ -1,21 +1,30 @@
-# Route: inputmap (Title -> SELECT opens the options -> Controls tab -> Keyboard: UP takes the key of EMOTIONALSENSE_TEST_CAPTURE_KEY
-# -> back -> Controller list opened and closed -> options closed). Masks as in options_dialog.script.
+# Route: inputmap (OPTION -> Controls -> Keyboard: UP takes the key of EMOTIONALSENSE_TEST_CAPTURE_KEY -> back -> Controller list
+# opened and closed -> options closed).
+# Masks: 0001=SELECT, 0008=START, 0010=UP, 0020=RIGHT, 0040=DOWN, 0080=LEFT, 2000=CIRCLE (confirm), 4000=CROSS (cancel)
 
-# Skip opening 1.pmf
+# skip the opening 1.pmf
 120:0008:6
 160:2000:6
 
-# Title steady by ~280: SELECT, then the Controls tab and its third row (Keyboard)
-300:0001:6
-340:0200:6
-380:0040:6
-420:0040:6
-460:2000:6
+# OPTION in the carousel, START: the options screen
+240:0020:4
+280:0020:4
+320:0020:4
+360:0020:4
+440:0008:6
+# Controls, third row (Keyboard)
+500:0040:6
+540:0040:6
+580:0020:6
+620:0040:6
+660:0040:6
+700:2000:6
 # the first action (D-pad up): wait for a key
-500:2000:6
-# back to the options, the Controller row, its list, back twice
-600:4000:6
-640:0040:6
-680:2000:6
-740:4000:6
-800:4000:6
+740:2000:6
+# back to the screen, the Controller row, its list, back three times
+820:4000:6
+860:0040:6
+900:2000:6
+940:4000:6
+980:4000:6
+1020:4000:6

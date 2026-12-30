@@ -68,6 +68,7 @@ set(_game_srcs
     linktpk.c
     crash.c
     opt_json.c
+    sdbin.c
     hle_djmax.c
     net_adhoc.c
     net_link.c
@@ -139,6 +140,9 @@ if(NOT CMAKE_CROSSCOMPILING)
         ${PROJECT_BINARY_DIR}/generated ${PROJECT_SOURCE_DIR}/psprecomp/include)
     target_link_libraries(test_mfont PRIVATE psprecomp m)
     add_test(NAME mfont COMMAND test_mfont)
+    add_executable(test_sdbin ${PROJECT_SOURCE_DIR}/tests/test_sdbin.c sdbin.c)
+    target_include_directories(test_sdbin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME sdbin COMMAND test_sdbin)
 endif()
 
 target_include_directories(emotionalsense-metro PRIVATE

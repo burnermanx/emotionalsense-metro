@@ -65,7 +65,7 @@ OPTION_TABS = (
     ("textures", ("tex_pack", "tex_filter", "tex_model", "texpack_auto", "texpack_build", "texpack_queue")),
     ("controls", ("buttons", "confirm", "keymap", "padmap")),
     ("rules", ("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts")),
-    ("audio", ("audio_buf", "audio_offset", "video_offset", "calibrate_av")),
+    ("audio", ("audio_buf", "audio_offset", "video_offset", "keysounds", "calibrate_av")),
     ("network", ("net_name", "net_server", "rival_lane", "net_rtt")),
     ("general", ("edition", "language", "theme", "app_update_check", "verbose", "perf", "trace_audio", "open_data")),
 )
@@ -82,7 +82,7 @@ CHOICES = {   # launcher.json key -> the values the left/right keys go through
     "score": metro_config.RESPECT_VALUES, "judgment": metro_config.JUDGMENT_VALUES, "unlock_all": metro_config.UNLOCK_VALUES, **metro_config.BS_PLAY,
     "rival_lane": metro_config.RIVAL_LANE_VALUES, "net_rtt": metro_config.NET_RTT_VALUES,
     "link_charts": metro_config.UNLOCK_VALUES, "app_update_check": metro_config.UNLOCK_VALUES,
-    "audio_buf": metro_config.AUDIO_BUF_VALUES, "language": metro_config.LANGUAGE_VALUES,
+    "audio_buf": metro_config.AUDIO_BUF_VALUES, "keysounds": metro_config.KEYSOUNDS_VALUES, "language": metro_config.LANGUAGE_VALUES,
     "theme": metro_config.THEME_VALUES, "verbose": (False, True), "perf": (False, True), "trace_audio": (False, True),
 }
 

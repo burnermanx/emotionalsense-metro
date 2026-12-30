@@ -75,7 +75,7 @@
         { "label": "Original", "set": { "speed": "\"original\"" } },
         { "label": "Respect", "set": { "speed": "\"respect\"" } }
       ],
-      "defaults": { "speed": "\"original\"" }
+      "defaults": { "speed": "\"respect\"" }
     },
     {
       "id": "fever", "label": "Fever mode", "group": "Gameplay",
@@ -355,6 +355,15 @@
       "help": "Positive when the sound arrives late: notes and judgment wait for it. The in-game calibration sets this too.",
       "slider": { "key": "audio_offset", "min": -200, "max": 300, "step": 1, "format": "%d" },
       "defaults": { "audio_offset": "0" }
+    },
+    {
+      "id": "keysounds", "label": "Keysounds", "group": "Audio",
+      "help": "From the buttons: a note sounds when you hit it. With the music: every note sounds on time, whatever you press.",
+      "choices": [
+        { "label": "From the buttons", "set": { "keysounds": "\"buttons\"" } },
+        { "label": "With the music", "set": { "keysounds": "\"music\"" } }
+      ],
+      "defaults": { "keysounds": "\"buttons\"" }
     },
     {
       "id": "rival_lane", "label": "Rival lane", "group": "Network",

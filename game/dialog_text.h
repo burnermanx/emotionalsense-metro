@@ -7,7 +7,6 @@
 #define DIALOG_TEXTS(X) \
     X("Game", "Jogo", "Juego", "ゲーム", "게임") \
     X("Controls", "Controles", "Controles", "操作", "조작") \
-    X("Video and audio", "Vídeo e áudio", "Vídeo y audio", "映像と音声", "화면과 소리") \
     X("Auto velocity", "Velocidade automática", "Velocidad automática", "オートベロシティ", "자동 속도") \
     X("Auto fever", "Fever automático", "Fever automático", "オートフィーバー", "자동 피버") \
     X("Score (1,000,000 points)", "Pontuação (1.000.000 pontos)", "Puntuación (1.000.000 puntos)", "スコア（100万点）", "점수 (100만 점)") \
@@ -28,6 +27,10 @@
     X("AI texture model", "Modelo de texturas por IA", "Modelo de texturas por IA", "AIテクスチャのモデル", "AI 텍스처 모델") \
     X("Texture filter", "Filtro de texturas", "Filtro de texturas", "テクスチャフィルター", "텍스처 필터") \
     X("Audio buffer", "Buffer de áudio", "Búfer de audio", "音声バッファ", "오디오 버퍼") \
+    X("Keysounds", "Keysounds", "Keysounds", "キー音", "키음") \
+    X("From the buttons", "Pelos botões", "Con los botones", "ボタンで", "버튼으로") \
+    X("With the music", "Junto com a música", "Junto con la música", "曲と一緒に", "음악과 함께") \
+    X("When the note sounds play. Takes effect at the next song.", "Quando os sons das notas tocam. Vale a partir da próxima música.", "Cuándo suenan las notas. Se aplica desde la próxima canción.", "キー音が鳴るタイミング。次の曲から反映されます。", "키음이 나는 시점. 다음 곡부터 적용됩니다.") \
     X("Calibrate audio & video", "Calibrar áudio e vídeo", "Calibrar audio y vídeo", "音声と映像の調整", "오디오·비디오 보정") \
     X("Original", "Original", "Original", "オリジナル", "원본") \
     X("On", "Ligado", "Activado", "オン", "켜기") \
@@ -131,6 +134,8 @@
     X("Wait a minute and try again.", "Espere um minuto e tente de novo.", "Espera un minuto e inténtalo de nuevo.", "1分ほど待ってから再試行してください。", "1분 후 다시 시도하세요.") \
     X("This code is for another game.", "Esse código é de outro jogo.", "Ese código es de otro juego.", "別のゲームのコードです。", "다른 게임의 코드입니다.") \
     X("This room is on another server.", "Essa sala está em outro servidor.", "Esa sala está en otro servidor.", "別のサーバーの部屋です。", "다른 서버의 방입니다.") \
+    X("The options are now in OPTION.", "As opções agora ficam em OPTION.", "Las opciones ahora están en OPTION.", "設定はOPTIONに移りました。", "설정은 이제 OPTION에 있습니다.") \
+    X("Confirm on OPTION to open them.", "Confirme em OPTION para abri-las.", "Confirma en OPTION para abrirlas.", "OPTIONで決定すると開きます。", "OPTION에서 확인을 누르면 열립니다.") \
     X("Your IP address is visible", "O seu endereço IP é visível", "Tu dirección IP será visible", "あなたのIPアドレスは", "당신의 IP 주소가") \
     X("to the server.", "para o servidor.", "para el servidor.", "サーバーに表示されます。", "서버에 공개됩니다.") \
     X("to the servers.", "para os servidores.", "para los servidores.", "各サーバーに表示されます。", "각 서버에 공개됩니다.") \
@@ -149,6 +154,48 @@
     X("Update the game.", "Atualize o jogo.", "Actualiza el juego.", "ゲームを更新してください。", "게임을 업데이트하세요.") \
     X("No local network was found.", "Nenhuma rede local foi encontrada.", "No se encontró ninguna red local.", "ローカルネットワークが見つかりません。", "로컬 네트워크를 찾을 수 없습니다.") \
     X("Linking discs...", "Conectando os discos...", "Enlazando los discos...", "ディスクを接続中...", "디스크 연결 중...") \
+    X("Game screen", "Tela de jogo", "Pantalla de juego", "プレイ画面", "플레이 화면") \
+    X("Video", "Vídeo", "Vídeo", "映像", "영상") \
+    X("Audio", "Áudio", "Audio", "音声", "오디오") \
+    X("General", "Geral", "General", "全般", "일반") \
+    X("Exit", "Sair", "Salir", "終了", "나가기") \
+    X("How the song screen looks.", "A aparência da tela de jogo.", "El aspecto de la pantalla de juego.", "プレイ画面の表示。", "플레이 화면 표시.") \
+    X("Rules and extras.", "Regras e extras.", "Reglas y extras.", "ルールと追加機能。", "규칙과 추가 기능.") \
+    X("Buttons, keys and control type.", "Botões, teclas e tipo de controle.", "Botones, teclas y tipo de control.", "ボタン、キー、操作タイプ。", "버튼, 키, 조작 타입.") \
+    X("Image, frame rate and textures.", "Imagem, taxa de quadros e texturas.", "Imagen, fotogramas y texturas.", "画質、フレームレート、テクスチャ。", "화질, 프레임, 텍스처.") \
+    X("Sound and calibration.", "Som e calibração.", "Sonido y calibración.", "サウンドと調整。", "소리와 보정.") \
+    X("Online and local play.", "Jogo online e em rede local.", "Juego en línea y en red local.", "オンラインとローカル対戦。", "온라인 및 로컬 대전.") \
+    X("Language, saving and the program.", "Idioma, salvamento e o programa.", "Idioma, guardado y el programa.", "言語、セーブ、プログラム。", "언어, 저장, 프로그램.") \
+    X("Back to the title.", "Voltar ao título.", "Volver al título.", "タイトルに戻ります。", "타이틀로 돌아갑니다.") \
+    X("Gear position", "Posição do gear", "Posición del gear", "ギアの位置", "기어 위치") \
+    X("Left", "Esquerda", "Izquierda", "左", "왼쪽") \
+    X("Center", "Centro", "Centro", "中央", "가운데") \
+    X("Right", "Direita", "Derecha", "右", "오른쪽") \
+    X("Where the gear is on the screen.", "Onde o gear fica na tela.", "Dónde aparece el gear en la pantalla.", "画面上のギアの位置。", "화면에서 기어의 위치.") \
+    X("Combo display", "Exibição do combo", "Posición del combo", "コンボ表示", "콤보 표시") \
+    X("Where the combo counter is shown.", "Onde o contador de combo aparece.", "Dónde aparece el contador de combo.", "コンボ数を表示する位置。", "콤보 수를 표시하는 위치.") \
+    X("Fever style", "Estilo do fever", "Estilo del fever", "フィーバー演出", "피버 연출") \
+    X("New", "Novo", "Nuevo", "新型", "신형") \
+    X("Classic", "Clássico", "Clásico", "クラシック", "클래식") \
+    X("Look of the Fever effect.", "Aparência do efeito de fever.", "Aspecto del efecto de fever.", "フィーバー演出の見た目。", "피버 효과의 모양.") \
+    X("Difficulty", "Dificuldade", "Dificultad", "難易度", "난이도") \
+    X("Easy", "Fácil", "Fácil", "イージー", "쉬움") \
+    X("Hard", "Difícil", "Difícil", "ハード", "어려움") \
+    X("Difficulty of the game.", "Dificuldade do jogo.", "Dificultad del juego.", "ゲームの難易度。", "게임 난이도.") \
+    X("Control type", "Tipo de controle", "Tipo de control", "操作タイプ", "조작 타입") \
+    X("Type A", "Tipo A", "Tipo A", "タイプA", "타입 A") \
+    X("Type B", "Tipo B", "Tipo B", "タイプB", "타입 B") \
+    X("Custom", "Personalizado", "Personalizado", "カスタム", "커스텀") \
+    X("Button layout during songs.", "Disposição dos botões na música.", "Disposición de botones en las canciones.", "曲中のボタン配置。", "곡 중 버튼 배치.") \
+    X("Sound output", "Saída de som", "Salida de sonido", "音の出力先", "소리 출력") \
+    X("Speaker", "Alto-falante", "Altavoz", "スピーカー", "스피커") \
+    X("Earphone", "Fone de ouvido", "Auriculares", "イヤホン", "이어폰") \
+    X("Tune the sound for speakers or earphones.", "Ajusta o som para alto-falante ou fone.", "Ajusta el sonido para altavoz o auriculares.", "スピーカーかイヤホン向けに音を調整。", "스피커 또는 이어폰에 맞춰 조정.") \
+    X("Language", "Idioma", "Idioma", "言語", "언어") \
+    X("Language of the game.", "Idioma do jogo.", "Idioma del juego.", "ゲームの言語。", "게임 언어.") \
+    X("Auto save", "Salvamento automático", "Guardado automático", "オートセーブ", "자동 저장") \
+    X("Save progress automatically.", "Salva o progresso automaticamente.", "Guarda el progreso automáticamente.", "進行状況を自動でセーブします。", "진행 상황을 자동 저장합니다.") \
+    X("Progress will not be saved.", "O progresso não será salvo.", "El progreso no se guardará.", "進行状況はセーブされません。", "진행 상황이 저장되지 않습니다.") \
     X("Track 2", "Track 2", "Track 2", "Track 2", "Track 2") \
     X("Track 3", "Track 3", "Track 3", "Track 3", "Track 3") \
     X("Track 4", "Track 4", "Track 4", "Track 4", "Track 4") \

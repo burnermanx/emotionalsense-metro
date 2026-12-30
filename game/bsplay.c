@@ -15,6 +15,7 @@
 #include "edition.h"
 #include "bsplay.h"
 #include "calibrate.h"
+#include "av_offset.h"
 
 int metro_bs_analog_skip = 0;
 int metro_bs_key_strict = 0;
@@ -103,7 +104,9 @@ static void skip_poll(void) {
         return;
     }
     const uint32_t t = sp + METRO_SP_OFF_TIMER;
-    const int played = (int)((double)psp_read32(sp + METRO_SP_OFF_TICK) * 60000.0 / ((double)bpm * 192.0)), delta = g_skip_ms - played;
+    const int played = (int)((double)psp_read32(sp + METRO_SP_OFF_TICK) * 60000.0 / ((double)bpm * 192.0));
+    const int delta = g_skip_ms - metro_audio_offset_ms - played; /* the score stays off the BGM by the audio offset */
+    if (metro_audio_offset_ms > 0 && played == 0) psp_write32(t + METRO_TIMER_OFF_LEFT, 0); /* its delay is still counting */
     if (delta > 0) psp_write32(t + METRO_TIMER_OFF_LAST_MS, psp_read32(t + METRO_TIMER_OFF_LAST_MS) - (uint32_t)delta);
     psp_log("bsplay: BGM arrived at %d ms (vb %llu): score clock %d ms ahead (it had run %d ms)\n", g_skip_ms,
             (unsigned long long)psp_display_vblanks(), delta > 0 ? delta : 0, played);

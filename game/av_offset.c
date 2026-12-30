@@ -20,20 +20,103 @@
 
 int metro_audio_offset_ms = 0;
 int metro_video_offset_ms = 0;
+int metro_keysounds_music = 0;
+
+/* the chart whose list was moved: the disc's events and what was written in their place */
+static uint8_t g_orig[METRO_EVENT_MAX * METRO_EVENT_SIZE], g_moved[METRO_EVENT_MAX * METRO_EVENT_SIZE];
+static uint32_t g_ev_chart, g_ev_n;
+
+const uint8_t *metro_chart_event(uint32_t chart, uint32_t i) {
+    const uint8_t *e = psp_mem_ptr(chart + METRO_CHART_OFF_EVENTS + i * METRO_EVENT_SIZE, METRO_EVENT_SIZE);
+    const uint8_t *m = g_moved + i * METRO_EVENT_SIZE;    /* the tick may have been rounded down by the game since */
+    if (chart == g_ev_chart && i < g_ev_n && metro_av_same_notes(e, m, 1) && metro_event_u32(m, 0) - metro_event_u32(e, 0) < 4u)
+        return g_orig + i * METRO_EVENT_SIZE;
+    return e;
+}
 
 #if METRO_HAS_AUDIO_OFFSET
+/* the list of the chart at sp, its size in *n; NULL if the chart is not readable */
+static uint8_t *event_list(uint32_t sp, uint32_t *chart, uint32_t *n) {
+    *chart = psp_read32(sp + METRO_SP_OFF_CHART);
+    if (!psp_mem_ptr(*chart, METRO_CHART_OFF_EVENTS)) return NULL;
+    *n = psp_read32(*chart + METRO_CHART_OFF_COUNT);
+    if (!*n || *n > METRO_EVENT_MAX) return NULL;
+    return psp_mem_ptr(*chart + METRO_CHART_OFF_EVENTS, *n * METRO_EVENT_SIZE);
+}
+
+/* "Retry" starts on the list already moved, its ticks rounded by the game in between: put the disc's back, so nothing moves it twice */
+static void restore_events(uint32_t sp) {
+    uint32_t chart, n;
+    uint8_t *list = event_list(sp, &chart, &n);
+    if (list && chart == g_ev_chart && n == g_ev_n && metro_av_same_notes(list, g_moved, n))
+        memcpy(list, g_orig, n * METRO_EVENT_SIZE);
+    g_ev_n = 0;
+}
+
+static void move_events(uint32_t sp, int offset_ms) {
+    uint32_t chart, n;
+    uint8_t *list = event_list(sp, &chart, &n);
+    if (!list) return;
+    float bpm;
+    const uint32_t bits = psp_read32(chart + METRO_CHART_OFF_BPM);
+    memcpy(&bpm, &bits, sizeof bpm);
+    memcpy(g_orig, list, n * METRO_EVENT_SIZE);
+    const int moved = metro_av_move_events(g_orig, g_moved, n, bpm, (int)psp_read32(chart + METRO_CHART_OFF_RESOLUTION) / 4, offset_ms);
+    if (moved < 0) { psp_log("av_offset: no tempo in the chart, the sounds stay where they are\n"); return; }
+    memcpy(list, g_moved, n * METRO_EVENT_SIZE);
+    g_ev_chart = chart;
+    g_ev_n = n;
+    psp_log("av_offset: %d note sounds moved %d ms\n", moved, -offset_ms);
+}
+
+#ifdef METRO_FN_TRACK_MODE
+/* Keysounds with the music: the player's tracks become automatic ones (what the game's own debug autoplay does) and the sound
+ * calls of the player's side (the Judge's, and the press function) do nothing. The ScorePlayer's own calls must go through
+ * unchanged, and they are told apart by $ra: GNU ld never wraps a call inside one translation unit, but lld (the player's
+ * kit, Windows, Android) does. The option is read when a song sets its tracks up. */
+static int g_music;
+
+void METRO_REAL(METRO_FN_TRACK_MODE)(void);
+void METRO_WRAP(METRO_FN_TRACK_MODE)(void) {
+    if (psp_cpu.r[PSP_REG_RA] == METRO_RA_SCORE_TRACK_MODE) { METRO_REAL(METRO_FN_TRACK_MODE)(); return; }
+    g_music = metro_keysounds_music && !metro_calibrate_in_stage();
+    if (g_music && psp_cpu.r[PSP_REG_A2] == 1u) psp_cpu.r[PSP_REG_A2] = 2u;
+    METRO_REAL(METRO_FN_TRACK_MODE)();
+}
+
+void METRO_REAL(METRO_FN_NOTE_SOUND)(void);
+void METRO_WRAP(METRO_FN_NOTE_SOUND)(void) {
+    if (!g_music || psp_cpu.r[PSP_REG_RA] == METRO_RA_SCORE_NOTE_SOUND) METRO_REAL(METRO_FN_NOTE_SOUND)();
+}
+
+void METRO_REAL(METRO_FN_PRESS_SOUND)(void);
+void METRO_WRAP(METRO_FN_PRESS_SOUND)(void) {
+    if (!g_music) METRO_REAL(METRO_FN_PRESS_SOUND)();
+}
+
+void METRO_REAL(METRO_FN_NOTE_STOP)(void);
+void METRO_WRAP(METRO_FN_NOTE_STOP)(void) {
+    if (!g_music) METRO_REAL(METRO_FN_NOTE_STOP)();
+}
+#endif
+
 void METRO_REAL(METRO_FN_SCORE_START)(void);
 void METRO_WRAP(METRO_FN_SCORE_START)(void) {
     uint32_t sp = psp_cpu.r[PSP_REG_A0];
     const int first_start = psp_read32(sp + METRO_SP_OFF_STARTED) == 0; /* not a pause/resume */
     int eff_offset = metro_audio_offset_ms;
     if (first_start) {
+        restore_events(sp);
         if (!metro_calibrate_in_stage()) metro_bsplay_on_start(sp);
         metro_calibrate_on_score_start(sp, &eff_offset);
+#ifdef METRO_FN_TRACK_MODE
+        if (g_music) psp_log("keysounds: with the music\n");
+#endif
     }
     int fresh = eff_offset != 0 && first_start;
     METRO_REAL(METRO_FN_SCORE_START)();
     if (!fresh) return;
+    if (!metro_calibrate_in_stage()) move_events(sp, eff_offset);
     uint32_t t = sp + METRO_SP_OFF_TIMER;
     if (eff_offset > 0) {
         float left = (float)eff_offset;

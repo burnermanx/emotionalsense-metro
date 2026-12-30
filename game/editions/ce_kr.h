@@ -20,6 +20,12 @@
 #define METRO_HAS_HFPS_MOTION      1
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_DIALOG           1
+/* The game's own OPTION values, one byte each (+1 gear, +2 combo, +3 Fever style, +5 sound, +6 control, +7 difficulty, +8 language,
+ * +0xB auto save): in RAM, and the same block inside its SD.BIN. */
+#define METRO_OPT_BYTES            0x0019F4A0u
+#define METRO_SD_FILE              "ms/PSP/SAVEDATA/ULKS46190/SD.BIN"
+#define METRO_SD_AT                9216
+#define METRO_SD_SIZE              12080
 /* network mode (net_adhoc.c): words that bound what a received packet may carry */
 #define METRO_NET_EDITION          1             /* in the packet header: only the same edition pairs */
 #define METRO_NET_LIST_COUNT       0x001A0B50u   /* u32: entries of the room's song list; the cursor is at +8 */
@@ -101,20 +107,17 @@
 #define METRO_SPEEDUI_FRAME_KEY  0x10f557f2a28b4107ull
 #define METRO_SPEEDUI_FRAME_RECT 330, 0, 480, 60
 #define METRO_SPEEDUI_SELDIG_KEY 0x49399157c3d80d37ull
-#define METRO_SPEEDUI_SELDIG_RECT 340, 8, 440, 36
 /* The Network room's two panels: the same box frame and digits */
-#define METRO_SPEEDUI_ROOM_FRAME_L 20, 150, 110, 195
-#define METRO_SPEEDUI_ROOM_DIG_L   36, 158, 100, 180
-#define METRO_SPEEDUI_ROOM_FRAME_R 370, 150, 460, 195
-#define METRO_SPEEDUI_ROOM_DIG_R   380, 158, 450, 180
+/* the box slides along its bar with the speed (left x 29..120, right from 365): the rects cover the whole run */
+#define METRO_SPEEDUI_ROOM_FRAME_L 20, 150, 130, 195
+#define METRO_SPEEDUI_ROOM_FRAME_R 345, 150, 470, 195
 #define METRO_SPEEDUI_HUDDIG_KEY 0x2a4ae07ac401adeaull
 #define METRO_SPEEDUI_HUDDIG_RECT 300, 24, 900, 60
 /* the digits of a Network song: left for the room's owner, right for the guest */
 #define METRO_SPEEDUI_NETDIG_KEY  METRO_SPEEDUI_HUDDIG_KEY
 #define METRO_SPEEDUI_NETDIG_RECT -40, 24, 900, 72
 /* the pause slider reuses the frame and digit sprites: its box at the left of the menu (CE 124,133 / BS 125,123), digits 137..173 x 140..152 (BS 138..174 x 130..142) */
-#define METRO_SPEEDUI_PAUSE_FRAME_RECT 100, 110, 220, 190
-#define METRO_SPEEDUI_PAUSE_DIG_RECT 120, 120, 200, 170
+#define METRO_SPEEDUI_PAUSE_FRAME_RECT 60, 90, 260, 200   /* the box slides with the value; the game over screen has it lower */
 #define METRO_SPEEDUI_PAUSE_RGB  0xEAEAEA  /* colour of the digits in the pause slider's box */
 #define METRO_PAUSE_SLIDER_VAL   0xB4u  /* the slider widget's value (game index 0..10), at the widget's +0xB4 */
 #define METRO_SCENE_MAINGAME           0x19u        /* 25: active gameplay (MainGame) */
@@ -241,6 +244,7 @@
 #define METRO_SP_OFF_TICK              9580u        /* u32 ScorePlayer tick counter (192 per beat) */
 #define METRO_CHART_OFF_COUNT          140u
 #define METRO_CHART_OFF_BPM            0x84u
+#define METRO_CHART_OFF_RESOLUTION   128u         /* u32 ticks of a whole note */
 #define METRO_CHART_OFF_NOTES          4958u
 #define METRO_CHART_OFF_EVENTS         77740u
 #define METRO_CALIB_SONG_ID            1u           /* unlocked song ID used as host shell for native calibration MainGame */
@@ -265,9 +269,18 @@
 #define METRO_FN_ROOM_UPDATE           0006B7D8     /* the Network room's per-frame update (its L / R step the speed byte) */
 #define METRO_FN_SELECT_SPEED_STEP     000B18D0     /* (obj, dir): the selection's L (dir != 0) and R (dir == 0) step of the speed byte */
 #define METRO_FN_PAUSE_SLIDER_UPDATE   0005927C     /* (widget): the pause slider's per-frame update; it calls the L/R step (CE 0x59864, BS 0x718A4) inside its own file */
+#define METRO_CALL_PAUSE_SLIDER_SET    000595AC     /* (widget, idx): stores the slider's index and moves its box */
 #define METRO_FN_JUDGE_CALC_RESULT     00050890
 #define METRO_FN_RESULT_RENDER         00063ED4
 #define METRO_FN_SCORE_START           0005D818
+/* Keysounds (av_offset.c): a track's mode (sp, track, 1 the player's / 2 automatic), the note's sound and its stop on release */
+#define METRO_FN_TRACK_MODE            0005DA20
+#define METRO_FN_NOTE_SOUND            0005DFFC
+#define METRO_FN_NOTE_STOP             0005DFB4
+#define METRO_FN_PRESS_SOUND           0005DB9C   /* (sp, track) the sound of the note under a press; only sound */
+/* the ScorePlayer's own two calls (same translation unit as the callee): the wraps let them through */
+#define METRO_RA_SCORE_TRACK_MODE      0x0005DAE0u
+#define METRO_RA_SCORE_NOTE_SOUND      0x0005E8CCu
 #define METRO_FN_SCENE_STEP            00017FD4
 #define METRO_FN_HUD_SET_RECORD        000606E8
 #define METRO_FN_MEMSET                000FA700     /* guest memset(dst, val, n), hot in the load copies */

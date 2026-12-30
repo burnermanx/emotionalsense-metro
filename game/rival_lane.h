@@ -13,6 +13,8 @@ enum { METRO_RLANE_NONE, METRO_RLANE_NOTE, METRO_RLANE_SIDE, METRO_RLANE_ANALOG 
 
 /* where the chart's lane code goes in that pattern (0..5); returns the kind, *lane: the panel's lane, for its speed */
 int metro_rival_lane_column(uint32_t pattern, uint32_t code, float *x0, float *x1, uint32_t *lane);
+/* 1: the game draws that column's notes in blue */
+int metro_rival_lane_blue(uint32_t pattern, uint32_t code);
 /* the note's height: dt ticks ahead of now, len ticks long, px of the player's lane per tick; 0: not in the box */
 int metro_rival_lane_span(int32_t dt, uint32_t len, float px, float *y0, float *y1);
 

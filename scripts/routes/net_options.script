@@ -1,62 +1,73 @@
-# Route: net_options (CE and BS): SELECT on the title opens the options; in the Network tab a name and a server are typed with the pad,
-# the rival lane and the response time are changed; launcher.json gets the four values.
-# Button masks (PSP): 0001=SELECT, 0010=UP, 0020=RIGHT, 0040=DOWN, 0080=LEFT, 0100=L, 2000=CIRCLE, 4000=CROSS
+# Route: net_options (CE and BS): in the Network category a name and a server are typed with the pad, the rival lane and the
+# response time are changed; launcher.json gets the four values.
+# Masks: 0001=SELECT, 0008=START, 0010=UP, 0020=RIGHT, 0040=DOWN, 0080=LEFT, 2000=CIRCLE (confirm), 4000=CROSS (cancel)
 
-# Skip opening 1.pmf
+# skip the opening 1.pmf
 120:0008:6
 160:2000:6
 
-300:0001:6
-# the Network tab: L from the Game tab goes to the last one
-340:0100:5
-# player name: "A", one cell to the right, "." (down from the empty cell), OK
-356:2000:5
-372:0010:5
-388:0020:5
-404:0040:5
-420:2000:5
-# own server: "1" alone is refused with a sentence; Back leaves launcher.json as it was
-436:0040:5
-452:2000:5
-468:0010:5
-484:0010:5
-500:2000:5
-516:4000:5
-# again: 1.1.1.1:1 (digits go up from the empty cell, ":" and "." are the last two going down)
-532:2000:5
-548:0010:5
-564:0010:5
-580:0020:5
-596:0040:5
-612:0040:5
-628:0020:5
-644:0010:5
-660:0010:5
-676:0020:5
-692:0040:5
-708:0040:5
-724:0020:5
-740:0010:5
-756:0010:5
-772:0020:5
-788:0040:5
-804:0040:5
-820:0020:5
-836:0010:5
-852:0010:5
-868:0020:5
-884:0040:5
-900:0020:5
-916:0010:5
-932:0010:5
-948:2000:5
+# OPTION in the carousel, START: the options screen
+240:0020:4
+280:0020:4
+320:0020:4
+360:0020:4
+440:0008:6
+# Network is three up from the first category
+500:0010:6
+530:0010:6
+560:0010:6
+590:0020:6
+# player name "A.", a refused server, then 1.1.1.1:1
+626:2000:5
+642:0010:5
+658:0020:5
+674:0040:5
+690:2000:5
+706:0040:5
+722:2000:5
+738:0010:5
+754:0010:5
+770:2000:5
+786:4000:5
+802:2000:5
+818:0010:5
+834:0010:5
+850:0020:5
+866:0040:5
+882:0040:5
+898:0020:5
+914:0010:5
+930:0010:5
+946:0020:5
+962:0040:5
+978:0040:5
+994:0020:5
+1010:0010:5
+1026:0010:5
+1042:0020:5
+1058:0040:5
+1074:0040:5
+1090:0020:5
+1106:0010:5
+1122:0010:5
+1138:0020:5
+1154:0040:5
+1170:0020:5
+1186:0010:5
+1202:0010:5
+1218:2000:5
 # rival lane -> original, response time -> on
-964:0040:5
-980:0020:5
-996:0040:5
-1012:0020:5
-# close the options, then quit
-1028:4000:5
-1084:4000:6
-1144:0080:6
-1184:2000:6
+1240:0040:6
+1264:0020:6
+1288:0040:6
+1312:2000:6
+1336:0040:6
+1360:0020:6
+1384:0040:6
+1408:2000:6
+# close the screen, then quit
+1450:4000:6
+1500:4000:6
+1550:4000:6
+1600:0080:6
+1650:2000:6

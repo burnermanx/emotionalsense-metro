@@ -31,9 +31,10 @@ for t in table:
 keys = [t[0] for t in table]
 src = (root / "game/dialog.c").read_text()
 names = {"Respect", "Portable 3", "PlayStation", "Xbox", "Steam Deck", "Nintendo", "avideo4", "DAT2", "Lanczos 4x",
-         "L", "R", "START", "SELECT"} | {f"{n} Hz" for n in (75, 90, 120, 144, 240)}
+         "L", "R", "START", "SELECT", "", "IN", "OUT", "English",
+         "\\xed\\x95\\x9c\\xea\\xb5\\xad\\xec\\x96\\xb4", "\\xe6\\x97\\xa5\\xe6\\x9c\\xac\\xe8\\xaa\\x9e"} | {f"{n} Hz" for n in (75, 90, 120, 144, 240)}
 shown = []
-for head in ("k_tabs", "k_kb_act", "k_kb_play"):
+for head in ("k_cats", "k_kb_act", "k_kb_play"):
     shown += re.findall(r'"([^"]*)"', re.search(head + r"\[\] = \{(.*?)\};", src, re.S)[1])
 for label, strs in re.findall(r'\{ "\w+", "([^"]*)", \d, LIVE_\w+, \d,\s*\{[^}]*\},\s*\{([^}]*)\}', src):
     shown += [label] + [x for x in re.findall(r'"([^"]*)"', strs) if not x.startswith("\\x")]
