@@ -591,7 +591,7 @@ static void list_wait(uint32_t t) {
     const metro_netlist *l = metro_netlist_get();
     if (l && !atomic_load(&l->listed)) return;
     if (l) {
-        if (!g_listed_at) g_listed_at = t | 1;
+        if (!g_listed_at) g_listed_at = t ? t : 1;
         if (!atomic_load(&l->done) && t - g_listed_at < NAMES_MS) return;
         g_blocks = l->list;
         metro_net_link_blocks(&g_blocks);
