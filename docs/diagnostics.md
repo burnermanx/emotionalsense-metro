@@ -50,8 +50,8 @@ PC: nothing opens a socket before the player enters Network, and the sockets are
   stubs, in which choosing Network in the game's menu leads nowhere (for tests that must not open a socket).
 - `launcher.json` also has `net_name`, `net_server`, `rival_lane`, `net_rtt` and `net_ip_ok` (the first four also in the Network tab of the options).
   `EMOTIONALSENSE_METRO_SERVER`, `_SERVERS` and `_RIVAL` win over it; it is read again when the network window opens.
-- `EMOTIONALSENSE_METRO_NET=menu` (the same as unset on the PC) shows a window when the game opens its network dialog: **Local network** (the same as
-  `lan`) or **Online**, through our server (`server/`). The server's address comes from
+- `EMOTIONALSENSE_METRO_NET=menu` (the same as unset on the PC) shows a window when the game opens its network dialog: **Online** (the default line),
+  through our server (`server/`), or **Local network** (the same as `lan`). The server's address comes from
   `EMOTIONALSENSE_METRO_SERVER=<IPv4>:<port>` or from a server list (next item); without the variables the project's
   list is used. Neither player sends anything to the other's address. Without linked
   servers both must reach the same one; with servers in a mesh (`server/MESH.md`) each may be on a different one. A
