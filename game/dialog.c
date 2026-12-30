@@ -1277,7 +1277,8 @@ static void draw_options(uint32_t *px, int w, int h) {
     if (g_top + SCREEN_ROWS < g_nvis) draw_tri(px, w, h, 217.0f * S, 208.0f * S, 3.5f * S, -1, 0x909090);
 
     const int o = g_cat != CAT_EXIT && g_nvis ? g_vis[g_row] : -1;
-    if (o >= 0 && k_opt[o].n == 1) row_value(px, w, h, o, 332.0f, ROW_CY(0), 138.0f, SCR_VALUE, g_col ? 1.0f : 0.6f, S);
+    if (!g_col) {}                      /* the third column stays empty while the cursor is on the categories */
+    else if (o >= 0 && k_opt[o].n == 1) row_value(px, w, h, o, 332.0f, ROW_CY(0), 138.0f, SCR_VALUE, 1.0f, S);
     else if (o >= 0) for (int v = 0; v < opt_n(o); v++) {
         const float cy = ROW_CY(v), a = g_col == 2 || (g_col == 1 && v == g_val[o]) ? 1.0f : 0.6f;
         if (g_col == 2 && v == g_vsel) fill_box(px, w, h, 318.0f * S, (cy - 8.5f) * S, 472.0f * S, (cy + 8.5f) * S, SEL_BAR, 1.0f);

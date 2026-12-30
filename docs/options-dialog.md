@@ -79,7 +79,7 @@ no pre-generated masks.
   other word that changes is the carousel's index.) 20 steady reads are needed before a press counts.
 - **Options screen:** START or confirm on **OPTION** in the title carousel (entry `METRO_TITLE_ITEM_LINK - 3`) opens our screen in
   place of the game's own, which never gets the button; the Android options button opens the same screen. It is a drawing of ours
-  in the colours of each edition (no art of the game). Three columns: category, option, values. Up/Down wrap; Right or confirm goes
+  in the colours of each edition (no art of the game). Three columns: category, option, values. The third column is empty while the cursor is on the categories. Up/Down wrap; Right or confirm goes
   in and chooses; cancel (or Left, in the middle and right columns) goes back one level; cancel or Esc on the categories, or
   confirm on **Exit**, closes. Up to 8 rows show, with scroll.
 - **SELECT on the title** takes the carousel to OPTION with the game's own Left and Right (any button of the player's stops it). The title's corner says "Press [SELECT] for options".
