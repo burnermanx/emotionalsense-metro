@@ -6,6 +6,7 @@ import json
 import queue
 import sys
 import tempfile
+import types
 import time
 import unittest
 from pathlib import Path
@@ -242,7 +243,8 @@ class TestOptions(unittest.TestCase):
     def test_every_config_key_has_a_row(self):
         rows = {k for _, keys in metro_gui.OPTION_TABS for k in keys}
         for key in metro_config.CONFIG_DEFAULTS:
-            if key not in ("edition", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated", "high_fps_migrated", "fps"):
+            if key not in ("edition", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated", "high_fps_migrated", "fps",
+                           "net_ip_ok"):   # the answer to the game's IP notice
                 self.assertIn(key, rows, key)
 
     def test_a_model_without_a_pack_is_offered_on_leaving_the_options(self):
@@ -324,6 +326,81 @@ class TestOptions(unittest.TestCase):
         self.assertNotIn("dark", metro_config.build_run_cmd(Path("/d"), cfg))
 
 
+class TestNetwork(unittest.TestCase):
+    def open(self, ui, key):
+        ui.screen, ui.tab = "options", [n for n, _ in metro_gui.OPTION_TABS].index("network")
+        ui.sel["options"] = [r[0] for r in ui.options_rows()].index(key)
+        ui.key("ok", Host())
+        self.assertEqual((ui.screen, ui.ent_key), ("entry", key))
+
+    def test_typed_with_the_keyboard_and_read_back(self):
+        with tempfile.TemporaryDirectory() as td:
+            ui = ui_in(td)
+            self.open(ui, "net_name")
+            ui.entry_type("Metro-1!09")          # "!" is not a letter of the name
+            ui.key("erase", Host())
+            ui.key("ok", Host())
+            self.assertEqual((ui.screen, ui.cfg["net_name"]), ("options", "Metro-10"))
+            self.open(ui, "net_server")
+            ui.entry_type("10.0.0.2;47310")      # ";" is ":" on an unshifted keyboard
+            ui.key("ok", Host())
+            cfg = metro_config.load_config(Path(td))
+            self.assertEqual((cfg["net_name"], cfg["net_server"]), ("Metro-10", "10.0.0.2:47310"))
+
+    def test_the_window_types_and_pastes_only_in_the_server(self):
+        with tempfile.TemporaryDirectory() as td:
+            ui = ui_in(td)
+            app = object.__new__(metro_gui.App)                     # press() alone: no window
+            app.ui, app.redraw = ui, None
+            app.root = types.SimpleNamespace(after_idle=lambda f: None, clipboard_get=lambda: " 10.0.0.2:47310\n")
+            ev = lambda keysym, char="", state=0: types.SimpleNamespace(keysym=keysym, char=char, state=state)  # noqa: E731
+            self.open(ui, "net_name")
+            for e in (ev("q", "q"), ev("space", " "), ev("e", "e"), ev("x", "x"), ev("BackSpace"), ev("v", "\x16", 4), ev("Return", "\r")):
+                app.press("", ev=e)
+            self.assertEqual((ui.screen, ui.cfg["net_name"]), ("options", "q e"))
+            self.open(ui, "net_server")
+            app.press("", ev=ev("v", "\x16", 4))
+            app.press("ok", ev=ev("Return", "\r"))
+            self.assertEqual(ui.cfg["net_server"], "10.0.0.2:47310")
+
+    def test_typed_with_the_controller(self):
+        with tempfile.TemporaryDirectory() as td:
+            ui = ui_in(td, net_name="AB")
+            self.open(ui, "net_name")
+            for k in ("up", "left", "up", "ok"):           # the cursor is on the empty cell after "AB": an "A", then "B" to "C"
+                ui.key(k, Host())
+            self.assertEqual(ui.cfg["net_name"], "ACA")
+            self.open(ui, "net_name")
+            ui.ent_pos = 0
+            for c in range(len(ui.cfg["net_name"])):       # down to the empty cell erases
+                ui.ent_pos = c
+                while ui.ent[c]:
+                    ui.key("down", Host())
+            ui.key("ok", Host())
+            self.assertEqual(ui.cfg["net_name"], "")
+
+    def test_invalid_is_not_written_and_back_keeps(self):
+        with tempfile.TemporaryDirectory() as td:
+            ui = ui_in(td, net_server="1.2.3.4:5")
+            self.open(ui, "net_server")
+            ui.key("erase", Host())
+            ui.key("erase", Host())
+            ui.key("ok", Host())                            # "1.2.3.4" has no port
+            self.assertEqual(ui.screen, "entry")
+            self.assertTrue(ui.message)
+            ui.key("back", Host())
+            self.assertEqual(metro_config.load_config(Path(td))["net_server"], "1.2.3.4:5")
+
+    def test_tab_in_every_language_and_not_where_there_is_no_network(self):
+        with tempfile.TemporaryDirectory() as td:
+            ui = ui_in(td)
+            self.assertIn("network", [n for n, _ in ui.tabs()])
+            for lang in metro_i18n.LANGS:
+                self.assertIn("options.tab.network", metro_i18n.load(lang))
+            ui.cfg["edition"] = "bs_jp"
+            self.assertNotIn("network", [n for n, _ in ui.tabs()])
+
+
 class TestFlow(unittest.TestCase):
     def test_setup_to_play_and_back(self):
         with tempfile.TemporaryDirectory() as td:
@@ -391,7 +468,7 @@ class TestScreens(unittest.TestCase):
     def test_every_screen_in_every_theme_and_language(self):
         with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as out:
             files = metro_gui.shots(Path(out), Path(td), langs=metro_i18n.LANGS)
-            self.assertEqual(len(files), len(metro_i18n.LANGS) * 2 * (9 + len(metro_gui.OPTION_TABS)))
+            self.assertEqual(len(files), len(metro_i18n.LANGS) * 2 * (11 + len(metro_gui.OPTION_TABS)))
             from PIL import Image
             for f in files[:: 7]:
                 with Image.open(f) as im:

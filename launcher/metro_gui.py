@@ -66,8 +66,12 @@ OPTION_TABS = (
     ("controls", ("buttons", "confirm", "keymap", "padmap")),
     ("rules", ("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts")),
     ("audio", ("audio_buf", "audio_offset", "video_offset", "calibrate_av")),
+    ("network", ("net_name", "net_server", "rival_lane", "net_rtt")),
     ("general", ("edition", "language", "theme", "app_update_check", "verbose", "perf", "trace_audio", "open_data")),
 )
+TYPED = {"net_name": (10, metro_config.NET_NAME_ABC, metro_config.is_valid_net_name),    # rows typed on a screen: cells, alphabet, rule
+         "net_server": (21, metro_config.NET_SERVER_ABC, metro_config.is_valid_net_address)}
+NET_EDITIONS = ("ce_kr", "bs_kr")     # where the game has a Network: BS-JP has none
 ACTIONS = ("keymap", "padmap", "texpack_build", "texpack_queue", "open_data", "calibrate_av")
 CHOICES = {   # launcher.json key -> the values the left/right keys go through
     "renderer": metro_config.RENDERER_VALUES, "scale": tuple(range(0, 9)), "internal_scale": tuple(range(0, 9)),
@@ -76,6 +80,7 @@ CHOICES = {   # launcher.json key -> the values the left/right keys go through
     "tex_model": metro_config.TEX_MODEL_VALUES, "texpack_auto": metro_config.UNLOCK_VALUES, "buttons": metro_config.BUTTONS_VALUES,
     "confirm": metro_config.CONFIRM_VALUES, "speed": metro_config.RESPECT_VALUES, "fever": metro_config.RESPECT_VALUES,
     "score": metro_config.RESPECT_VALUES, "judgment": metro_config.JUDGMENT_VALUES, "unlock_all": metro_config.UNLOCK_VALUES, **metro_config.BS_PLAY,
+    "rival_lane": metro_config.RIVAL_LANE_VALUES, "net_rtt": metro_config.NET_RTT_VALUES,
     "link_charts": metro_config.UNLOCK_VALUES, "app_update_check": metro_config.UNLOCK_VALUES,
     "audio_buf": metro_config.AUDIO_BUF_VALUES, "language": metro_config.LANGUAGE_VALUES,
     "theme": metro_config.THEME_VALUES, "verbose": (False, True), "perf": (False, True), "trace_audio": (False, True),
@@ -524,10 +529,13 @@ class Ui:
 
     # -- options --------------------------------------------------------------
 
+    def tabs(self) -> list:
+        return [tb for tb in OPTION_TABS if tb[0] != "network" or self.cfg["edition"] in NET_EDITIONS]
+
     def options_rows(self) -> list:
         """(key, label, value text) of the current tab."""
         two = len(self.ready_editions()) > 1
-        return [(k, t("opt." + k), self.value_label(k)) for k in OPTION_TABS[self.tab][1] if (k != "edition" or two) and metro_edition.EDITION_ONLY.get(k, self.cfg["edition"]) == self.cfg["edition"]]
+        return [(k, t("opt." + k), self.value_label(k)) for k in self.tabs()[self.tab][1] if (k != "edition" or two) and metro_edition.EDITION_ONLY.get(k, self.cfg["edition"]) == self.cfg["edition"]]
 
     def value_label(self, key: str) -> str:
         if key in ("keymap", "padmap"):
@@ -536,6 +544,8 @@ class Ui:
         if key in ACTIONS:
             return ""
         v = self.cfg[key]
+        if key in TYPED:
+            return v or t(f"val.{key}.default")
         if key == "edition":
             return metro_edition.short_name(v)
         if isinstance(v, bool):
@@ -569,13 +579,13 @@ class Ui:
             d.rounded_rectangle([x, y + 2, x + im.width + 14, y + 26], radius=6, fill=th_.chip, outline=th_.chip_edge)
             img.alpha_composite(im, (x + 7, y + 14 - im.height // 2))
             x += im.width + 14 + 18
-        for i, (name, _) in enumerate(OPTION_TABS):
+        for i, (name, _) in enumerate(self.tabs()):
             cur = i == self.tab
             im = self.text(t("options.tab." + name), 20, th_.text if cur else th_.dim)
             img.alpha_composite(im, (x, y + 2))
             if cur:
                 d.rectangle([x, y + 34, x + im.width, y + 36], fill=th_.accent)
-            x += im.width + 26
+            x += im.width + 18        # seven tabs and the RB chip fit before the key hint
         im = self.text("RB", 15, th_.text, kind="title", slant=0.0, shadow=False)
         d.rounded_rectangle([x - 8, y + 2, x + im.width + 6, y + 26], radius=6, fill=th_.chip, outline=th_.chip_edge)
         img.alpha_composite(im, (x - 1, y + 14 - im.height // 2))
@@ -603,7 +613,7 @@ class Ui:
             if val:
                 v = self.text(val, fs, th_.on_band if i == sel else th_.dim)
                 img.alpha_composite(v, (860 - v.width - 28, y - 2))
-                if i == sel and key not in ACTIONS and not off:
+                if i == sel and key not in ACTIONS and key not in TYPED and not off:
                     d.polygon([(860 - v.width - 52, y + 12), (860 - v.width - 40, y + 4), (860 - v.width - 40, y + 20)], fill=th_.on_band)
                     d.polygon([(870, y + 4), (870, y + 20), (882, y + 12)], fill=th_.on_band)
         key = rows[sel][0]
@@ -675,6 +685,68 @@ class Ui:
                 img.alpha_composite(v, (860 - v.width - 28, y - 2))
         for j, ln in enumerate(self.wrap(self.message or t("padmap.hint" if self.km_pad else "keymap.hint"), 15, 860)[:2]):
             img.alpha_composite(self.text(ln, 15, th_.dim), (56, 452 + j * 18))
+        self._footer(img)
+
+    # -- the player's name and own server, typed (as game/code_entry.h) ----------
+
+    def open_entry(self, key: str) -> None:
+        self.goto("entry")
+        self.ent_key, self.ent = key, [""] * TYPED[key][0]
+        self.ent_pos = 0
+        self.entry_type(self.cfg[key])
+
+    def entry_type(self, text: str) -> None:
+        """Keys typed or pasted: what is not in the alphabet or does not fit is left out."""
+        abc = TYPED[self.ent_key][1]
+        for ch in text:
+            ch = ":" if ch == ";" and ":" in abc else ch
+            if ch in abc:
+                self.ent[self.ent_pos] = ch
+                self.ent_pos = min(self.ent_pos + 1, len(self.ent) - 1)
+        self.message, self.dirty = "", True
+
+    def entry_key(self, k: str) -> None:
+        """up and down go through the letters and the empty cell, so a controller can erase."""
+        cells, self.message = self.ent, ""
+        if k == "back":
+            self.goto("options")
+        elif k in ("left", "right"):
+            self.ent_pos = max(0, min(self.ent_pos + (1 if k == "right" else -1), len(cells) - 1))
+        elif k in ("up", "down"):
+            abc = [""] + list(TYPED[self.ent_key][1])
+            cells[self.ent_pos] = abc[(abc.index(cells[self.ent_pos]) + (1 if k == "up" else -1)) % len(abc)]
+        elif k == "erase":
+            if not cells[self.ent_pos]:
+                self.ent_pos = max(0, self.ent_pos - 1)
+            cells[self.ent_pos] = ""
+        elif k == "ok":
+            text = "".join(c or " " for c in cells).rstrip(" ")
+            if not TYPED[self.ent_key][2](text):
+                self.message = t("entry.bad." + self.ent_key)
+                return
+            self.cfg[self.ent_key] = text
+            self.save()
+            self.goto("options")
+
+    def draw_entry(self, img):
+        th_, d = self.theme, th.SmoothDraw(img)
+        self._title(img, "OPTIONS", *(("PLAYER ", "NAME") if self.ent_key == "net_name" else ("OWN ", "SERVER")))
+        img.alpha_composite(self.text(t("opt." + self.ent_key), 24, th_.text), (56, 190))
+        n = len(self.ent)
+        w = min(52, (W - 112) // n)
+        x = (W - n * w) // 2
+        for i, c in enumerate(self.ent):
+            on = i == self.ent_pos
+            d.rounded_rectangle((x + i * w + 2, 250, x + (i + 1) * w - 2, 306), 5, fill=th_.accent if on else None, outline=th_.dim)
+            if c.strip():
+                v = self.text(c, 26, (255, 255, 255) if on else th_.text, shadow=False)
+                img.alpha_composite(v, (x + i * w + (w - v.width) // 2, 278 - v.height // 2))
+        y = 340
+        for s in (self.message, t("hint." + self.ent_key), t("entry.hint")):
+            for ln in self.wrap(s, 17, W - 112) if s else ():
+                img.alpha_composite(self.text(ln, 17, th_.text if s == self.message else th_.dim), (56, y))
+                y += 22
+            y += 10 if s else 0
         self._footer(img)
 
     # -- textures -------------------------------------------------------------
@@ -877,9 +949,11 @@ class Ui:
                     self.save()
                 else:
                     self.km_capture, self.message = True, ""
+        elif s == "entry":
+            self.entry_key(k)
         elif s == "options":
             if k in ("tab_prev", "tab_next"):
-                self.tab = (self.tab + (1 if k == "tab_next" else -1)) % len(OPTION_TABS)
+                self.tab = (self.tab + (1 if k == "tab_next" else -1)) % len(self.tabs())
                 self.sel[s] = 0
                 return
             rows = self.options_rows()
@@ -922,6 +996,10 @@ class Ui:
                 self.km_pad = key == "padmap"
                 self.goto("keymap")
                 self.sel["keymap"], self.km_capture = 0, False
+            return
+        if key in TYPED:
+            if d > 0:
+                self.open_entry(key)
             return
         if key in ACTIONS:
             if key == "open_data":
@@ -1038,6 +1116,19 @@ class App:
                 self.ui.km_capture = False
             else:
                 self.ui.km_got(metro_keymap.from_tk(ev.keysym, ev.char, ev.keycode))
+        elif ev is not None and self.ui.screen == "entry":
+            nav = {"Up": "up", "Down": "down", "Left": "left", "Right": "right", "Return": "ok", "KP_Enter": "ok",
+                   "Escape": "back", "BackSpace": "erase"}
+            if ev.keysym in nav:
+                self.ui.key(nav[ev.keysym], self)
+            elif ev.state & 4:                                  # Control
+                if ev.keysym.lower() == "v" and self.ui.ent_key == "net_server":
+                    try:
+                        self.ui.entry_type(self.root.clipboard_get().strip()[:64])
+                    except self.tk.TclError:                    # nothing, or not text, in the clipboard
+                        pass
+            elif ev.char:
+                self.ui.entry_type(ev.char)
         elif not k:
             return
         else:
@@ -1380,12 +1471,15 @@ def shots(out: Path, data: Path, langs=None, themes=("light", "dark")) -> list:
                                                      "DJ Max Portable - Clazziquai Edition (Korea) (En,Ja,Ko).chd")]
             ui.browse_dir, ui.sel["browse"] = Path("/home/deck/Downloads"), 2
             screens = [("setup", None), ("browse", None), ("loading", None), ("play", None), ("texpack", "confirm"), ("texpack", "working"), ("texpack", "done")]
-            screens += [("options", i) for i in range(len(OPTION_TABS))] + [("keymap", None), ("keymap", "pad")]
+            screens += [("options", i) for i in range(len(OPTION_TABS))] + [("keymap", None), ("keymap", "pad"), ("entry", "net_name"), ("entry", "net_server")]
             for name, sub in screens:
                 ui.screen, ui.prev_img, ui.km_pad = name, None, sub == "pad"
                 ui.game_ready = lambda n=name: n == "play"      # the PLAY shot shows the Play row
                 if name == "texpack":
                     ui.tp_state, ui.progress = sub, 0.42
+                if name == "entry":
+                    ui.ent_key, ui.ent, ui.ent_pos = sub, [""] * TYPED[sub][0], 0
+                    ui.entry_type("METRO-109" if sub == "net_name" else "255.255.255.255:65535")
                 if name == "options":
                     ui.tab, ui.sel["options"] = sub, 0
                     tag = "-" + OPTION_TABS[sub][0]

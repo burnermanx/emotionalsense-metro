@@ -1,8 +1,27 @@
 /* respect_calc.c -- pure (dependency-free) Respect formulas, unit-tested by tests/test_respect_calc.c. */
+#include "edition.h"
 #include "score.h"
 #include "speed.h"
 
 #include <stdint.h>
+
+int metro_club_tour_for(uint32_t scene, uint8_t mode) {
+#ifdef METRO_GAME_MODE_CLUB_TOUR
+    if (scene == METRO_SCENE_CLUB_TOUR || mode == METRO_GAME_MODE_CLUB_TOUR) return 1;
+#endif
+    (void)scene; (void)mode;
+    return 0;
+}
+
+int metro_original_rules_for(uint32_t scene, uint8_t mode) {
+    if (metro_club_tour_for(scene, mode)) return 1;
+#ifdef METRO_GAME_MODE_NETWORK
+    if (scene == METRO_SCENE_NETWORK || scene == METRO_SCENE_NETWORK_ROOM || scene == METRO_SCENE_NETWORK_RESULT ||
+        mode == METRO_GAME_MODE_NETWORK) return 1;
+#endif
+    (void)scene; (void)mode;
+    return 0;
+}
 
 /* ---- Pure 64-bit Respect score calculation ---- */
 

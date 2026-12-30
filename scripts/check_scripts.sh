@@ -23,6 +23,7 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 routes_dir="$root/scripts/routes"
 export EMOTIONALSENSE_METRO_CONFIRM=circle   # the routes press CIRCLE to confirm (a route that tests the swap passes --confirm cross)
+export EMOTIONALSENSE_METRO_NET=off          # the Network is on by default: no route may open a socket outside an isolated network (net_menu)
 
 data="${METRO_CHECK_DATA:-}"
 if [ -z "$data" ]; then
@@ -160,6 +161,28 @@ run_route() {
     return 0
 }
 
+# The Network tab of the options: what was typed with the pad is in launcher.json, the refused server is not.
+check_net_options() {
+    for kv in 'net_name": "A."' 'net_server": "1.1.1.1:1"' 'rival_lane": "original"' 'net_rtt": "on"'; do
+        grep -q "\"$kv" "$2/launcher.json" || { echo "FAIL [$1]: launcher.json lacks $kv" >&2; cat "$2/launcher.json" >&2; exit 1; }
+    done
+    [ "$(grep -c '^options: net_server = ' "$tmp/$1.log")" -eq 1 ] && grep -q '^exit: yes, closing the game$' "$tmp/$1.log" ||
+        { echo "FAIL [$1]: the refused server was written, or the game did not close" >&2; grep '^options:\|^exit:' "$tmp/$1.log" >&2; exit 1; }
+    echo "PASS [$1]: name, server, rival lane and response time typed and chosen with the pad"
+}
+
+# The Network is on by default: without the variable, in a network of its own (nothing leaves this machine), Network opens the
+# connection window and cancel goes back to the menu.
+check_net_menu() {   # route name, scratch, script
+    unshare -Urn true 2>/dev/null || { echo "SKIP [$1]: needs unshare -Urn (an isolated network)"; return 0; }
+    iso="$tmp/isolated_$1"
+    printf '#!/bin/sh\nunset EMOTIONALSENSE_METRO_NET\nexec unshare -Urn "%s" "$@"\n' "$game" > "$iso"; chmod +x "$iso"
+    plain="$game"; game="$iso"; run_route "$1" 1400 "$2" "" "$3"; game="$plain"
+    grep -q '^net: window cancelled' "$tmp/$1.log" && grep -q '^scene: vb=[0-9]* 13 -> 3 ' "$tmp/$1.log" ||
+        { echo "FAIL [$1]: the Network window did not open and go back to the menu" >&2; grep '^net\|^scene:' "$tmp/$1.log" >&2; exit 1; }
+    echo "PASS [$1]: without the variable, the Network window opened and cancel went back to the menu"
+}
+
 # Keyboard and controller maps: a key captured in the game's own list is saved and still there in the next run, and so is a change
 # made as RecompLauncher makes it (only the changed entry), with the swap it needs.
 check_inputmap() {   # route name, scratch
@@ -182,8 +205,8 @@ PY
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play speed_pause speed_retry season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_option_cancel bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
+    routes="boot_title unlock_off arcade_2b_play speed_pause speed_retry season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog net_options net_menu inputmap options_restart"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_option_cancel bs_options_dialog bs_net_options bs_net_menu bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -577,6 +600,27 @@ for r in $routes; do
             }
             echo "PASS [options_dialog]: four options changed in three tabs, launcher.json updated, exit code 0"
             ;;
+        net_options)
+            sc="$tmp/sc_net_options"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            run_route net_options 1300 "$sc" ""
+            check_net_options net_options "$sc"
+            ;;
+        net_menu)
+            sc="$tmp/sc_net_menu"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            check_net_menu net_menu "$sc" net_menu
+            ;;
         inputmap)
             sc="$tmp/sc_inputmap"
             mk_scratch "$sc"
@@ -675,7 +719,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_title_launcher|bs_options_dialog|bs_inputmap|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_stick_spin|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc|bs_option_cancel)
+        bs_exit_dialog|bs_title_launcher|bs_options_dialog|bs_net_options|bs_net_menu|bs_inputmap|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_stick_spin|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc|bs_option_cancel)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -730,6 +774,11 @@ for r in $routes; do
                 grep -q '^options: speed = respect (live, saved)' "$tmp/bs_options_dialog.log" && grep -q '^exit: yes, closing the game$' "$tmp/bs_options_dialog.log" || { echo "FAIL [bs_options_dialog]: the live change was not applied, or the game did not close" >&2; exit 1; }
                 echo "PASS [bs_options_dialog]: options changed in the Black Square, launcher.json updated, exit code 0"
                 ;;
+            bs_net_options)
+                run_route bs_net_options 1300 "$sc" "" net_options
+                check_net_options bs_net_options "$sc"
+                ;;
+            bs_net_menu) check_net_menu bs_net_menu "$sc" bs_network_menu ;;
             bs_inputmap) check_inputmap bs_inputmap "$sc" ;;
             bs_audio_offset)
                 # ScorePlayer tick (MainGame + 0x2E7B8 + 0x256C) at vblank 720 of the same song, offset 0 and 200 ms: 200 ms is 0.48 ticks/ms * 200 = 96 ticks at 150 BPM
@@ -1105,7 +1154,7 @@ PY
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause speed_retry season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause speed_retry season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog net_options net_menu inputmap options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_options_dialog bs_net_options bs_net_menu bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
             exit 2
             ;;
     esac

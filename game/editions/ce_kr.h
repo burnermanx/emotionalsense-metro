@@ -20,6 +20,30 @@
 #define METRO_HAS_HFPS_MOTION      1
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_DIALOG           1
+/* network mode (net_adhoc.c): words that bound what a received packet may carry */
+#define METRO_NET_EDITION          1             /* in the packet header: only the same edition pairs */
+#define METRO_NET_LIST_COUNT       0x001A0B50u   /* u32: entries of the room's song list; the cursor is at +8 */
+#define METRO_FN_NET_SONGLIST      000B4C40      /* builds the room's song list: $a1 key mode, $a2 player level (limits by NM level) */
+#define METRO_NET_SONG_COUNT       0x003EF7E4u   /* u32: songs in the game's table */
+#define METRO_NET_MODE_MIN         0             /* key modes of a room: 0..4 */
+#define METRO_NET_MODE_MAX         4
+/* combo bonus (net_fair.c): gives it (a0 match, a1 own combo; with a1 = 0 it gives nothing), its table of 11 (combo, points) pairs,
+ * and in the match my player number (0 owner) and the index of the next goal */
+#define METRO_NET_LEVELS           0x003EEA88u   /* the song table's levels: stride below; +40 NM, HD, MX for each of the 5 key modes, +66 RD */
+#define METRO_NET_LEVELS_STRIDE    67u
+/* The room's song selection and what its "next difficulty" key (0x0006C6DC) does after changing the column; $a0 = the room object */
+#define METRO_NET_SELECT           0x001A0750u   /* +20*slot song, +1028 u8 key mode, +1032 slot, +1036 column (0 NM, 1 HD, 2 MX, 3 RD) */
+#define METRO_NET_ROOM_TAG         0x000B6E70u   /* (selection) -> what the column change animates */
+#define METRO_NET_ROOM_ANIM        0x0006D7C0u   /* (room, old, new) */
+#define METRO_NET_ROOM_SEND        0x000725ECu   /* (room): tells the guest */
+#define METRO_NET_ROOM_DRAW        0x0006EE48u   /* (room) */
+#define METRO_FN_NET_BONUS         00047634
+#define METRO_NET_GOALS            0x00134A6Cu
+#define METRO_NET_OFF_PLAYER       91u
+#define METRO_NET_OFF_GOAL         126u
+/* the data.tpa on the Memory Stick that the game reads instead of the disc's, and its name on screen */
+#define METRO_MS_TPA               "ms0:psp/savedata/ulks46190dat/data.tpa"
+#define METRO_MS_TPA_NAME          "Season 2"
 #define METRO_CTRL_READ_BLOCKS     1   /* R71: without the movie's event flag (game over, pause, BGA over) the main loop is paced by the pad read, as on the BS (R50) */
 
 /* Where the EBOOT keeps the 16-byte container key (.rodata, read by the container reader at 0x000E0804): read from the
@@ -65,7 +89,10 @@
 #define METRO_SCENE_BOOT               0x00u
 #define METRO_SCENE_TITLE              0x03u
 #define METRO_SCENE_SELECT_MUSIC       0x0Cu        /* FreeSelectMusic / Arcade song select */
-#define METRO_SCENE_NETWORK            0x0Du        /* Network / AdHoc */
+#define METRO_SCENE_NETWORK            0x0Du        /* Network / AdHoc menu */
+#define METRO_SCENE_NETWORK_ROOM       0x0Eu        /* Network room (song pick) */
+#define METRO_SCENE_NETWORK_RESULT     0x0Fu        /* Network match result */
+#define METRO_GAME_MODE_NETWORK        10u          /* METRO_GAME_MODE_BYTE in a network song (1 in the menu and the room) */
 #define METRO_SCENE_CLUB_TOUR          0x10u        /* Club Tour map/menu */
 /* The speed widgets the host redraws in Respect (speed.c): dump key and the region (x0, y0, x1, y1, PSP pixels) a draw must lie in.
  * Bar strip (L - box - R), the box frame sprite, the digits inside it (selection); the "SPEED x" digits of the play. */
@@ -75,8 +102,16 @@
 #define METRO_SPEEDUI_FRAME_RECT 330, 0, 480, 60
 #define METRO_SPEEDUI_SELDIG_KEY 0x49399157c3d80d37ull
 #define METRO_SPEEDUI_SELDIG_RECT 340, 8, 440, 36
+/* The Network room's two panels: the same box frame and digits */
+#define METRO_SPEEDUI_ROOM_FRAME_L 20, 150, 110, 195
+#define METRO_SPEEDUI_ROOM_DIG_L   36, 158, 100, 180
+#define METRO_SPEEDUI_ROOM_FRAME_R 370, 150, 460, 195
+#define METRO_SPEEDUI_ROOM_DIG_R   380, 158, 450, 180
 #define METRO_SPEEDUI_HUDDIG_KEY 0x2a4ae07ac401adeaull
 #define METRO_SPEEDUI_HUDDIG_RECT 300, 24, 900, 60
+/* the digits of a Network song: left for the room's owner, right for the guest */
+#define METRO_SPEEDUI_NETDIG_KEY  METRO_SPEEDUI_HUDDIG_KEY
+#define METRO_SPEEDUI_NETDIG_RECT -40, 24, 900, 72
 /* the pause slider reuses the frame and digit sprites: its box at the left of the menu (CE 124,133 / BS 125,123), digits 137..173 x 140..152 (BS 138..174 x 130..142) */
 #define METRO_SPEEDUI_PAUSE_FRAME_RECT 100, 110, 220, 190
 #define METRO_SPEEDUI_PAUSE_DIG_RECT 120, 120, 200, 170
@@ -117,6 +152,7 @@
 #define METRO_JUDGE_OFF_COMBO          0x00000110u  /* u32 current combo (272 -> MG+0x344BC) */
 #define METRO_JUDGE_OFF_SCORE          0x0000011Cu  /* u32 current score (284 -> MG+0x344C8) */
 #define METRO_JUDGE_OFF_HP             0x00000120u  /* f32 current HP/life (+0x124 is max_hp = 100.0f) */
+#define METRO_JUDGE_OFF_KEYS           176u         /* u8 keys held, bit = the panel's lane */
 #define METRO_JUDGE_OFF_COUNTS         0x00000128u  /* u32[14] judge buckets (296 -> MG+0x344D4):
                                                      * [1]=BREAK, [2]=MAX1%, [3]=MAX10%..[11]=MAX90%, [12]=MAX100% */
 
@@ -224,6 +260,9 @@
 #define METRO_FN_PANEL_SET_SPD_IDX     00052108
 #define METRO_FN_FEVER_TICK            0004C774     /* Fever::Tick(fever, dt): per-frame; the Auto Fever without the discount fires the manual trigger here */
 #define METRO_CALL_FEVER_TRIGGER       0004BAA8     /* Fever trigger entry: with Fever+0x166 == 0 it takes the manual path 0x0004D264 (up to x5) */
+#define METRO_CALL_GU_ENABLE           0010A18C     /* sceGuEnable(a0); 9 is the texture */
+#define METRO_CALL_GU_DISABLE          0010A1E4     /* sceGuDisable(a0) */
+#define METRO_FN_ROOM_UPDATE           0006B7D8     /* the Network room's per-frame update (its L / R step the speed byte) */
 #define METRO_FN_SELECT_SPEED_STEP     000B18D0     /* (obj, dir): the selection's L (dir != 0) and R (dir == 0) step of the speed byte */
 #define METRO_FN_PAUSE_SLIDER_UPDATE   0005927C     /* (widget): the pause slider's per-frame update; it calls the L/R step (CE 0x59864, BS 0x718A4) inside its own file */
 #define METRO_FN_JUDGE_CALC_RESULT     00050890
@@ -241,6 +280,29 @@
 #define METRO_FN_RECT_4COL             0000C51C
 #define METRO_FN_RECT_1COL             0000C4D0
 #define METRO_FN_GU_GETMEM             00109CB8
+/* The rival's panel in a Network match (rival_panel.c): the HUD's scene draw, its quad draw and the name text */
+#define METRO_FN_SCENE_DRAW            0000D588
+#define METRO_FN_GUM_DRAW              00110644
+#define METRO_FN_TEXT                  000B8708
+#define METRO_RA_HUD_SCENE             0x00046AF8u   /* the match's loop over scenes 1..11 calling SCENE_DRAW */
+#define METRO_RA_HUD_PART              0x00009CA4u   /* one part of a scene is one quad */
+#define METRO_HUD_PART_SP              16u           /* the part number, on the stack at that call */
+#define METRO_RA_NAME_P0               0x00046B94u   /* the two calls drawing the players' names */
+#define METRO_RA_NAME_P1               0x00046BDCu
+#define METRO_NET_OBJ_PTR              0x00135408u
+#define METRO_NET_OFF_SIDE             25716u        /* u8: 4 room owner (player 0, left), 3 guest */
+/* rival_panel.c geometry, in PSP pixels */
+#define METRO_RIVAL_UP                 64.f          /* the header goes up */
+#define METRO_RIVAL_DOWN               44.f          /* the footer goes down */
+#define METRO_RIVAL_LOW_CY             197.f         /* outside the panel's art, a quad centred below this is the footer's */
+#define METRO_RIVAL_NAME_DX            297.f         /* between the two names */
+#define METRO_RIVAL_DX_PHOTO           426.f
+#define METRO_RIVAL_DX_LEVEL           297.f
+#define METRO_RIVAL_DX_LABEL           344.f
+#define METRO_RIVAL_FRAME_L            8u            /* photo frame parts, drawn over the panel art; 0: nothing to do */
+#define METRO_RIVAL_FRAME_R            19u
+#define METRO_RIVAL_STRIP_L            10u           /* parts behind the local player's label; 0: none */
+#define METRO_RIVAL_STRIP_R            21u
 #define METRO_PANEL_OFF_TPB            6700u      /* ticks per beat */
 #define METRO_PANEL_OFF_LINE_Y         3924u      /* f32 */
 #define METRO_RA_BAR_SPRITE            0x00052B08u   /* the sprite routine calling RECT_1COL */

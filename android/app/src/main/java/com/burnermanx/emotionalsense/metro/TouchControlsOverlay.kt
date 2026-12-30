@@ -49,6 +49,7 @@ class TouchControlsOverlay(
 
     companion object {
         const val MAX_RAISE = 25
+        private const val NET_ALPHA = 0.35f     // Network text runs under the buttons
         const val MIN_SIDE = -8
         const val MAX_SIDE = 16
         const val B_SELECT = 0x0001
@@ -405,6 +406,7 @@ class TouchControlsOverlay(
         val valid = (packed and (1 shl 12)) != 0
         if (!valid) return
 
+        alpha = if ((packed and (1 shl 15)) != 0) NET_ALPHA else 1f
         val newScene = packed and 0xF
         val newPattern = (packed shr 4) and 0x7
         val newFever = ((packed shr 7) and 1) != 0

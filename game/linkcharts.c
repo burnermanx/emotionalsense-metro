@@ -1,10 +1,17 @@
 #include "edition.h"
 #include "linkcharts.h"
+#include "net_link.h"
+
+#include <psprecomp/hle.h>
+
+#define MS_TPA    METRO_MS_TPA
 
 #ifndef METRO_LINK_KEY_ADDR
 
 void metro_link_charts_init(const char *data) { (void)data; }   /* this edition has no Link Charts */
 void metro_link_charts_shutdown(void) {}
+void metro_link_charts_room(int disc_only) { (void)disc_only; }
+unsigned metro_link_charts_rules(void) { char p[1100]; return psp_io_host_path(MS_TPA, p, sizeof p) ? NET_RULE_SEASON2 : 0; }
 #else
 
 #include "linktpk.h"
@@ -22,7 +29,6 @@ void metro_link_charts_shutdown(void) {}
 #define LIST_HASH_CSV "no,name,"
 #define DISC_TPA  "disc0:/PSP_GAME/USRDIR/data.tpa"
 #define DISC_CSV  "disc0:/PSP_GAME/USRDIR/common_script.tpk"
-#define MS_TPA    "ms0:psp/savedata/ulks46190dat/data.tpa"
 
 /* ---- AES-128-ECB with the key the player's EBOOT carries ------------------------------------------------------------ */
 typedef struct { struct AVAES *enc, *dec; } crypt_ctx;
@@ -202,6 +208,26 @@ static int split(char *line, char **f) {
 }
 
 #define ROWMAX 4096
+/* What the Link Disc adds, for a Network room with a rival who only has the CE: the columns the CE's list has no level for, and the records
+ * it replaces (each keeps the disc's bytes under a second name, and the two names are swapped). */
+typedef struct { uint8_t song, off, level; } added_col;   /* off: in the song's entry of the game's table */
+static added_col g_col[128]; static size_t g_ncol;
+typedef struct { uint8_t *link, *disc; uint32_t hash; } swap_rec;   /* the two record headers in the rebuilt package */
+static swap_rec g_swap[1024]; static size_t g_nswap;
+static int g_disc_only;
+#define ALT_HASH(h) ((h) ^ 0xA5C3A5C3u)
+
+static void note_added(int song, const char *column, int level) {
+    static const char *const m[] = { "3k_", "4k_", "5k_", "6k_", "4kfx_" };
+    int off = -1;
+    if (!strcmp(column, "dplevel")) off = 66;
+    else for (int i = 0; i < 5; i++) if (!strncmp(column, m[i], strlen(m[i]))) {
+        const char *d = column + strlen(m[i]);
+        if (!strcmp(d, "hd") || !strcmp(d, "mx")) off = 40 + 3 * i + (d[0] == 'h' ? 1 : 2);
+    }
+    if (off >= 0 && song >= 0 && song < 256 && g_ncol < sizeof g_col / sizeof *g_col) g_col[g_ncol++] = (added_col){ (uint8_t)song, (uint8_t)off, (uint8_t)level };
+}
+
 /* Output goes through put() so the row text (Korean bytes included) is copied verbatim. */
 static uint8_t *merge_list(const uint8_t *ce, size_t cl, const uint8_t *lk, size_t ll, size_t *outl, int *rows) {
     char *b = malloc(ll + 1);
@@ -244,6 +270,7 @@ static uint8_t *merge_list(const uint8_t *ce, size_t cl, const uint8_t *lk, size
                             int is_lv = (hl > 3 && (!strcmp(hf[i] + hl - 3, "_nm") || !strcmp(hf[i] + hl - 3, "_hd") || !strcmp(hf[i] + hl - 3, "_mx"))) || !strcmp(hf[i], "dplevel");
                             if (is_lv && atoi(v) >= 100) { snprintf(lv, sizeof lv, "%d", atoi(v) - 100); v = lv; }
                             changed |= strcmp(f[i], v) != 0;
+                            if (is_lv && !atoi(f[i]) && atoi(v)) note_added(atoi(f[0]), hf[i], atoi(v));
                         }
                         size_t k = strlen(v);
                         if (i) out[o++] = ',';
@@ -393,13 +420,17 @@ static void build_song(bctx *c, const char *song) {
         int k = -1; for (int j = 0; j < nw; j++) if (w[j].idx == (int)i) k = j;
         total += 16 + (k >= 0 ? w[k].len : pb.r[i].cs);
     }
-    size_t nnew = 0;
-    for (int j = 0; j < nw; j++) if (w[j].idx < 0) { total += 16 + w[j].len; nnew++; }
-    uint8_t *hd = malloc(12 + 16 * (pb.n + nnew));   /* the package header and every rewritten record header; kept for the run */
+    size_t nnew = 0, nalt = 0;
+    for (int j = 0; j < nw; j++) {
+        if (w[j].idx < 0) { total += 16 + w[j].len; nnew++; }
+        else { total += 16 + pb.r[w[j].idx].cs; nalt++; }
+    }
+    uint8_t *swapped[64];
+    uint8_t *hd = malloc(12 + 16 * (pb.n + nnew + nalt));   /* the package header and every rewritten record header; kept for the run */
     if (!hd) { free(pb.r); free(pd.r); return; }
     own_add(hd);
     memcpy(hd, pb.hdr, 12);
-    hd[6] = (uint8_t)(pb.n + nnew); hd[7] = (uint8_t)((pb.n + nnew) >> 8);
+    hd[6] = (uint8_t)(pb.n + nnew + nalt); hd[7] = (uint8_t)((pb.n + nnew + nalt) >> 8);
     wr32(hd + 8, (uint32_t)total);
     uint64_t start = c->v->size, hp = 12, off = 0;
     add_mem(c->v, hd, 12);
@@ -411,6 +442,7 @@ static void build_song(bctx *c, const char *song) {
             uint8_t *h = hd + hp; hp += 16;
             wr32(h, pb.r[i].hash); wr32(h + 4, len); wr32(h + 8, (uint32_t)off); wr32(h + 12, pb.r[i].w3);
             add_mem(c->v, h, 16);
+            if (k >= 0) swapped[k] = h;
             if (k >= 0) add_want(c->v, &w[k]); else add_file(c->v, pb.r[i].foff, len);
         }
         off += len;
@@ -419,6 +451,13 @@ static void build_song(bctx *c, const char *song) {
         uint8_t *h = hd + hp; hp += 16;
         wr32(h, w[j].hash); wr32(h + 4, w[j].len); wr32(h + 8, (uint32_t)off); wr32(h + 12, 0);
         add_mem(c->v, h, 16); add_want(c->v, &w[j]); off += w[j].len;
+    }
+    for (int j = 0; j < nw; j++) if (w[j].idx >= 0) {
+        const prec *o = &pb.r[w[j].idx];
+        uint8_t *h = hd + hp; hp += 16;
+        wr32(h, ALT_HASH(o->hash)); wr32(h + 4, o->cs); wr32(h + 8, (uint32_t)off); wr32(h + 12, o->w3);
+        add_mem(c->v, h, 16); add_file(c->v, o->foff, o->cs); off += o->cs;
+        if (g_nswap < sizeof g_swap / sizeof *g_swap) g_swap[g_nswap++] = (swap_rec){ swapped[j], h, o->hash };
     }
     wr32(c->tab + 16 * ei + 4, (uint32_t)(12 + total));
     wr32(c->tab + 16 * ei + 8, (uint32_t)start);
@@ -602,6 +641,8 @@ void metro_link_charts_shutdown(void) {
     }
     for (size_t i = 0; i < g_nown; i++) free(g_own[i]);
     g_nown = 0;
+    g_ncol = g_nswap = 0;
+    g_disc_only = 0;
     for (size_t i = 0; i < g_nlink; i++) free(g_link[i].dec);
     free(g_link); g_link = NULL; g_nlink = 0;
     for (int i = 0; i < 62; i++) { free(g_fc[i].buf); g_fc[i].buf = NULL; g_fc[i].len = 0; }
@@ -676,5 +717,28 @@ fail:
     lk_tpk_free(&lt); lk_tpk_free(&ct);
     metro_link_charts_shutdown();
     psp_log("link charts: off (%s)\n", why);
+}
+
+void metro_link_charts_room(int disc_only) {
+    if (!g_vtpa.size || disc_only == g_disc_only) return;
+    g_disc_only = disc_only;
+    for (size_t i = 0; i < g_nswap; i++) {
+        wr32(g_swap[i].link, disc_only ? ALT_HASH(g_swap[i].hash) : g_swap[i].hash);
+        wr32(g_swap[i].disc, disc_only ? g_swap[i].hash : ALT_HASH(g_swap[i].hash));
+    }
+    unsigned done = 0;
+    for (size_t i = 0; i < g_ncol; i++) {
+        const uint32_t at = METRO_NET_LEVELS + g_col[i].song * METRO_NET_LEVELS_STRIDE + g_col[i].off;
+        if (psp_read8(at) != (disc_only ? g_col[i].level : 0u)) continue;   /* not the table we think: leave it */
+        psp_write8(at, disc_only ? 0u : g_col[i].level);
+        done++;
+    }
+    psp_log("link charts: %s: %u of %u charts %s, %u swapped for the disc's\n", disc_only ? "rival without the Link Disc" : "Link Disc back",
+            done, (unsigned)g_ncol, disc_only ? "closed" : "open", (unsigned)g_nswap);
+}
+
+unsigned metro_link_charts_rules(void) {
+    char p[1100];
+    return (g_vtpa.size ? NET_RULE_LINK_CHARTS : 0u) | (psp_io_host_path(MS_TPA, p, sizeof p) ? NET_RULE_SEASON2 : 0u);
 }
 #endif

@@ -222,5 +222,19 @@
  "keymap.action.stick_right": "스틱 오른쪽",
  "keymap.action.trigger_left": "트리거 L (LT)",
  "keymap.action.trigger_right": "트리거 R (RT)",
- "keymap.action.stick_spin": "스틱 돌리기 (누르고 있기)"
+ "keymap.action.stick_spin": "스틱 돌리기 (누르고 있기)",
+ "options.tab.network": "네트워크",
+ "opt.net_name": "플레이어 이름",
+ "opt.net_server": "개인 서버",
+ "opt.rival_lane": "상대 레인",
+ "opt.net_rtt": "응답 시간",
+ "val.net_name.default": "프로필 이름",
+ "val.net_server.default": "공식 목록",
+ "hint.net_name": "Network에서 상대에게 보이는 이름입니다. 영문, 숫자, 공백, - _ . 최대 10자. 비우면 프로필 이름을 씁니다.",
+ "hint.net_server": "목록 대신 사용할 개인 서버의 IP:포트. 그 서버는 내 IP 주소를 볼 수 있습니다. 비우면 공식 목록을 씁니다.",
+ "hint.rival_lane": "켬: Network 대전 중에 상대 레인과 긴 패널을 표시합니다. 원본: 디스크 그대로의 화면.",
+ "hint.net_rtt": "Network 중에 상대와의 응답 시간을 화면 구석에 밀리초로 표시합니다.",
+ "entry.hint": "직접 입력하거나 위아래로 글자를 바꾸고 좌우로 이동합니다. OK로 저장, 뒤로로 취소.",
+ "entry.bad.net_name": "사용할 수 없는 이름입니다.",
+ "entry.bad.net_server": "올바른 주소가 아닙니다."
 }

@@ -82,6 +82,79 @@ add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
     target_compile_definitions(test_hfps PRIVATE "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\"")
     add_test(NAME hfps COMMAND test_hfps)
 
+    add_executable(test_net_link tests/test_net_link.c game/net_link.c)
+    target_compile_definitions(test_net_link PRIVATE NET_LINK_PARSER_ONLY=1)
+    add_test(NAME net_link COMMAND test_net_link)
+
+    add_executable(test_unlock_net tests/test_unlock_net.c)
+    target_include_directories(test_unlock_net PRIVATE game)
+    add_test(NAME unlock_net COMMAND test_unlock_net)
+
+    add_executable(test_code_entry tests/test_code_entry.c)
+    target_include_directories(test_code_entry PRIVATE game)
+    add_test(NAME code_entry COMMAND test_code_entry)
+
+    add_executable(test_net_mtrs tests/test_net_mtrs.c game/net_mtrs.c game/net_servers.c)
+    target_include_directories(test_net_mtrs PRIVATE game)
+    if(NOT MSVC)
+        target_compile_options(test_net_mtrs PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
+        target_link_options(test_net_mtrs PRIVATE -fsanitize=address,undefined)
+    endif()
+    add_test(NAME net_mtrs COMMAND test_net_mtrs)
+
+    add_executable(test_net_opts tests/test_net_opts.c game/net_opts.c game/opt_json.c game/net_mtrs.c game/net_servers.c)
+    target_include_directories(test_net_opts PRIVATE game)
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/net_opts_test)   # opt_json's test uses launcher.json here too
+    add_test(NAME net_opts COMMAND test_net_opts ${CMAKE_CURRENT_BINARY_DIR}/net_opts_test)
+
+    if(UNIX)   # the sessions of net_link.c against made-up servers on loopback
+        add_executable(test_net_mesh tests/test_net_mesh.c game/net_link.c game/net_mtrs.c game/net_servers.c)
+        target_include_directories(test_net_mesh PRIVATE game)
+        if(NOT MSVC)
+            target_compile_options(test_net_mesh PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
+            target_link_options(test_net_mesh PRIVATE -fsanitize=address,undefined)
+        endif()
+        add_test(NAME net_mesh COMMAND test_net_mesh)
+    endif()
+
+    add_executable(test_net_servers tests/test_net_servers.c game/net_servers.c)
+    target_include_directories(test_net_servers PRIVATE game)
+    if(NOT MSVC)
+        target_compile_options(test_net_servers PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
+        target_link_options(test_net_servers PRIVATE -fsanitize=address,undefined)
+    endif()
+    add_test(NAME net_servers COMMAND test_net_servers)
+
+    add_executable(test_net_rel tests/test_net_rel.c game/net_rel.c)
+    add_test(NAME net_rel COMMAND test_net_rel)
+
+    add_executable(test_net_fair tests/test_net_fair.c game/net_fair.c)
+    add_test(NAME net_fair COMMAND test_net_fair)
+
+    add_executable(test_net_lane tests/test_net_lane.c game/net_lane.c)
+    target_link_libraries(test_net_lane PRIVATE m)
+    add_test(NAME net_lane COMMAND test_net_lane)
+
+    add_executable(test_net_msg tests/test_net_msg.c game/net_msg.c)
+    add_test(NAME net_msg COMMAND test_net_msg)
+
+    if(UNIX)   # net_adhoc.c whole, with a made-up game, window and wire
+        add_executable(test_net_adhoc tests/test_net_adhoc.c game/net_msg.c game/net_rel.c game/net_fair.c game/net_lane.c game/net_mtrs.c game/net_servers.c)
+        target_include_directories(test_net_adhoc PRIVATE game psprecomp/include)
+        target_compile_definitions(test_net_adhoc PRIVATE "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\"" _GNU_SOURCE)
+        target_link_libraries(test_net_adhoc PRIVATE m)
+        target_compile_options(test_net_adhoc PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
+        target_link_options(test_net_adhoc PRIVATE -fsanitize=address,undefined)
+        add_test(NAME net_adhoc COMMAND test_net_adhoc)
+    endif()
+
+    if(NOT MSVC)   # the readers of what a rival sends
+        foreach(t net_link net_rel net_fair net_lane net_msg)
+            target_compile_options(test_${t} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
+            target_link_options(test_${t} PRIVATE -fsanitize=address,undefined)
+        endforeach()
+    endif()
+
     add_executable(test_linktpk tests/test_linktpk.c game/linktpk.c)
     add_test(NAME linktpk COMMAND test_linktpk)
 
@@ -93,12 +166,45 @@ add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
     target_link_libraries(test_calibrate PRIVATE m)
     add_test(NAME calibrate COMMAND test_calibrate)
 
+    add_executable(test_rival_lane tests/test_rival_lane.c game/rival_lane.c)
+    target_compile_definitions(test_rival_lane PRIVATE METRO_RIVAL_PURE_ONLY=1 "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\"")
+    target_link_libraries(test_rival_lane PRIVATE m)
+    add_test(NAME rival_lane COMMAND test_rival_lane)
+
+    add_executable(test_rival_panel tests/test_rival_panel.c game/rival_panel.c)
+    target_compile_definitions(test_rival_panel PRIVATE METRO_RIVAL_PURE_ONLY=1 "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\"")
+    target_link_libraries(test_rival_panel PRIVATE m)
+    add_test(NAME rival_panel COMMAND test_rival_panel)
+
     add_executable(test_overlay tests/test_overlay.c game/overlay.c)
     target_include_directories(test_overlay PRIVATE psprecomp/include)
     add_test(NAME overlay COMMAND test_overlay)
 
     add_executable(test_tribute tests/test_tribute.c)
     add_test(NAME tribute COMMAND test_tribute)
+
+    # fuzzers of what the network mode reads (tests/fuzz_net.c); not tests: run them by hand
+    option(METRO_FUZZ "Build the network fuzzers (clang)" OFF)
+    if(METRO_FUZZ)
+        if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+            message(FATAL_ERROR "METRO_FUZZ needs clang")
+        endif()
+        add_executable(fuzz_net_pacote tests/fuzz_net.c game/net_link.c game/net_msg.c game/net_rel.c game/net_fair.c game/net_lane.c)
+        target_compile_definitions(fuzz_net_pacote PRIVATE FUZZ_PACOTE NET_LINK_PARSER_ONLY=1)
+        add_executable(fuzz_net_sessao tests/fuzz_net.c game/net_msg.c game/net_mtrs.c game/net_servers.c)
+        target_compile_definitions(fuzz_net_sessao PRIVATE FUZZ_SESSAO)
+        add_executable(fuzz_net_lista tests/fuzz_net.c game/net_mtrs.c game/net_servers.c)
+        target_compile_definitions(fuzz_net_lista PRIVATE FUZZ_LISTA)
+        add_executable(fuzz_net_adhoc tests/fuzz_net.c game/net_link.c game/net_msg.c game/net_rel.c game/net_fair.c game/net_lane.c game/net_mtrs.c game/net_servers.c)
+        target_include_directories(fuzz_net_adhoc PRIVATE game psprecomp/include)
+        target_compile_definitions(fuzz_net_adhoc PRIVATE FUZZ_ADHOC NET_LINK_PARSER_ONLY=1 "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\"" _GNU_SOURCE)
+        target_link_libraries(fuzz_net_adhoc PRIVATE m)
+        foreach(t pacote sessao lista adhoc)
+            target_compile_options(fuzz_net_${t} PRIVATE -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all)
+            target_link_options(fuzz_net_${t} PRIVATE -fsanitize=fuzzer,address,undefined)
+        endforeach()
+        target_link_libraries(fuzz_net_pacote PRIVATE m)
+    endif()
 
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)

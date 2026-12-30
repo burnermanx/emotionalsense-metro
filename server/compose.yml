@@ -1,0 +1,33 @@
+# The Network mode's server: docker compose up -d. See README.md.
+services:
+  metro-server:
+    build:
+      context: .
+      network: none # the build downloads nothing
+    image: emotionalsense-metro-server
+    pull_policy: build # no published image yet
+    network_mode: host # the container's own network hides the home router from the server
+    environment:
+      METRO_LISTEN: ":${METRO_PORT:-47310}"
+      METRO_MAX_ROOMS: ${METRO_MAX_ROOMS:-}
+      METRO_MAX_KBPS: ${METRO_MAX_KBPS:-}
+      METRO_MESH: ${METRO_MESH:-}
+      METRO_ROUTER: ${METRO_ROUTER:-}
+      METRO_TRUST: ${METRO_TRUST:-}
+      METRO_BLOCK: ${METRO_BLOCK:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    read_only: true
+    volumes: ["state:/state"] # the key; "down -v" deletes it
+    tmpfs: ["/tmp:mode=1777,size=1m,noexec,nosuid,nodev"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 128
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: "3"
+volumes:
+  state:

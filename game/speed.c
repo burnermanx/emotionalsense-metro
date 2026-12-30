@@ -12,13 +12,15 @@
  *     so "AV 2.0" scrolls at the apparent speed of a 200 BPM song at 1.0x on every chart,
  *     while preserving mid-song BPM change ratios.
  *   - Persisted to <data>/metro_speed.json.
- *   - Club Tour (METRO_GAME_MODE_BYTE == 12 or scene 0x10) always plays Original. */
+ *   - Club Tour (METRO_GAME_MODE_BYTE == 12 or scene 0x10) always plays Original. The Network does not: the speed is only
+ *     how one side sees the notes (Fever, score and judgment stay original there). */
 
 #include "edition.h"
 #include "speed.h"
 
 #if METRO_HAS_RESPECT
 #include "buttons.h"
+#include "net_adhoc.h"
 #include "mfont.h"
 #include <math.h>
 #include <psprecomp/render.h>
@@ -69,14 +71,16 @@ static void write_f32(uint32_t addr, float f) {
     psp_write32(addr, bits);
 }
 
-int metro_club_tour_active(void) {
-    uint32_t scene = psp_read32(METRO_SCENE_WORD);
-    uint8_t mode = psp_read8(METRO_GAME_MODE_BYTE);
-    return scene == METRO_SCENE_CLUB_TOUR || mode == METRO_GAME_MODE_CLUB_TOUR;
+int metro_original_rules(void) {
+    return metro_original_rules_for(psp_read32(METRO_SCENE_WORD), psp_read8(METRO_GAME_MODE_BYTE));
+}
+
+static int club_tour(void) {
+    return metro_club_tour_for(psp_read32(METRO_SCENE_WORD), psp_read8(METRO_GAME_MODE_BYTE));
 }
 
 static int speed_active(void) {
-    return metro_speed_respect && !metro_club_tour_active();
+    return metro_speed_respect && !club_tour();
 }
 
 static int trace_speed(void) {
@@ -232,7 +236,7 @@ void metro_speed_tick(void) {
     if (!metro_speed_respect) return;
 
     uint32_t scene = psp_read32(METRO_SCENE_WORD);
-    if (scene == METRO_SCENE_SELECT_MUSIC && !metro_club_tour_active()) lazy_init();   /* the box shows g_v from the first frame */
+    if ((scene == METRO_SCENE_SELECT_MUSIC || scene == METRO_SCENE_NETWORK_ROOM) && !club_tour()) lazy_init();   /* the box shows g_v from the first frame */
     if (scene != METRO_SCENE_MAINGAME) {
         g_song_app = 0;
         g_song_applied = 0;
@@ -245,7 +249,7 @@ void metro_speed_tick(void) {
         return;
     }
 
-    if (metro_club_tour_active()) return;
+    if (club_tour()) return;
 
     uint32_t app = psp_read32(METRO_APP_PTR);
     if (!ram_ptr(app)) return;
@@ -416,6 +420,30 @@ void METRO_WRAP(METRO_FN_SELECT_SPEED_STEP)(void) {
     psp_log("speed: selection %s -> AV %d.%d (byte %u) vb=%llu\n", down ? "L" : "R", g_v / 10, g_v % 10, (unsigned)opt_idx_from_tenths(g_v), (unsigned long long)psp_display_vblanks());
 }
 
+/* The byte after one native step of the speed from o: +1 (R) or -1 (L), wrapping through 0.5x. */
+static int stepped_up(uint32_t o, uint32_t n) {
+    return n == (o == 10 ? 0u : o + 1u);
+}
+
+/* ---- Network room: L / R in steps of 0.1 ----
+ * The room's update (CE 0x6B7D8, BS 0x8AD50) calls the step of the speed byte (one index per press); on the BS both are in one
+ * generated file, where a --wrap does not reach, so the update is wrapped. Same treatment as the pause slider below: the direction
+ * comes from the byte the game left, g_v moves 0.1 and the valid index of the new speed is written back. */
+void METRO_REAL(METRO_FN_ROOM_UPDATE)(void);
+void METRO_WRAP(METRO_FN_ROOM_UPDATE)(void) {
+    const uint32_t o = psp_read8(METRO_OPT_SPEED_BYTE);
+    METRO_REAL(METRO_FN_ROOM_UPDATE)();
+    const uint32_t n = psp_read8(METRO_OPT_SPEED_BYTE);
+    if (n == o || !speed_active()) return;
+    lazy_init();
+    const int up = stepped_up(o, n);
+    const int nv = g_v + (up ? 1 : -1);
+    g_v = nv < MIN_T ? MIN_T : nv > MAX_T ? MAX_T : nv;
+    mark_dirty();
+    psp_write8(METRO_OPT_SPEED_BYTE, opt_idx_from_tenths(g_v));
+    psp_log("speed: room %s -> AV %d.%d (byte %u) vb=%llu\n", up ? "R" : "L", g_v / 10, g_v % 10, (unsigned)opt_idx_from_tenths(g_v), (unsigned long long)psp_display_vblanks());
+}
+
 /* ---- Pause (MainGame): the speed slider ----
  * 0x5927C (BS 0x71C28) is the slider widget's per-frame update: it calls the step 0x59864 (L/R while paused; the value at +0xB4 goes
  * one game index up or down, wrapping through 0.5x) and the pause update (0x423DC) then pushes that index to the Panel. The step
@@ -434,7 +462,7 @@ void METRO_WRAP(METRO_FN_PAUSE_SLIDER_UPDATE)(void) {
     const uint32_t n = psp_read32(w + METRO_PAUSE_SLIDER_VAL);
     if (n == o || o > 10 || n > 10) return;
     lazy_init();
-    const int up = n == (o == 10 ? 0u : o + 1u);
+    const int up = stepped_up(o, n);
     const int nv = g_v + (up ? 1 : -1);
     g_v = nv < MIN_T ? MIN_T : nv > MAX_T ? MAX_T : nv;
     mark_dirty();
@@ -457,13 +485,24 @@ static const psp_hide_rule k_hide[] = {
     { METRO_SPEEDUI_HUDDIG_KEY, METRO_SPEEDUI_HUDDIG_RECT },
     { METRO_SPEEDUI_FRAME_KEY,  METRO_SPEEDUI_PAUSE_FRAME_RECT },   /* the pause slider's box: the same two sprites, elsewhere */
     { METRO_SPEEDUI_SELDIG_KEY, METRO_SPEEDUI_PAUSE_DIG_RECT },
+    { METRO_SPEEDUI_NETDIG_KEY, METRO_SPEEDUI_NETDIG_RECT },   /* the Network's play: each side has its digits in its own corner */
 };
-static int g_hide_on;
+/* The Network room draws the same two sprites in each player's panel. Only this side's is redrawn: the other panel shows what
+ * the rival sent, one of the game's indexes. Left is the owner's, right the guest's. */
+static const psp_hide_rule k_room[2][2] = {
+    { { METRO_SPEEDUI_FRAME_KEY, METRO_SPEEDUI_ROOM_FRAME_L }, { METRO_SPEEDUI_SELDIG_KEY, METRO_SPEEDUI_ROOM_DIG_L } },
+    { { METRO_SPEEDUI_FRAME_KEY, METRO_SPEEDUI_ROOM_FRAME_R }, { METRO_SPEEDUI_SELDIG_KEY, METRO_SPEEDUI_ROOM_DIG_R } },
+};
+static int g_hide_on;   /* 0 none, 1 k_hide, 2 the room's left panel, 3 its right one, 4 k_hide in a Network song */
 
 static void hide_update(void) {
-    const int want = speed_active();
+    int want = speed_active();
+    if (want && psp_read32(METRO_SCENE_WORD) == METRO_SCENE_NETWORK_ROOM) want = metro_net_room_owner() ? 2 : 3;
+    else if (want && psp_read8(METRO_GAME_MODE_BYTE) == METRO_GAME_MODE_NETWORK) want = 4;
     if (want == g_hide_on) return;
-    psp_render_set_hide_rules(k_hide, want ? (int)(sizeof k_hide / sizeof k_hide[0]) : 0);
+    const int n = (int)(sizeof k_hide / sizeof k_hide[0]);
+    if (want == 2 || want == 3) psp_render_set_hide_rules(k_room[want - 2], 2);
+    else psp_render_set_hide_rules(k_hide, want == 4 ? n : want ? n - 1 : 0);   /* the last one is the Network's */
     g_hide_on = want;
 }
 
@@ -513,6 +552,8 @@ static void bar_paint(uint32_t *px, int w, int h, float s) {
 static int hide_paint(int rule, const int *box, psp_hide_image *img) {
     static uint32_t *buf[HW_N];
     static uint32_t gen[HW_N];
+    if (g_hide_on == 2 || g_hide_on == 3) rule = rule == 0 ? HW_FRAME : HW_SELDIG;
+    else if (rule == HW_N) rule = HW_HUDDIG;   /* k_hide's last one */
     if (rule < 0 || rule >= HW_N || rule == HW_SELDIG || rule == HW_PDIG) return 0;
     const int sc = psp_render_scale < 1 ? 1 : psp_render_scale > 8 ? 8 : psp_render_scale;
     const int hud = rule == HW_HUDDIG;
@@ -565,7 +606,7 @@ void metro_speed_init(void) {
 }
 #else /* edition without this feature: the options stay accepted and have no effect */
 int metro_speed_respect = 0;
-int metro_club_tour_active(void) { return 0; }
+int metro_original_rules(void) { return 0; }
 void metro_speed_set_dir(const char *dir) { (void)dir; }
 void metro_speed_init(void) {}
 void metro_speed_tick(void) {}

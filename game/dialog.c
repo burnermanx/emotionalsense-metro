@@ -11,6 +11,7 @@
 
 #include "edition.h"
 #include "hfps.h"
+#include "code_entry.h"
 #include "dialog.h"
 #include "linkdisc.h"
 
@@ -34,6 +35,7 @@ int metro_switch_request(void) { return g_switch_req; }
 #include "bsplay.h"
 #include "dialog_text.h"
 #include "mfont.h"
+#include "net_opts.h"
 #include "opt_json.h"
 #include "overlay.h"
 #include "score.h"
@@ -46,6 +48,8 @@ int metro_switch_request(void) { return g_switch_req; }
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/window.h>
+
+#include <SDL_keyboard.h>
 
 #include <math.h>
 #include <stdatomic.h>
@@ -71,8 +75,12 @@ int metro_switch_request(void) { return g_switch_req; }
 /* ---- the options: only what the recomp has and can change with the game open (or by restarting it) ---- */
 enum { LIVE_NO, LIVE_YES };
 typedef struct { const char *key, *label; int tab, live, n; const char *val[8], *str[8]; int bs, ce; } opt_def;   /* bs: only where METRO_HAS_BSPLAY; ce: only where METRO_HAS_FEVER (both editions since R71) */
-static const char *const k_tabs[] = { "Game", "Controls", "Video and audio" };
+static const char *const k_tabs[] = { "Game", "Controls", "Video and audio", "Network" };
+#ifdef METRO_NET_LIST_COUNT   /* the Network tab: only where there is a Network */
+#define NTABS 4
+#else
 #define NTABS 3
+#endif
 static const opt_def k_opt[] = {
     { "speed", "Auto velocity", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
     { "fever", "Auto fever", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" }, 0, 1 },
@@ -104,6 +112,11 @@ static const opt_def k_opt[] = {
     { "tex_filter", "Texture filter", 2, LIVE_NO, 2, { "off", "lanczos" }, { "Off", "Lanczos 4x" } },
     { "audio_buf", "Audio buffer", 2, LIVE_NO, 4, { "auto", "low", "normal", "high" }, { "Auto", "Low", "Normal", "High" } },
     { "calibrate_av", "Calibrate audio & video", 2, LIVE_YES, 1, { "open" }, { "Open >" } },
+    /* the two action rows of the Network show their value; str[0] is what they say when it is empty */
+    { "net_name", "Player name", 3, LIVE_YES, 1, { "open" }, { "Profile name" } },
+    { "net_server", "Own server", 3, LIVE_YES, 1, { "open" }, { "Server list" } },
+    { "rival_lane", "Rival lane", 3, LIVE_YES, 2, { "on", "original" }, { "On", "Original" } },
+    { "net_rtt", "Response time", 3, LIVE_YES, 2, { "off", "on" }, { "Off", "On" } },
 };
 #define NOPT ((int)(sizeof k_opt / sizeof k_opt[0]))
 #define OPT_ROWS 6
@@ -136,7 +149,7 @@ static atomic_int g_opt_open;       /* the options */
 static atomic_int g_opt_req;        /* external request (e.g. Android title overlay) to open options */
 static atomic_int g_on_title;
 static atomic_int g_on_link;          /* the Link Disc title reached from a menu entry */
-static atomic_int g_note;             /* the box of a Link Disc entry that cannot work here: metro_linkdisc_blocked() */
+static atomic_int g_note;             /* a box with one OK: 1, 2 a Link Disc entry that cannot work here (metro_linkdisc_blocked()), 3+ METRO_NOTE_* */
 static atomic_int g_touch_haptics = 2; /* 0=off, 1=low, 2=medium, 3=high */
 static int g_restart;               /* the yes/no box was opened from the options: 1 "Restart the game?", 2 "Restart to apply the changes?" */
 static int g_enabled = 1;
@@ -146,9 +159,22 @@ static int g_launcher_row;          /* "Restart the game" and "Open the launcher
 static int g_val[NOPT];             /* current value index; -1 until the first open */
 static int g_run[NOPT];             /* the values this run of the game started with */
 static int g_val_init;
+static atomic_int g_rtt_ms = METRO_RTT_HIDDEN;
+static atomic_int g_disc_note;           /* the room is mixed: no Link Disc charts */
+static atomic_int g_menu, g_menu_sel;   /* METRO_MENU_*; the line chosen: 0 local network, 1 online, 2 enter a code */
+static code_entry g_entry;               /* the letters stay until the window closes */
+static atomic_int g_edit;                /* the options' typing screen: 1 the player name, 2 the own server */
+static int g_edit_bad;                   /* reads left of "Not a valid ..." */
+static char g_typed[CODE_CELLS + 1];
+static uint64_t g_hold_vb;               /* up or down held: when it last stepped */
+static int g_code_cap;                   /* the keyboard is ours, for the code */
+static int g_menu_ans, g_menu_armed, g_menu_btns;
+static atomic_int g_code;                /* the room code banner: 0 none, else a number for each new text */
+static char g_code_text[16];
 static int title_reads, prev_cancel, prev_dir, prev_confirm, prev_select, prev_lr, hold_mask, prev_sw, prev_l;
 static const char *g_seed[NOPT];
 static char g_root[1100];
+const char *metro_dialog_root(void) { return g_root; }
 static int g_exit_code;
 
 int metro_dialog_exit_code(void) {
@@ -162,7 +188,7 @@ int metro_dialog_on_title(void) {
 
 int metro_dialog_active(void) {
     if (atomic_load(&g_opt_open)) return 2;
-    if (atomic_load(&g_open) || atomic_load(&g_note)) return 1;
+    if (atomic_load(&g_open) || atomic_load(&g_note) || atomic_load(&g_menu)) return 1;
     return 0;
 }
 
@@ -267,6 +293,9 @@ static void open_options(void) {
             int i = opt_find(o, g_seed[o]);
             if (i < 0 && g_root[0] && es_json_get(g_root, k_opt[o].key, buf, sizeof buf)) i = opt_find(o, buf);
             if (i < 0 && !strcmp(k_opt[o].key, "touch_haptics")) i = 2;
+            /* the Network's: what the game reads, the environment included */
+            if (!strcmp(k_opt[o].key, "rival_lane")) i = metro_net_opts()->rival_original;
+            if (!strcmp(k_opt[o].key, "net_rtt")) i = metro_net_opts()->rtt;
             g_val[o] = g_run[o] = i < 0 ? 0 : i;
         }
         g_val_init = 1;
@@ -292,6 +321,7 @@ static void opt_set(int o, int i) {
     else if (!strcmp(d->key, "green_notes")) metro_bs_green_normal = i;
     else if (!strcmp(d->key, "video_upscale")) psp_render_video_fsr = !i;
     else if (!strcmp(d->key, "touch_haptics")) atomic_store(&g_touch_haptics, i);
+    else if (d->tab == 3) metro_net_opts_reload();
     psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live ? "live" : "after a restart", w == 0 ? "saved" : "not saved");
 }
 
@@ -309,7 +339,7 @@ static void restart_undo(void) {
 static void opt_change(int row, int dir) {
     if (row >= g_nvis) return;
     const int o = g_vis[row], n = k_opt[o].n;
-    if (!strcmp(k_opt[o].key, "calibrate_av") || !strcmp(k_opt[o].key, "check_update") || !strcmp(k_opt[o].key, "keymap") || !strcmp(k_opt[o].key, "padmap")) return;
+    if (n == 1) return;   /* an action row */
     opt_set(o, (g_val[o] + dir + n) % n);
 }
 
@@ -416,6 +446,68 @@ static float fade_alpha(void) {
     return 0.0f;
 }
 
+static void code_capture(int on) {
+    if (on != g_code_cap) psp_window_capture(g_code_cap = on);
+}
+
+/* the cells: the controller's buttons, and the keyboard's keys while it is captured; CODE_KEY_* */
+static int entry_input(int dir, int nd, int cf, int back) {
+    const uint64_t vb = psp_display_vblanks();
+    if (nd & (PAD_UP | PAD_DOWN)) g_hold_vb = vb;
+    else if ((dir & (PAD_UP | PAD_DOWN)) && vb - g_hold_vb >= 20) { nd = dir; g_hold_vb = vb - 16; }   /* then every 4 */
+    if (nd & PAD_UP) code_cycle(&g_entry, 1);
+    if (nd & PAD_DOWN) code_cycle(&g_entry, -1);
+    if (nd & PAD_LEFT) code_move(&g_entry, -1);
+    if (nd & PAD_RIGHT) code_move(&g_entry, 1);
+    char nm[64];
+    /* shortcut: one key per read of the pad; a second one in the same frame is dropped by the window */
+    int key = CODE_KEY_NONE;
+    if (psp_window_capture_key(nm, sizeof nm)) {
+        /* a key's name says nothing of the case: where both exist (the player name), Shift or Caps Lock give the capital */
+        if (strchr(code_abc(&g_entry), 'a') && !nm[1]) {
+            const int mod = SDL_GetModState();
+            if (nm[0] >= 'A' && nm[0] <= 'Z' && !(mod & (KMOD_SHIFT | KMOD_CAPS))) nm[0] = (char)(nm[0] - 'A' + 'a');
+            if (nm[0] == '-' && (mod & KMOD_SHIFT)) nm[0] = '_';
+        }
+        key = code_key(&g_entry, nm);
+    }
+    return back || key == CODE_KEY_BACK ? CODE_KEY_BACK : cf || key == CODE_KEY_CONFIRM ? CODE_KEY_CONFIRM : CODE_KEY_NONE;
+}
+
+static void code_input(int dir, int nd, int cf, int back) {
+    const int k = entry_input(dir, nd, cf, back);
+    if (k == CODE_KEY_BACK) g_menu_ans = METRO_ANSWER_CANCEL;
+    else if (k == CODE_KEY_CONFIRM && code_text(&g_entry, g_typed)) g_menu_ans = METRO_ANSWER_CODE;
+}
+
+static void edit_open(int which) {
+    memset(&g_entry, 0, sizeof g_entry);
+    g_entry.abc = which == 1 ? NAME_ABC : SERVER_ABC;
+    g_entry.n = which == 1 ? 10 : ENTRY_MAX;
+    code_set(&g_entry, which == 1 ? metro_net_opts()->name : metro_net_opts()->server);
+    g_edit_bad = 0;
+    atomic_store(&g_edit, which);
+    code_capture(1);
+    psp_log("options: typing the %s\n", which == 1 ? "player name" : "own server");
+}
+
+/* OK writes a valid value and leaves; an invalid one stays on screen; Back leaves everything as it was */
+static void edit_input(int dir, int nd, int cf, int back) {
+    if (g_edit_bad > 0) g_edit_bad--;
+    const int k = entry_input(dir, nd, cf, back), name = atomic_load(&g_edit) == 1;
+    if (k == CODE_KEY_NONE) return;
+    if (k == CODE_KEY_CONFIRM) {
+        char v[ENTRY_MAX + 1];
+        code_string(&g_entry, v);
+        if (!(name ? metro_net_name_ok(v) : metro_net_server_ok(v))) { g_edit_bad = 180; return; }
+        const int w = g_root[0] ? es_json_set(g_root, name ? "net_name" : "net_server", v) : -1;
+        metro_net_opts_reload();
+        psp_log("options: %s = %s (%s)\n", name ? "net_name" : "net_server", *v ? "set" : "empty", w == 0 ? "saved" : "not saved");   /* never the value */
+    }
+    atomic_store(&g_edit, 0);
+    code_capture(0);
+}
+
 /* Called by psprecomp for every read of the pad; returns what the game sees. */
 static uint32_t dialog_filter(uint32_t btns) {
     psp_audio_mute(metro_linkdisc_driving());   /* no sound while the menus are driven to the Link Disc title */
@@ -500,6 +592,13 @@ static uint32_t dialog_filter(uint32_t btns) {
         return 0;
     }
 
+    if (atomic_load(&g_opt_open) && atomic_load(&g_edit)) {   /* typing a name or a server: the game sees nothing */
+        edit_input(dir, nd, cf, (cancel && !prev_cancel) || esc);
+        prev_lr = (int)(btns & (PAD_LT | PAD_RT));
+        prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
+        return 0;
+    }
+
     if (atomic_load(&g_opt_open) && atomic_load(&g_kb)) {   /* the keyboard list: the game sees nothing */
         if (g_kb_msg > 0) g_kb_msg--;
         if (g_kb_wait) {
@@ -550,6 +649,8 @@ static uint32_t dialog_filter(uint32_t btns) {
             atomic_store(&g_kb, pad ? 2 : 1);
             metro_inputmap_load(g_root);
             psp_log("options: %s list opened\n", pad ? "controller" : "keyboard");
+        } else if (cf && g_row < g_nvis && (!strcmp(k_opt[g_vis[g_row]].key, "net_name") || !strcmp(k_opt[g_vis[g_row]].key, "net_server"))) {
+            edit_open(k_opt[g_vis[g_row]].key[4] == 'n' ? 1 : 2);
         } else if (cf && g_row < g_nvis && !strcmp(k_opt[g_vis[g_row]].key, "check_update")) {
             atomic_store(&g_opt_open, 0);
             update_ask();
@@ -573,12 +674,41 @@ static uint32_t dialog_filter(uint32_t btns) {
         prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
         return 0;
     }
+    code_capture(atomic_load(&g_menu) == METRO_MENU_CODE && !atomic_load(&g_note));   /* a note over it wants its OK */
     if (atomic_load(&g_note)) {           /* the game sees nothing */
         if (cf || (cancel && !prev_cancel) || esc) {
             atomic_store(&g_note, 0);
             title_reads = 0;
             hold_mask = (int)btns;
         }
+        prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
+        return 0;
+    }
+    if (atomic_load(&g_menu)) {           /* the game sees nothing */
+        const int menu = atomic_load(&g_menu), back = (cancel && !prev_cancel) || esc;
+        if (!g_menu_armed) {              /* what opened the Network must be released before it can choose */
+            g_menu_armed = 1;
+        } else if (menu == METRO_MENU_CODE) {
+            code_input(dir, nd, cf, back);
+        } else if (menu == METRO_MENU_NOTICE) {
+            int i = atomic_load(&g_menu_sel);
+            if (nd & PAD_UP) i = 0;
+            else if (nd & PAD_DOWN) i = 1;
+            atomic_store(&g_menu_sel, i);
+            if (back || (cf && i)) g_menu_ans = METRO_ANSWER_CANCEL;
+            else if (cf) g_menu_ans = METRO_ANSWER_ACCEPT;
+        } else if (menu == METRO_MENU_CHOICE || menu == METRO_MENU_ROOM) {
+            const int last = menu == METRO_MENU_CHOICE ? 2 : 1;
+            int i = atomic_load(&g_menu_sel);
+            if ((nd & PAD_UP) && i > 0) i--;
+            else if ((nd & PAD_DOWN) && i < last) i++;
+            atomic_store(&g_menu_sel, i);
+            if (menu == METRO_MENU_ROOM) {   /* only confirm closes it */
+                if (cf) g_menu_ans = i ? METRO_ANSWER_PRIVATE : METRO_ANSWER_PUBLIC;
+            } else if (back) g_menu_ans = METRO_ANSWER_CANCEL;
+            else if (cf) g_menu_ans = i == 2 ? METRO_ANSWER_TYPE : i ? METRO_ANSWER_ONLINE : METRO_ANSWER_LAN;
+        } else if (back) g_menu_ans = METRO_ANSWER_CANCEL;   /* connecting, or looking for the room */
+        g_menu_btns = (int)btns;
         prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
         return 0;
     }
@@ -955,6 +1085,10 @@ static void draw_options(uint32_t *px, int w, int h) {
             char avs[32];
             snprintf(avs, sizeof avs, "A:%+d V:%+d ms", metro_audio_offset_ms, metro_video_offset_ms);
             text_c(px, w, h, avs, 0, 10.0f, S, colv + 55.0f * S, ry, col, 1.0f);
+        } else if (!strcmp(d->key, "net_name") || !strcmp(d->key, "net_server")) {
+            const char *v = d->key[4] == 'n' ? metro_net_opts()->name : metro_net_opts()->server;
+            if (!*v) text_c(px, w, h, d->str[0], 0, 11.0f, S, colv + 55.0f * S, ry, col, 1.0f);
+            else mfont_draw(px, w, h, v, 0, 10.0f * S, colv + 55.0f * S - mfont_width(v, 0, 10.0f * S) * 0.5f, ry + 3.57f * S, col, 1.0f);   /* never translated */
         } else {
             const char *v = d->str[g_val[g_vis[vi]]];
             if (!strcmp(v, "\xE2\x97\x8B"))       /* the circle button: the menu's font has no such glyph */
@@ -1110,11 +1244,176 @@ static void draw_back_hint(uint32_t *px, int w, int h) {
     }
 }
 
+/* from METRO_NOTE_SONGS on: two lines each */
+static const char *const k_net_note[][2] = {
+    { "This room uses different songs:", "Link Charts" },
+    { "This room uses different songs:", METRO_MS_TPA_NAME },
+    { "This room uses different songs:", "Link Charts, " METRO_MS_TPA_NAME },
+    { "This room uses another version of the game.", "Use the same version on both." },
+    { "The match ended because", "you left the game." },
+    { "No server is configured.", NULL },
+    { "The server did not answer.", "Try again or use the local network." },
+    { "The connection to the server was lost.", NULL },
+    { "The server is full.", "Try again later." },
+    { "The server uses another version.", "Update the game." },
+    { "No local network was found.", NULL },
+    { "No room has this code.", "Check it with your friend." },
+    { "The room is busy.", "Try again later." },
+    { "Too many wrong codes.", "Wait a minute and try again." },
+    { "This code is for another game.", NULL },
+    { "This room is on another server.", NULL },
+};
+
+int metro_dialog_net_note(int note) {
+    int none = 0;
+    return atomic_compare_exchange_strong(&g_note, &none, note);
+}
+
+void metro_dialog_net_menu(int state) {
+    const int was = atomic_exchange(&g_menu, state);
+    if (state == was) return;
+    g_menu_ans = METRO_ANSWER_NONE;
+    if (!was) { g_menu_armed = 0; atomic_store(&g_menu_sel, 0); memset(&g_entry, 0, sizeof g_entry); }
+    static int choice;   /* the line to go back to after the notice, which opens on OK */
+    if (state == METRO_MENU_NOTICE) choice = atomic_exchange(&g_menu_sel, 0);
+    else if (was == METRO_MENU_NOTICE) atomic_store(&g_menu_sel, choice);
+    if (state != METRO_MENU_CODE) code_capture(0);
+    if (!state) hold_mask = g_menu_btns;   /* hide the keys still held */
+}
+
+int metro_dialog_net_answer(void) {
+    const int a = g_menu_ans;
+    g_menu_ans = METRO_ANSWER_NONE;
+    return a;
+}
+
+const char *metro_dialog_net_typed(void) { return g_typed; }
+
+/* the cells, the current one on the red bar; the room code's in two groups of five */
+static void draw_entry(uint32_t *px, int w, int h, float S, float cx, float y) {
+    const int n = code_cells(&g_entry), room = !g_entry.n;
+    const float step = n > 10 ? 20.0f : 30.0f;
+    for (int i = 0; i < n; i++) {
+        const float x = cx + (room ? (float)(i - 5) * 30.0f + (i < 5 ? 5.0f : 25.0f)   /* 20 units between the groups */
+                                   : ((float)i - (float)(n - 1) * 0.5f) * step) * S;
+        const int on = g_entry.pos == i;
+        const char one[2] = { g_entry.c[i] ? g_entry.c[i] : '_', 0 };
+        const char *letter = g_entry.c[i] == ' ' ? "\xC2\xB7" : one;   /* a typed space: a middle dot */
+        if (on) draw_bar(px, w, h, x, y, (step - 2.0f) * S, 26.0f * S, S, 4.0f);
+        text_c(px, w, h, letter, 1, n > 10 ? 14.0f : 18.0f, S, x, y, on ? DLG_ON : DLG_INK, 1.0f);
+    }
+}
+
+static void draw_edit(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, top = cy - 70.5f * S;
+    const int name = atomic_load(&g_edit) == 1;
+    draw_panel(px, w, h, cx, cy, 224.5f * S, 70.5f * S, S);
+    text_c(px, w, h, name ? "Player name" : "Own server", METRO_DIALOG_BS, 12.0f, S, cx, top + 30.0f * S, DLG_INK, 1.0f);
+    draw_entry(px, w, h, S, cx, top + 75.0f * S);
+    const char *note = g_edit_bad ? (name ? "Not a valid name." : "Not a valid address.")
+                                  : name ? "Empty: the name of your profile." : "IP:port. Empty: the server list.";
+    text_c(px, w, h, note, 0, 9.0f, S, cx, top + 118.0f * S, g_edit_bad ? DLG_ACCENT : DLG_DIM, 1.0f);
+}
+
+static void draw_menu(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, top = cy - 70.5f * S;
+    draw_panel(px, w, h, cx, cy, 224.5f * S, 70.5f * S, S);
+    const int menu = atomic_load(&g_menu);
+    if (menu == METRO_MENU_CONNECTING || menu == METRO_MENU_SEARCH) {
+        text_c(px, w, h, menu == METRO_MENU_SEARCH ? "Looking for the room..." : "Connecting to the server...", METRO_DIALOG_BS, 12.0f, S, cx, cy, DLG_INK, 1.0f);
+        return;
+    }
+    if (menu == METRO_MENU_CODE) {
+        text_c(px, w, h, "Enter the room code", METRO_DIALOG_BS, 12.0f, S, cx, top + 34.0f * S, DLG_INK, 1.0f);
+        draw_entry(px, w, h, S, cx, top + 88.0f * S);
+        return;
+    }
+    if (menu == METRO_MENU_NOTICE) {
+        const char *dest = metro_net_opts_dest();
+        const int own = strcmp(dest, "list") != 0;
+        text_c(px, w, h, "Your IP address is visible", METRO_DIALOG_BS, 12.0f, S, cx, top + 24.0f * S, DLG_INK, 1.0f);
+        text_c(px, w, h, own ? "to the server." : "to the servers.", METRO_DIALOG_BS, 12.0f, S, cx, top + 41.0f * S, DLG_INK, 1.0f);
+        text_c(px, w, h, own ? dest : "Servers from the official list.", 0, 9.0f, S, cx, top + 61.0f * S, DLG_DIM, 1.0f);
+        for (int i = 0; i < 2; i++) {
+            const float y = top + (87.0f + 29.0f * (float)i) * S;
+            const int on = atomic_load(&g_menu_sel) == i;
+            if (on) draw_bar(px, w, h, cx, y, 190.0f * S, 25.0f * S, S, 23.0f);
+            text_c(px, w, h, i ? "Back" : "OK", 1, 14.0f, S, cx, y, on ? DLG_ON : DLG_INK, 1.0f);
+        }
+        return;
+    }
+    const int room = menu == METRO_MENU_ROOM;
+    text_c(px, w, h, room ? "Who can join this room?" : "How do you want to play?", METRO_DIALOG_BS, 12.0f, S, cx, top + 34.0f * S, DLG_INK, 1.0f);
+    static const char *const lines[2][3] = { { "Local network", "Online", "Enter a code" }, { "Public: anyone", "Private: only with the code" } };
+    const char *const *line = lines[room];
+    for (int i = 0; i < (room ? 2 : 3); i++) {
+        const float y = top + (room ? 76.0f + 33.0f * (float)i : 63.0f + 29.0f * (float)i) * S;
+        const int on = atomic_load(&g_menu_sel) == i;
+        if (on) draw_bar(px, w, h, cx, y, 190.0f * S, 25.0f * S, S, 23.0f);
+        text_c(px, w, h, line[i], 1, 14.0f, S, cx, y, on ? DLG_ON : DLG_INK, 1.0f);
+    }
+}
+
+void metro_dialog_net_code(const char *code) {
+    static int shown;
+    char text[sizeof g_code_text] = "";
+    if (code && strlen(code) == 10) snprintf(text, sizeof text, "%.5s-%s", code, code + 5);
+    else if (code) snprintf(text, sizeof text, "%s", code);
+    if (!strcmp(text, atomic_load(&g_code) ? g_code_text : "")) return;
+    atomic_store(&g_code, 0);
+    memcpy(g_code_text, text, sizeof text);
+    if (text[0]) atomic_store(&g_code, ++shown);
+}
+
+/* white text with a dark halo on four sides, over whatever the game drew */
+static void text_halo(uint32_t *px, int w, int h, const char *s, int bold, float em, float S, float x, float base) {
+    for (int pass = 0; pass < 5; pass++) {
+        const float o = pass == 4 ? 0.0f : S * 0.7f;
+        text_at(px, w, h, s, bold, em, S, x + (pass & 1 ? o : -o), base + (pass & 2 ? o : -o), pass == 4 ? 0xFFFFFF : 0x000000, 1.0f);
+    }
+}
+
+void metro_dialog_net_disc(int on) { atomic_store(&g_disc_note, on != 0); }
+
+/* at the bottom, where the Clazziquai Edition's room has nothing to read (the Black Square never shows it) */
+static void draw_disc_note(uint32_t *px, int w, int h) {
+    static const char *const t = "No Link Disc charts: one player has no Black Square.";
+    const float S = scale_of(w), em = 9.0f;
+    text_halo(px, w, h, t, 0, em, S, (float)w - 6.0f * S - text_width(t, 0, em * S), 29.0f * S);   /* top right, under the response time */
+}
+
+void metro_dialog_net_rtt(int ms) { atomic_store(&g_rtt_ms, ms < 0 ? ms : ms > 999 ? 1000 : ms); }
+
+/* the corner the room code uses: it is only there while nobody is in the room, this only with a rival */
+static void draw_rtt(uint32_t *px, int w, int h, int ms) {
+    const float S = scale_of(w), em = 10.0f;
+    char s[16];
+    if (ms < 0) snprintf(s, sizeof s, "-- ms");
+    else snprintf(s, sizeof s, ms > 999 ? "999+ ms" : "%d ms", ms);
+    text_halo(px, w, h, s, 1, em, S, METRO_DIALOG_BS ? 6.0f * S : (float)w - 6.0f * S - text_width(s, 1, em * S),
+              METRO_DIALOG_BS ? (float)h - 6.0f * S : 16.0f * S);
+}
+
+/* in a corner the waiting screen leaves free: top right, and bottom left in the Black Square */
+static void draw_code(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), em = 10.0f;
+    const float label = text_width("Room code:", METRO_DIALOG_BS, em * S), gap = 4.0f * S;
+    const float x0 = METRO_DIALOG_BS ? 6.0f * S : (float)w - 6.0f * S - label - gap - text_width(g_code_text, 1, em * S);
+    const float base = METRO_DIALOG_BS ? (float)h - 6.0f * S : 16.0f * S;
+    text_halo(px, w, h, "Room code:", METRO_DIALOG_BS, em, S, x0, base);
+    text_halo(px, w, h, g_code_text, 1, em, S, x0 + label + gap, base);
+}
+
 static void draw_note(uint32_t *px, int w, int h) {
     const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, top = cy - 70.5f * S;
     const unsigned ink = DLG_INK;
     draw_panel(px, w, h, cx, cy, 224.5f * S, 70.5f * S, S);
-    if (atomic_load(&g_note) == 2) {
+    const int note = atomic_load(&g_note);
+    if (note >= METRO_NOTE_SONGS) {
+        const char *const *two = k_net_note[note - METRO_NOTE_SONGS];
+        text_c(px, w, h, two[0], METRO_DIALOG_BS, 11.0f, S, cx, top + (two[1] ? 40.0f : 48.0f) * S, ink, 1.0f);
+        if (two[1]) text_c(px, w, h, two[1], METRO_DIALOG_BS, 11.0f, S, cx, top + 57.0f * S, ink, 1.0f);
+    } else if (note == 2) {
         text_c(px, w, h, "To play Link Disc, open the Black Square", METRO_DIALOG_BS, 11.0f, S, cx, top + 40.0f * S, ink, 1.0f);
         text_c(px, w, h, "and choose Link Disc in its menu.", METRO_DIALOG_BS, 11.0f, S, cx, top + 57.0f * S, ink, 1.0f);
     } else
@@ -1134,12 +1433,18 @@ static int dialog_draw(uint32_t *px, int w, int h) {
         return 1;
     }
     if (atomic_load(&g_upd)) { draw_update(px, w, h); return 1; }
-    if (atomic_load(&g_opt_open)) { if (atomic_load(&g_kb)) draw_keyboard(px, w, h); else draw_options(px, w, h); return 1; }
+    if (atomic_load(&g_opt_open)) { if (atomic_load(&g_edit)) draw_edit(px, w, h); else if (atomic_load(&g_kb)) draw_keyboard(px, w, h); else draw_options(px, w, h); return 1; }
     if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
     if (atomic_load(&g_note)) { draw_note(px, w, h); return 1; }
+    if (atomic_load(&g_menu)) { draw_menu(px, w, h); return 1; }
     if (atomic_load(&g_on_title)) { draw_title_extras(px, w, h); if (metro_switch_enabled) draw_switch_hint(px, w, h); return 1; }
     if (atomic_load(&g_on_link)) { draw_back_hint(px, w, h); return 1; }
-    return 0;
+    const int code = atomic_load(&g_code), ms = atomic_load(&g_rtt_ms);
+    const int disc = atomic_load(&g_disc_note);
+    if (code) draw_code(px, w, h);
+    if (ms != METRO_RTT_HIDDEN) draw_rtt(px, w, h, ms);
+    if (disc) draw_disc_note(px, w, h);
+    return code || ms != METRO_RTT_HIDDEN || disc;
 }
 
 static int dialog_overlay(uint32_t *px, int w, int h) {
@@ -1169,14 +1474,28 @@ static uint64_t dialog_gen_base(void) {
     if (metro_skip_active()) return 0x5C1F5C1Full;
     if (metro_linkdisc_driving()) return 0x11FC11FCull;
     if (atomic_load(&g_note)) return 0x107E0000ull | (uint64_t)atomic_load(&g_note);
+    if (atomic_load(&g_menu)) {
+        uint64_t m = 0x3E700000ull | (uint64_t)atomic_load(&g_menu) << 4 | (uint64_t)atomic_load(&g_menu_sel) << 1;
+        for (int i = 0; atomic_load(&g_menu) == METRO_MENU_CODE && i < CODE_CELLS; i++) m = mix(m, (uint64_t)(unsigned char)g_entry.c[i] << 4 | (uint64_t)g_entry.pos);
+        return m | 1u;
+    }
     if (atomic_load(&g_on_link)) return mix(0x11FCull, (uint64_t)(unsigned)metro_buttons_effective_style() << 1 | (uint64_t)metro_buttons_swap_now()) | 1u;
     if (atomic_load(&g_upd)) return 0x0DA7E000ull | (uint64_t)atomic_load(&g_upd) << 4 | (uint64_t)atomic_load(&g_sel) << 1 | 1u;
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
-    if (!opt && !open && !title) return 0;
+    if (!opt && !open && !title) {
+        const int code = atomic_load(&g_code), ms = atomic_load(&g_rtt_ms);
+        const int disc = atomic_load(&g_disc_note);
+        if (ms != METRO_RTT_HIDDEN || disc) return mix(mix(0x277ull, (uint64_t)(unsigned)code << 32 | (uint64_t)(unsigned)(ms + 3)), (uint64_t)disc) | 1u;
+        return code ? 0xC0DE0000ull | (uint64_t)code << 1 | 1u : 0;
+    }
     uint64_t h = mix(14695981039346656037ull, (uint64_t)opt | (uint64_t)open << 1 | (uint64_t)title << 2);
     if (opt) {
         h = mix(h, (uint64_t)(unsigned)g_row | (uint64_t)(unsigned)g_top << 16 | (uint64_t)(unsigned)g_tab << 32 | (uint64_t)g_launcher_row << 40);
         for (int o = 0; o < NOPT; o++) h = mix(h, (uint64_t)(unsigned)g_val[o]);
+        if (atomic_load(&g_edit)) {
+            h = mix(h, (uint64_t)atomic_load(&g_edit) << 16 | (uint64_t)g_entry.pos << 1 | (uint64_t)(g_edit_bad > 0));
+            for (int i = 0; i < code_cells(&g_entry); i++) h = mix(h, (unsigned char)g_entry.c[i]);
+        }
         if (atomic_load(&g_kb)) {
             h = mix(h, 1u | (uint64_t)(unsigned)g_kb_row << 1 | (uint64_t)(unsigned)g_kb_top << 9 | (uint64_t)(g_kb_cap > 0) << 17 | (uint64_t)(g_kb_msg > 0) << 18 | (uint64_t)atomic_load(&g_kb) << 19);
             for (int i = 0; i < LIST_ACTIONS; i++) {
@@ -1195,6 +1514,10 @@ void metro_dialog_init(const char *root) {
     g_skip_done = 0; g_switch_req = 0;
     g_fade_out_vb = g_fade_in_vb = 0; g_fade_target = 0;
     atomic_store(&g_open, 0); atomic_store(&g_sel, 1); atomic_store(&g_opt_open, 0); atomic_store(&g_opt_req, 0); atomic_store(&g_on_title, 0); atomic_store(&g_on_link, 0); atomic_store(&g_note, 0);
+    atomic_store(&g_menu, 0); atomic_store(&g_menu_sel, 0); g_menu_ans = g_menu_armed = g_menu_btns = 0;
+    g_code_cap = 0; g_typed[0] = 0; memset(&g_entry, 0, sizeof g_entry);
+    atomic_store(&g_code, 0); atomic_store(&g_rtt_ms, METRO_RTT_HIDDEN); atomic_store(&g_disc_note, 0);
+    atomic_store(&g_edit, 0); g_edit_bad = 0;
     atomic_store(&g_kb, 0); g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = g_kb_wait = 0;
     psp_window_capture(0); psp_window_pad_capture(0);
     g_restart = 0; g_enabled = 1; g_tab = g_row = g_top = 0; g_nvis = 0; memset(g_vis, 0, sizeof g_vis);
@@ -1235,4 +1558,11 @@ int metro_dialog_on_title(void) { return 0; }
 int metro_dialog_active(void) { return 0; }
 int metro_dialog_touch_haptics(void) { return 2; }
 void metro_dialog_request_options(void) {}
+int metro_dialog_net_note(int note) { (void)note; return 0; }
+void metro_dialog_net_menu(int state) { (void)state; }
+void metro_dialog_net_code(const char *code) { (void)code; }
+void metro_dialog_net_rtt(int ms) { (void)ms; }
+void metro_dialog_net_disc(int on) { (void)on; }
+int metro_dialog_net_answer(void) { return METRO_ANSWER_LAN; }   /* no window in this build: the local network */
+const char *metro_dialog_net_typed(void) { return ""; }
 #endif

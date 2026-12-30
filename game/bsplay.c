@@ -36,7 +36,9 @@ void metro_bsplay_on_start(uint32_t sp) { (void)sp; }
 void METRO_CAT(psp_func_, METRO_FN_BGM_VOLUME)(void);
 
 static int muted_start(uint32_t v) { return v == (uint32_t)METRO_MUTE_ATTENUATION; }
-static int unmute_wanted(void) { return metro_bs_analog_skip || metro_bs_green_normal; }
+/* a Network match is played by the disc's rules, on both sides: every option reads through this */
+static int opt(int v) { return v && psp_read8(METRO_GAME_MODE_BYTE) != METRO_GAME_MODE_NETWORK; }
+static int unmute_wanted(void) { return opt(metro_bs_analog_skip) || opt(metro_bs_green_normal); }
 static int is_green_analog(uint32_t ev) {
     return psp_read8(ev + 4u) == 1u && psp_read8(ev + 5u) == METRO_LANE_ANALOG && (psp_read8(ev + 15u) | psp_read8(ev + 16u) << 8) == METRO_EVENT_TYPE_GREEN;
 }
@@ -54,7 +56,7 @@ static uint64_t g_skip_vb;
 
 void metro_bsplay_on_start(uint32_t sp) {
     g_skip_sp = 0;
-    if (!metro_bs_analog_skip || !mem_ok(sp, 4)) return;
+    if (!opt(metro_bs_analog_skip) || !mem_ok(sp, 4)) return;
     const uint32_t chart = psp_read32(sp + METRO_SP_OFF_CHART);
     if (!mem_ok(chart, METRO_CHART_OFF_EVENTS + 36u)) return;
     const uint32_t n = psp_read32(chart + METRO_CHART_OFF_COUNT);
@@ -152,7 +154,7 @@ void METRO_WRAP(METRO_FN_SP_TICK)(void) {
     if (trace < 0) trace = getenv("EMOTIONALSENSE_METRO_TRACE_BSPLAY") != NULL;
     skip_poll();
     strict_restore();
-    if (metro_bs_green_normal) sp_unmute(psp_cpu.r[PSP_REG_A0]);   /* Round 44: nothing mutes the music with green_notes=normal (an unplayed opening included) */
+    if (opt(metro_bs_green_normal)) sp_unmute(psp_cpu.r[PSP_REG_A0]);   /* Round 44: nothing mutes the music with green_notes=normal (an unplayed opening included) */
     const int step = psp_cpu.frame && psp_cpu.frame->ret == METRO_RA_NOTE_STEP;
     if (step) {
         const uint32_t st = psp_cpu.r[PSP_REG_S0], lane = psp_cpu.r[PSP_REG_S3], note = psp_cpu.r[PSP_REG_S2];
@@ -161,7 +163,7 @@ void METRO_WRAP(METRO_FN_SP_TICK)(void) {
             if (trace && before)
                 psp_log("bsplay: step vb=%llu idx=%u note lane=%u tick=%u pressed=%04X\n", (unsigned long long)psp_display_vblanks(), lane,
                         psp_read8(note + 5u), psp_read32(note), before);
-            if (metro_bs_key_strict && psp_read8(note + 5u) < METRO_LANE_HIDDEN) {
+            if (opt(metro_bs_key_strict) && psp_read8(note + 5u) < METRO_LANE_HIDDEN) {
                 g_strict_st = st; g_strict_before = before; g_strict_own = 1u << lane;
                 psp_write16(st + METRO_INPUT_OFF_PRESSED, (uint16_t)(before & g_strict_own));
             }
@@ -192,7 +194,7 @@ void METRO_WRAP(METRO_FN_JUDGE_RESET)(void) {
         memcpy(psp_cpu.f, f, sizeof f);
     }
     psp_log("bsplay: no mute at the song start vb=%llu (%s)\n", (unsigned long long)psp_display_vblanks(),
-            metro_bs_analog_skip ? "analog opening skipped" : "green notes normal");
+            opt(metro_bs_analog_skip) ? "analog opening skipped" : "green notes normal");
 }
 
 void METRO_REAL(METRO_FN_SP_INIT_VOLUME)(void);
@@ -212,7 +214,7 @@ void METRO_WRAP(METRO_FN_SP_RESET)(void) {
  * the lane's iterator {lane, note index}; returns 1 when there is one) and the next one (0x00075764: a0 chart, a1 = 1, a2 = the
  * buffer, a3 = the iterator; returns 0 at the end of the lane). Green notes: skipped (the opening) or made ordinary analog notes. ---- */
 static void green_fix(uint32_t ev) {      /* a green note of a playable column (3..11) becomes a tap (type 0); the analog lane's, the analog "any" note */
-    if (!metro_bs_green_normal || !mem_ok(ev, 36) || psp_read8(ev + 4u) != 1u || psp_read8(ev + 5u) < 3u || psp_read8(ev + 5u) > METRO_LANE_ANALOG) return;
+    if (!opt(metro_bs_green_normal) || !mem_ok(ev, 36) || psp_read8(ev + 4u) != 1u || psp_read8(ev + 5u) < 3u || psp_read8(ev + 5u) > METRO_LANE_ANALOG) return;
     if ((psp_read8(ev + 15u) | psp_read8(ev + 16u) << 8) != METRO_EVENT_TYPE_GREEN) return;
     psp_write8(ev + 15u, psp_read8(ev + 5u) == METRO_LANE_ANALOG ? METRO_EVENT_TYPE_ANALOG : 0u); psp_write8(ev + 16u, 0);
 }
@@ -236,7 +238,7 @@ void METRO_WRAP(METRO_FN_EVENT_FETCH)(void) {
     METRO_REAL(METRO_FN_EVENT_FETCH)();
     if (!psp_cpu.r[PSP_REG_V0] || !mem_ok(buf, 36)) return;
     if (!is_green_analog(buf)) { green_fix(buf); return; }
-    if (metro_bs_analog_skip && nth == 0 && iter) {         /* the opening is the first note of the analog lane: step on to the next, or to none */
+    if (opt(metro_bs_analog_skip) && nth == 0 && iter) {         /* the opening is the first note of the analog lane: step on to the next, or to none */
         psp_cpu.r[PSP_REG_A0] = chart; psp_cpu.r[PSP_REG_A1] = 1; psp_cpu.r[PSP_REG_A2] = buf; psp_cpu.r[PSP_REG_A3] = iter;
         METRO_REAL(METRO_FN_EVENT_NEXT)();
         if (psp_cpu.r[PSP_REG_V0] && psp_read8(buf + 5u) != METRO_LANE_ANALOG) psp_cpu.r[PSP_REG_V0] = 0;   /* the next lane's note is none of ours */
@@ -248,7 +250,7 @@ void METRO_WRAP(METRO_FN_EVENT_FETCH)(void) {
 /* ---- the song's start mutes the BGM object itself (0x00010EAC with -5000 from 0x00057714, after Judge::Reset): the same call with 0 ---- */
 void METRO_REAL(METRO_FN_BGM_VOLUME)(void);
 void METRO_WRAP(METRO_FN_BGM_VOLUME)(void) {
-    if (muted_start(psp_cpu.r[PSP_REG_A1]) && (metro_bs_green_normal || (unmute_wanted() && psp_cpu.r[PSP_REG_RA] == METRO_RA_START_MUTE))) psp_cpu.r[PSP_REG_A1] = 0;
+    if (muted_start(psp_cpu.r[PSP_REG_A1]) && (opt(metro_bs_green_normal) || (unmute_wanted() && psp_cpu.r[PSP_REG_RA] == METRO_RA_START_MUTE))) psp_cpu.r[PSP_REG_A1] = 0;
     METRO_REAL(METRO_FN_BGM_VOLUME)();
 }
 #endif

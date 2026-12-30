@@ -7,6 +7,7 @@
  */
 
 #include <psprecomp/hle.h>
+#include "unlock.h"
 #include "psprecomp/log.h"
 #include <psprecomp/cpu.h>
 #include <psprecomp/dispatch.h>
@@ -20,6 +21,7 @@
 #include "calibrate.h"
 #include "avc_dec.h"
 #include "mfont.h"
+#include "net_adhoc.h"
 
 #include <limits.h>
 #include <math.h>
@@ -34,10 +36,18 @@
 #endif
 
 /* EMOTIONALSENSE_METRO_AUTOPLAY=1 (a dump-route aid, off by default): GPI bit 7 turns on the game's own debug autoplay
- * (docs/timing-ce.md), so a scripted route finishes a song and reaches the Result screen. */
+ * (docs/timing-ce.md), so a scripted route finishes a song and reaches the Result screen. Off in the Network. */
 static void hle_GetGPI(void) {
     const char *v = getenv("EMOTIONALSENSE_METRO_AUTOPLAY");
-    psp_ret(v && *v && strcmp(v, "0") ? 128 : 0);
+    const int on = v && *v && strcmp(v, "0");
+    if (on && metro_net_active()) {   /* it would score against a person */
+        static int said;
+        if (!said) psp_log("autoplay: off in the Network\n");
+        said = 1;
+        psp_ret(0);
+        return;
+    }
+    psp_ret(on ? 128 : 0);
 }
 static void hle_ok(void) { psp_ret(SCE_KERNEL_ERROR_OK); }
 
@@ -164,6 +174,7 @@ static void hle_DisplayGetFramePerSec(void) {
 static void hle_DisplayWaitVblankStart(void) {
     /* Delegate to psprecomp's sceDisplayWaitVblank (0x36CDFADE). */
     psp_hle_call(0x36CDFADEu);
+    metro_net_tick();
 }
 
 /* ---- sceRtc -------------------------------------------------------------- */
@@ -279,6 +290,7 @@ static void hle_SavedataInitStart(void) {
         psp_str(params + SD_SAVENAME, save, sizeof save);
         psp_str(params + SD_FILENAME, file, sizeof file);
         if (file[0]) {
+            metro_unlock_net_save_begin();   /* no save carries the Network's temporary unlock */
             char dir[64], esc[192];
             /* "<>" is the firmware's "no save name": the folder is just the game id, as on a PSP
              * and in PPSSPP, so saves copy over and the name is the same on Windows. */
@@ -323,6 +335,7 @@ static void hle_SavedataInitStart(void) {
             } else if (mode == 3) {                /* DELETE */
                 remove(path);
             }
+            metro_unlock_net_save_end();
         }
         psp_write32(params + 44, res);
     }
@@ -1770,6 +1783,7 @@ static void hle_MpegAtracDecode(void) {
 
 /* Library mode: close the decoders the module left open (FFmpeg keeps worker threads per codec context). */
 void metro_hle_shutdown(void) {
+    metro_net_shutdown();
     pf_stop();
     if (g_avc) { avc_close(g_avc); g_avc = NULL; }
     if (g_mpeg_at3) { at3_close(g_mpeg_at3); g_mpeg_at3 = NULL; }
@@ -1904,6 +1918,7 @@ void metro_hle_register(void) {
     psp_hle_register(0xEA3C6108, "sceNetAdhocMatching", "sceNetAdhocMatchingCancelTarget", hle_ok);
     psp_hle_register(0xB58E61B7, "sceNetAdhocMatching", "sceNetAdhocMatchingSetHelloOpt",  hle_ok);
     psp_hle_register(0xC58BCD9E, "sceNetAdhocMatching", "sceNetAdhocMatchingGetMembers",   hle_ok);
+    metro_net_register();   /* replaces the stubs above, unless the network is off (see metro_net_register) */
 
     /* sceLibFont */
     psp_hle_register(0x67F17ED7, "sceLibFont", "sceFontNewLib",            hle_FontNewLib);

@@ -2,7 +2,9 @@
 
 Três recursos opcionais, independentes. O host sozinho tem todos com padrão `original` (comportamento idêntico ao jogo base);
 desde a Rodada 66 o launcher (PC e Android) parte de `respect` para Fever e Pontuação e mantém Velocidade `original`.
-**Club Tour / Missão sempre roda `original`**, qualquer que seja a opção.
+**Club Tour / Missão e Network jogam com as regras originais** de Fever, pontuação e julgamento, qualquer que seja a opção; no Network as duas pontas precisam jogar pelas mesmas regras. A checagem é uma só (`metro_original_rules()`, também no botão de Fever do Android): cenas `13` (menu), `14` (sala), `15` (resultado) e `16` (Club Tour), ou byte de modo `10` (música do Network) e `12` (Club Tour). **A velocidade tem um portão próprio** (`metro_club_tour_for()`): só o Club Tour mantém o AV do jogo. No Network, com `speed` = `respect`, cada lado usa o seu AV em passos de 0,1, como no Arcade, e o outro lado não é afetado. No Black Square o Network (cenas `13` a `15`, byte de modo `10`) segue as mesmas regras. O modo `10` fica na memória depois de sair do Network; o Arcade grava o seu modo ao ser escolhido, e o Respect volta (medido).
+
+Na sala do Network o passo do jogo anda nos índices originais; um wrap da atualização da sala leva o AV em 0,1 e a caixa mostra o valor com o mesmo desenho do Arcade. Só o painel deste lado é redesenhado (esquerda o dono, direita o convidado): o do rival mostra o índice que ele enviou, o mais próximo do AV dele.
 
 **Black Square (R71).** O Fever do BS é um **effector** da tela de seleção (triângulo), global em `0x1ACDF4`: 0 = OFF (sem Fever
 nenhum: o medidor interno até sobe, mas `Fever+0x195` = 1 e nem o botão dispara), 1 = x5 (manual), 2 = AUTO x5 (o do jogo), 3 = x7

@@ -128,7 +128,8 @@ python3 launcher/metro_launcher.py --run --data /caminho/para/dados --audio-offs
 ---
 
 ### A janela (`metro_gui.py`)
-- **Telas:** SETUP (escolher o disco: o launcher reconhece pelo `PARAM.SFO`), LOADING (as 7 etapas do pipeline, progresso, última linha do log, cancelar com Esc), PLAY (Jogar, Opções, Tema, pasta de dados, outro disco, Sair), OPTIONS (6 abas: todas as chaves do `launcher.json`, com dica por linha; as ações "Criar o pacote de texturas" e "Ampliar a fila" ficam na aba Textures) e TEXTURES (confirmar, progresso, resultado).
+- **Telas:** SETUP (escolher o disco: o launcher reconhece pelo `PARAM.SFO`), LOADING (as 7 etapas do pipeline, progresso, última linha do log, cancelar com Esc), PLAY (Jogar, Opções, Tema, pasta de dados, outro disco, Sair), OPTIONS (7 abas: todas as chaves do `launcher.json`, com dica por linha; as ações "Criar o pacote de texturas" e "Ampliar a fila" ficam na aba Textures) e TEXTURES (confirmar, progresso, resultado).
+- **Aba Network** (só `ce_kr` e `bs_kr`): `net_name`, `net_server`, `rival_lane`, `net_rtt`. Nome e servidor abrem uma tela de digitação (`entry`), por teclado (Ctrl+V só no servidor) ou controle (cima/baixo trocam a letra, inclusive a vazia; esquerda/direita andam), validada pelas mesmas funções do `validate_config`. O `recomplauncher.json` oferece só `rival_lane` e `net_rtt` (o esquema não tem campo de texto). O app Android tem a mesma aba (`docs/android.md`, "Network").
 - **Entrada:** setas e Enter/Esc; Q/E ou Ctrl+Tab trocam a aba; **Tab** troca o tema em qualquer tela. Gamepad: d-pad ou analógico, o botão sul/leste é OK/Voltar conforme a opção `confirm`, LB/RB ou LT/RT trocam a aba, Y (botão de cima) troca o tema.
 - **Tema:** começa pelo do sistema (Windows: `AppsUseLightTheme` no registro; Linux: portal `org.freedesktop.appearance color-scheme`, depois `gsettings`, depois `GTK_THEME`; claro se nada responder). A troca (Y no controle, Tab no teclado, ou a aba General) grava a escolha explícita (`light`/`dark`) em `launcher.json`.
 - **Jogo:** Jogar roda o binário com as opções do `launcher.json`; os códigos de saída 76 (reiniciar) e 75 (abrir o launcher) do diálogo de opções do jogo são tratados, e a janela lê de novo o `launcher.json` ao voltar.
@@ -168,6 +169,7 @@ Rotas determinísticas contendo apenas sequências `vblank:mascara_botoes:duraca
 O script `scripts/check_scripts.sh`:
 - Recusa rodar se `METRO_CHECK_DATA` apontar para `psp-files/` ou para a pasta padrão do usuário (`~/.local/share/emotionalsense-metro`), para uma `EmotionalSense-Metro-data/` ou para uma `recompdata/`.
 - Cria sempre uma cópia temporária descartável (`ln -s disc module`, cópia de `disc_lba.txt`, `ms/` isolado).
+- Roda com `EMOTIONALSENSE_METRO_NET=off`. As rotas `net_menu` e `bs_net_menu` usam o padrão (variável ausente), só dentro de uma rede isolada (`unshare -Urn`; sem ela, são puladas): entram no Network, cancelam a janela e voltam ao menu.
 - Executa em modo headless (`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy`, `--renderer null` por padrão) e exige `bad_mem=0`, `dispatch_misses=0`, zero ocorrências de `(unimplemented)` e exit status 0 em todas as rotas.
 
 ```bash

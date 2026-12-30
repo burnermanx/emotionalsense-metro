@@ -16,6 +16,8 @@
 #include "edition.h"
 #include "linkcharts.h"
 #include "linkdisc.h"
+#include "net_adhoc.h"
+#include "net_fetch.h"
 #include "sosfull.h"
 #include "av_offset.h"
 #include "bsplay.h"
@@ -28,6 +30,7 @@
 #include "hfps.h"
 #include "host_compat.h"
 #include "shell_api.h"
+#include "net_opts.h"
 #include "opt_json.h"
 #ifndef __ANDROID__
 #include "app_icon.h"
@@ -90,6 +93,13 @@ Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeOpenOptions(JNIEnv *
     metro_dialog_request_options();
 }
 
+JNIEXPORT void JNICALL
+Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeLeft(JNIEnv *env, jclass cls) {
+    (void)env;
+    (void)cls;
+    metro_net_left();
+}
+
 /* Packed touch UI context:
  *   bits 0..3:  sceneKind (0=MENU_GENERAL, 1=BOOT_OR_TITLE, 2=SONG_SELECT, 3=GAMEPLAY_ACTIVE,
  *                          4=GAMEPLAY_PAUSED, 5=HOST_DIALOG_CONFIRM, 6=HOST_DIALOG_OPTIONS, 7=RESULT)
@@ -98,7 +108,8 @@ Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeOpenOptions(JNIEnv *
  *   bits 8..10: btnStyle (METRO_BTN_*)
  *   bit  11:    confirmSwap (1 when O/X swap is active outside active song)
  *   bit  12:    valid (always 1)
- *   bits 13..14: touchHaptics (0=off, 1=low, 2=medium, 3=high) */
+ *   bits 13..14: touchHaptics (0=off, 1=low, 2=medium, 3=high)
+ *   bit  15:    in Network (the buttons turn more transparent: its text reaches under them) */
 JNIEXPORT jint JNICALL
 Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeGetTouchContext(JNIEnv *env, jclass cls) {
     (void)env;
@@ -141,14 +152,10 @@ Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeGetTouchContext(JNIE
                     {
                         const uint8_t disabled = psp_read8(app + METRO_MG_OFF_FEVER + METRO_FEVER_OFF_DISABLED);
                         const uint8_t native_auto = psp_read8(app + METRO_MG_OFF_FEVER + METRO_FEVER_OFF_AUTO);
-                        int club_tour = 0;
-#ifdef METRO_GAME_MODE_CLUB_TOUR
-                        club_tour = (psp_read8(METRO_GAME_MODE_BYTE) == METRO_GAME_MODE_CLUB_TOUR);
-#endif
                         int respect_auto = 0;
 #if METRO_HAS_FEVER && METRO_HAS_RESPECT
                         /* the hold-to-charge Fever is never fired for the player (fever.c): keep its button */
-                        respect_auto = (metro_fever_respect != 0 && !club_tour && !psp_read8(app + METRO_MG_OFF_FEVER + METRO_FEVER_OFF_TYPE2_HOLD));
+                        respect_auto = (metro_fever_respect != 0 && !metro_original_rules() && !psp_read8(app + METRO_MG_OFF_FEVER + METRO_FEVER_OFF_TYPE2_HOLD));
 #endif
                         if (!disabled && !native_auto && !respect_auto) show_fever = 1u;
                     }
@@ -187,7 +194,8 @@ Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeGetTouchContext(JNIE
         | ((style & 0x7u) << 8)
         | ((swap & 1u) << 11)
         | (1u << 12)
-        | (((uint32_t)metro_dialog_touch_haptics() & 3u) << 13));
+        | (((uint32_t)metro_dialog_touch_haptics() & 3u) << 13)
+        | ((metro_net_active() ? 1u : 0u) << 15));
 }
 
 /* "Open the launcher" and "Restart the game" in the in-game options dialog: GameActivity starts the launcher or
@@ -846,9 +854,11 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         metro_score_respect = 0;
         metro_judgment = 0;
         metro_unlock_all = 1;
+        metro_unlock_net_reset();
         metro_buttons_style = METRO_BTN_AUTO;
         metro_confirm_mode = 2;
         metro_bs_analog_skip = metro_bs_key_strict = metro_bs_green_normal = 0;
+        metro_net_opts_load(cfgdir, psp_log);
         if (es_json_get(cfgdir, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
         if (es_json_get(cfgdir, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);
         if (es_json_get(cfgdir, "score", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:score", &metro_score_respect);
@@ -1231,6 +1241,11 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     const int stuck = psp_runtime_shutdown();
     if (stuck) {
         psp_out("emotionalsense-metro: %d guest thread(s) would not end\n", stuck);
+        fflush(stdout);
+        return METRO_RUN_FAILED;
+    }
+    if (!metro_netlist_stop(3000)) {   /* a name lookup cannot be cancelled: this library must stay loaded */
+        psp_out("emotionalsense-metro: the server list thread would not end\n");
         fflush(stdout);
         return METRO_RUN_FAILED;
     }

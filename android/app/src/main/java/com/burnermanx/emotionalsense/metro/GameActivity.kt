@@ -6,10 +6,12 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.hardware.input.InputManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -21,8 +23,14 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
+import androidx.annotation.Keep
 import org.libsdl.app.SDLActivity
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import java.util.Timer
+import kotlin.concurrent.schedule
 
 /**
  * Runs the game module installed on the device (the mini-APK's library, loaded with System.load in SDLActivity's
@@ -53,6 +61,44 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         @JvmStatic
         external fun nativeGetTouchContext(): Int
 
+        @JvmStatic
+        external fun nativeLeft()
+
+        /** The server list's download, called by net_fetch.c on its own thread: the bytes, or a String that says why not.
+         * HTTPS only, certificate checked, no redirect, only 200, at most [max] bytes. */
+        @Keep
+        @JvmStatic
+        fun metroFetch(url: String, max: Int, timeoutMs: Int): Any = try {
+            val end = SystemClock.elapsedRealtime() + timeoutMs
+            val c = URL(url).openConnection() as HttpsURLConnection
+            /* the read timeout is per read: a server that drips the headers would hold the thread past the whole deadline */
+            val cut = Timer().apply { schedule(timeoutMs.toLong()) { c.disconnect() } }
+            try {
+                c.instanceFollowRedirects = false
+                c.connectTimeout = timeoutMs
+                c.readTimeout = timeoutMs
+                c.setRequestProperty("User-Agent", "EmotionalSense-Metro")
+                if (c.responseCode != 200) "HTTP ${c.responseCode}" else c.inputStream.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(4096)
+                    var why: String? = null
+                    while (why == null) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        if (n > max - out.size()) why = "too large"
+                        else if (SystemClock.elapsedRealtime() > end) why = "timed out"
+                        else out.write(buf, 0, n)
+                    }
+                    why ?: out.toByteArray()
+                }
+            } finally {
+                cut.cancel()
+                c.disconnect()
+            }
+        } catch (e: Exception) {
+            e.javaClass.simpleName
+        }
+
         fun safeSetTouchState(buttons: Int, lx: Int, ly: Int, triggers: Int) {
             try {
                 nativeSetTouchState(buttons, lx, ly, triggers)
@@ -69,6 +115,13 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         fun safeOpenOptions() {
             try {
                 nativeOpenOptions()
+            } catch (_: UnsatisfiedLinkError) {
+            }
+        }
+
+        fun safeLeft() {
+            try {
+                nativeLeft()
             } catch (_: UnsatisfiedLinkError) {
             }
         }
@@ -323,6 +376,24 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         overlay?.resetState()
         safeSetTouchState(0, 128, 128, 0)
         super.onPause()
+    }
+
+    // Wi-Fi may drop packets not addressed to this device, which the local network search relies on
+    private var wifiLock: WifiManager.MulticastLock? = null
+
+    override fun onStart() {
+        super.onStart()
+        if (wifiLock == null) {
+            wifiLock = applicationContext.getSystemService(WifiManager::class.java)
+                ?.createMulticastLock("metro-net")?.apply { setReferenceCounted(false) }
+        }
+        wifiLock?.acquire()
+    }
+
+    override fun onStop() {
+        wifiLock?.release()
+        safeLeft()   // ends a Network match; not onPause, which also runs for a mere dialog over the game
+        super.onStop()
     }
 
     override fun onDestroy() {

@@ -27,6 +27,12 @@ foreach(_n regular:NotoSans-Regular-sub.ttf bold:NotoSans-Bold-sub.ttf kr:NotoSa
     file(WRITE "${PROJECT_BINARY_DIR}/generated/noto_${_k}.inc" "${_arr}")
 endforeach()
 
+# The package's copy of the server list (net_fetch.c), from the file the servers themselves use.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/server/servers.json")
+file(READ "${PROJECT_SOURCE_DIR}/server/servers.json" _hex HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _arr "${_hex}")
+file(WRITE "${PROJECT_BINARY_DIR}/generated/servers_json.inc" "${_arr}")
+
 if(NOT METRO_GEN_DIR)
     message(STATUS "emotionalsense-metro: METRO_GEN_DIR not set -- building toolkit only.")
     return()
@@ -63,6 +69,16 @@ set(_game_srcs
     crash.c
     opt_json.c
     hle_djmax.c
+    net_adhoc.c
+    net_link.c
+    net_mtrs.c
+    net_opts.c
+    net_servers.c
+    net_fetch.c
+    net_msg.c
+    net_rel.c
+    net_fair.c
+    net_lane.c
     speed.c
     respect_calc.c
     fever.c
@@ -83,6 +99,8 @@ set(_game_srcs
     hfps.c
     hfps_calc.c
     lane.c
+    rival_panel.c
+    rival_lane.c
     at3_dec.c
     hitch.c
     avc_dec.c
@@ -110,6 +128,9 @@ else()
 endif()
 
 add_dependencies(emotionalsense-metro version_header)
+if(WIN32)
+    target_link_libraries(emotionalsense-metro PRIVATE ws2_32 winhttp)   # net_link.c, net_fetch.c (also scripts/make_kit.py WIN_SYSLIBS)
+endif()
 set_source_files_properties(stb_impl.c PROPERTIES COMPILE_OPTIONS "-w")
 
 if(NOT CMAKE_CROSSCOMPILING)
@@ -149,6 +170,20 @@ if(MSVC)
 else()
     set_source_files_properties(${gen_srcs} PROPERTIES COMPILE_OPTIONS "-w")
     target_link_options(emotionalsense-metro PRIVATE ${_metro_wraps} -Wl,--build-id=sha1)
+endif()
+
+# The files that read what the network sends are hardened; scripts/make_manifest.py takes the list and the two flags from
+# here for the kit, and scripts/android_build_deps.sh does the same. The warnings only stop the build here: a new compiler's
+# warning must not leave a player without the game.
+set(METRO_NET_HARDENING -fstack-protector-strong -D_FORTIFY_SOURCE=2)
+if(NOT MSVC)
+    set(_net_srcs ${_game_srcs})
+    list(FILTER _net_srcs INCLUDE REGEX "^net_")
+    set(_net_flags -Wall -Wextra -Werror -U_FORTIFY_SOURCE ${METRO_NET_HARDENING})
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug")   # glibc warns about fortify without optimisation
+        list(REMOVE_ITEM _net_flags -D_FORTIFY_SOURCE=2)
+    endif()
+    set_source_files_properties(${_net_srcs} PROPERTIES COMPILE_OPTIONS "${_net_flags}")
 endif()
 
 option(METRO_TRACE "Build the generated code with PSPRECOMP_TRACE" OFF)

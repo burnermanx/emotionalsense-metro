@@ -71,10 +71,22 @@ e `--ms`. O jogo escreve o mesmo `launcher.json` pelo diálogo de opções; o la
 A UI expõe: `renderer`, `internal_scale` (automática, até 2x, ou 1..8; host limita a 4 no Android), `high_fps`, `tex_filter`,
 `buttons`, `confirm`, `touch_mode` (Android), `speed`, `fever` (só em ce_kr; no BS fica oculto e sempre `original`),
 `score`, `judgment`, `unlock_all`, `key_match`, `green_notes` (só em bs_kr), `link_charts`, `audio_buf`,
-`audio_offset`, `edition` (com duas edições preparadas), `language`, `theme`, `verbose`, `perf`, `trace_audio` e
-"Exportar logs". Fora: `scale`, `fullscreen`, pacote de texturas IA (`tex_pack`/`tex_model`/`texpack_auto` e ações),
+`audio_offset`, `edition` (com duas edições preparadas), `language`, `theme`, `verbose`, `perf`, `trace_audio`,
+`net_name`, `net_server`, `rival_lane`, `net_rtt` (aba Network) e "Exportar logs". Fora: `scale`, `fullscreen`, pacote de texturas IA (`tex_pack`/`tex_model`/`texpack_auto` e ações),
 e a ação "abrir pasta de dados". Os padrões são os mesmos do PC (`MetroConfig.kt` espelha `metro_config.py`; desde a
 Rodada 66 `fever`/`score` = `respect`, `key_match` = `strict`, `green_notes` = `normal`).
+
+## Network
+
+Ligado por padrão, como no PC: nada abre socket antes de o jogador entrar em Network. As quatro opções ficam no app
+(aba Network) e no diálogo do jogo, no mesmo `launcher.json`.
+
+- Permissões: `INTERNET` e `CHANGE_WIFI_MULTICAST_STATE` (normal, sem pergunta ao jogador). O `GameActivity` segura um
+  multicast lock (`metro-net`) enquanto está visível, para o Wi-Fi entregar a busca na rede local.
+- Sair do app (Início, tela apagada: `onStop`) encerra a partida; o rival recebe o aviso.
+- A lista de servidores é baixada em HTTPS por `GameActivity.metroFetch`, com o certificado conferido.
+- **Antes de subir o `targetSdk` para 37:** a rede local passa a exigir a permissão `ACCESS_LOCAL_NETWORK`, pedida
+  em tempo de execução. Sem ela, a partida na rede local (busca e servidor próprio na LAN) para de funcionar.
 
 ## Host
 
@@ -86,6 +98,8 @@ nova instância. O `EMOTIONALSENSE_LAUNCHER_BACK=1` faz o diálogo oferecer essa
 
 ## Limites conhecidos
 
+- Renderizador `software`: depois de Início ou tela apagada a imagem volta preta, dentro ou fora do Network (o jogo segue
+  rodando). Visto no emulador (Rodada 110), com `vulkan` a imagem volta; não medido em aparelho.
 - Sem CHD (libchdr não está no kit Android), sem pacote IA, sem update do app, sem gestos/teclado de toque do P3.
 - O overlay do jogo (`TouchControlsOverlay.kt`, desde a Rodada 69) adapta-se por cena e padrão (`2B`/`4B`/`4B FX`/`5B`/`6B`/`6B FX` em leque aberto C3-A, `FX` e `FEVER` curvos no leque direito, analógico 360° flutuante à esquerda, tema branco/dourado no CE e preto/rubi no BS, glifos dinâmicos e feedback tátil), com opção `Clássico` e `touch_mode` (`auto`/`on`/`off`).
 - `touch_height` (0 a 25 % da altura da tela, em `metro_prefs`; padrão 0) sobe o que fica preso à borda de baixo (`raise`); os botões do topo e os tamanhos

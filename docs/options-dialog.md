@@ -99,6 +99,17 @@ no pre-generated masks.
   | Video and audio | Texture filter (`tex_filter`) | Off, Lanczos 4x | restart |
   | Video and audio | Audio buffer (`audio_buf`) | Auto, Low, Normal, High | restart |
 
+  | Network | Player name (`net_name`, up to 10 of `A-Z a-z 0-9 space - _ .`; empty: the profile's) | typed on a screen of its own | yes |
+  | Network | Own server (`net_server`, `<IPv4>:<port>`; empty: the server list) | typed on a screen of its own | yes |
+  | Network | Rival lane (`rival_lane`) | On, Original | yes |
+  | Network | Response time (`net_rtt`: `NN ms` in a corner of the room and the song) | Off, On | yes |
+
+  The Network tab exists where the edition has a network (`METRO_NET_LIST_COUNT`, where the network is on by default), on Android too. On the typing screens
+  Up/Down change the cell, Left/Right move, OK saves, Back leaves as it was; a keyboard types directly (`;` is `:`). A value
+  that is not valid shows a sentence and is not written.
+
+  Inside the Network (scenes 13 and 14) every song is open in both the CE and the BS, whatever `unlock_all` says (`game/unlock_net.h`): only in memory, locked again on leaving and around every save, so no save carries it (log `unlock: network open=N` / `restored=N`). Records set in a match stay.
+
   On the Black Square the Fever row is hidden (`METRO_HAS_FEVER=0`, Round 66): Score becomes the second Game row and the
   `bs_options_dialog` route exercises that layout, while the CE keeps `options_dialog`.
 
@@ -144,6 +155,8 @@ caixa inteira para A/B ou rollback.
 - `scripts/routes/title_launcher.script` (with `EMOTIONALSENSE_LAUNCHER_BACK=1`, CE and BS): L on the title exits with 75.
 - `scripts/routes/options_dialog.script`: SELECT, four changes in three tabs, close, quit; `check_scripts.sh` then reads
   `launcher.json` in the scratch copy and requires the four values.
+- `scripts/routes/net_options.script` (CE and BS): types a name and a server in the Network tab with the pad, changes the
+  other two rows; requires the four values in `launcher.json` and the refused server not written.
 - `scripts/routes/options_restart.script` (with `EMOTIONALSENSE_LAUNCHER_BACK=1`): "Restart the game" exits with 76.
 - `scripts/check_shell_restart.sh` (`scripts/routes/shell_restart.script`, CE and BS, a small real Vulkan window for about 20 s): through the shell,
   changes Button symbols, Texture filter and Audio buffer, restarts, and requires one process, one window, run 1 with code 14, run 2 with the

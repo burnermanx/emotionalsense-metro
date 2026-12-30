@@ -208,12 +208,15 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
     hdr = _headers_digest(kit, gen_dir, inc_generated)
     runtime_set = {rt / s for s in m["runtime_sources"]}
 
+    hardened = {rt / s for s in m.get("hardened_sources", [])}
+
     jobsl = []
     srcs = m["runtime_sources"] + {"game": m["game_sources"], "selftest": m["selftest_sources"],
                                    "recompiler": m["recompiler_sources"]}[mode]
     for src in [rt / s for s in srcs] + gen:
         extra = (m["generated_cflags"] if src in gen else
-                 m["runtime_warnings"] if src in runtime_set else [])
+                 m["runtime_warnings"] if src in runtime_set else
+                 m["hardened_cflags"] if src in hardened else [])
         obj = obj_dir / (src.name + ".o") if src in gen else \
             obj_dir / (src.relative_to(rt).as_posix().replace("/", "_") + ".o")
         cmd = base + extra + ["-o", str(obj), "-c", str(src)]

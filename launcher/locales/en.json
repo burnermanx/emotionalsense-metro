@@ -222,5 +222,19 @@
  "keymap.action.stick_right": "Stick right",
  "keymap.action.trigger_left": "Trigger L (LT)",
  "keymap.action.trigger_right": "Trigger R (RT)",
- "keymap.action.stick_spin": "Spin the stick (hold)"
+ "keymap.action.stick_spin": "Spin the stick (hold)",
+ "options.tab.network": "Network",
+ "opt.net_name": "Player name",
+ "opt.net_server": "Own server",
+ "opt.rival_lane": "Rival lane",
+ "opt.net_rtt": "Response time",
+ "val.net_name.default": "Profile name",
+ "val.net_server.default": "Server list",
+ "hint.net_name": "How others see you in Network. Up to 10 letters, numbers, spaces, - _ or . Empty: the name of your profile.",
+ "hint.net_server": "IP:port of a server of your own, used instead of the list. That server sees your IP address. Empty: the server list.",
+ "hint.rival_lane": "On: the rival's lane and tall panel during a Network match. Original: the screen of the disc.",
+ "hint.net_rtt": "Shows the time to the rival, in milliseconds, in the corner of the screen during Network.",
+ "entry.hint": "Type, or use up and down to change the letter and left and right to move. OK saves, Back cancels.",
+ "entry.bad.net_name": "Not a valid name.",
+ "entry.bad.net_server": "Not a valid address."
 }

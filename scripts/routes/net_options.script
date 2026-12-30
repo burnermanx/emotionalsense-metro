@@ -1,0 +1,62 @@
+# Route: net_options (CE and BS): SELECT on the title opens the options; in the Network tab a name and a server are typed with the pad,
+# the rival lane and the response time are changed; launcher.json gets the four values.
+# Button masks (PSP): 0001=SELECT, 0010=UP, 0020=RIGHT, 0040=DOWN, 0080=LEFT, 0100=L, 2000=CIRCLE, 4000=CROSS
+
+# Skip opening 1.pmf
+120:0008:6
+160:2000:6
+
+300:0001:6
+# the Network tab: L from the Game tab goes to the last one
+340:0100:5
+# player name: "A", one cell to the right, "." (down from the empty cell), OK
+356:2000:5
+372:0010:5
+388:0020:5
+404:0040:5
+420:2000:5
+# own server: "1" alone is refused with a sentence; Back leaves launcher.json as it was
+436:0040:5
+452:2000:5
+468:0010:5
+484:0010:5
+500:2000:5
+516:4000:5
+# again: 1.1.1.1:1 (digits go up from the empty cell, ":" and "." are the last two going down)
+532:2000:5
+548:0010:5
+564:0010:5
+580:0020:5
+596:0040:5
+612:0040:5
+628:0020:5
+644:0010:5
+660:0010:5
+676:0020:5
+692:0040:5
+708:0040:5
+724:0020:5
+740:0010:5
+756:0010:5
+772:0020:5
+788:0040:5
+804:0040:5
+820:0020:5
+836:0010:5
+852:0010:5
+868:0020:5
+884:0040:5
+900:0020:5
+916:0010:5
+932:0010:5
+948:2000:5
+# rival lane -> original, response time -> on
+964:0040:5
+980:0020:5
+996:0040:5
+1012:0020:5
+# close the options, then quit
+1028:4000:5
+1084:4000:6
+1144:0080:6
+1184:2000:6
