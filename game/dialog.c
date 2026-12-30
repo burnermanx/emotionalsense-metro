@@ -195,6 +195,18 @@ static atomic_int g_code;                /* the room code banner: 0 none, else a
 static char g_code_text[16];
 static uint64_t g_goto_vb;             /* SELECT on the title: taking the carousel to OPTION since this vblank + 1 */
 static int g_moved_seen;
+/* The game's own OPTION runs under our screen, so its music and its way back to the title stay (editions with METRO_OPTION_MARK).
+ * The game gets the button that opens it and, once ours is done, its cancel: nothing else. The frame is black whenever ours has
+ * nothing over it. BACK: the game is on the title again but still draws its OPTION for a few frames (6 on Black Square, 7 on
+ * Clazziquai), so black stays. STUCK: the game did not come back by itself; it gets the pad and is shown until it does. */
+#define COVER_BACK_FRAMES 8
+enum { COVER_OFF, COVER_ENTER, COVER_IN, COVER_LEAVE, COVER_BACK, COVER_STUCK };
+static atomic_int g_cover;
+static uint32_t g_cover_mark, g_cover_press;
+static uint64_t g_cover_vb;
+static int g_cover_frames;             /* game frames read in BACK */
+static int g_cover_cal;                /* calibration was chosen: it opens once the game is back on the title */
+static int g_goto_open;                /* g_goto_vb ends by opening OPTION (the options button) */
 static int title_reads, prev_cancel, prev_dir, prev_confirm, prev_select, prev_ok, hold_mask, prev_sw, prev_l;
 static const char *g_seed[NOPT];
 static char g_root[1100];
@@ -509,6 +521,16 @@ static int on_title(void) {
     return psp_read32(app) == METRO_TITLE_CLASS && psp_read8(app + METRO_TITLE_FLAG_OFF) == 1u;
 }
 
+static uint32_t cover_start(uint32_t press) {
+    g_cover_mark = psp_read32(METRO_OPTION_MARK);
+    g_cover_press = press;
+    g_cover_vb = psp_display_vblanks();
+    atomic_store(&g_cover, COVER_ENTER);
+    atomic_store(&g_on_title, 0);
+    psp_log("options: opening the game's OPTION under ours at vblank %llu\n", (unsigned long long)g_cover_vb);
+    return press;
+}
+
 static void open_dialog(int restart) {
     g_restart = restart;
     atomic_store(&g_sel, 1);        /* default: No */
@@ -725,7 +747,8 @@ static uint32_t dialog_filter(uint32_t btns) {
             } else if (!enter) {
             } else if (!strcmp(d->key, "calibrate_av")) {
                 screen_hide();
-                metro_calibrate_open(0);
+                if (atomic_load(&g_cover)) g_cover_cal = 1;
+                else metro_calibrate_open(0);
             } else if (!strcmp(d->key, "keymap") || !strcmp(d->key, "padmap")) {
                 const int pad = d->key[0] == 'p';
                 g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = 0; g_kb_wait = 1;
@@ -851,25 +874,32 @@ static uint32_t dialog_filter(uint32_t btns) {
             btns &= ~(uint32_t)PAD_RT;
         }
 #ifdef METRO_TITLE_ITEM_LINK
-        /* OPTION is the carousel's entry before Link Disc: START or confirm on it opens our screen, and the game never gets the
-         * button, so its own screen never opens */
+        /* OPTION is the carousel's entry before Link Disc: START or confirm on it opens our screen over the game's own
+         * (cover_start; without METRO_OPTION_MARK the game never gets the button and its screen never opens) */
         const int ok = (btns & (PAD_START | PAD_CONFIRM)) != 0;
         /* SELECT, which opened the options before, takes the carousel to OPTION with the game's own left and right */
         if (title && !g_fade_out_vb) {
             const uint64_t vb = psp_display_vblanks() + 1;
-            if (sel && !prev_select && title_reads >= ARM_FRAMES) { g_goto_vb = vb; psp_log("title: SELECT, to OPTION\n"); }
+            if (sel && !prev_select && title_reads >= ARM_FRAMES) { g_goto_vb = vb; g_goto_open = 0; psp_log("title: SELECT, to OPTION\n"); }
+            if (METRO_OPTION_MARK && atomic_exchange(&g_opt_req, 0)) { g_goto_vb = vb; g_goto_open = 1; }
             if (g_goto_vb) {
                 const uint32_t item = psp_read32(psp_read32(METRO_APP_PTR) + METRO_TITLE_ITEM_OFF);
                 const int d = (((int)(METRO_TITLE_ITEM_LINK - 3u) - (int)item) / 3 + 7) % 7;   /* seven entries, wrapping */
                 if (ok || cancel || (btns & (PAD_LEFT | PAD_RIGHT)) || vb - g_goto_vb > 300) g_goto_vb = 0;   /* the player's */
-                else if (!d) { g_goto_vb = 0; moved_note(); }
+                else if (!d && !g_goto_open) { g_goto_vb = 0; moved_note(); }
+                else if (!d) {   /* late in a turn's slot: the carousel has stopped */
+                    if ((vb - g_goto_vb) % 24 >= 20) { g_goto_vb = 0; return cover_start(0x0008u); }
+                }
                 else if ((vb - g_goto_vb) % 24 < 4) btns |= d <= 3 ? PAD_RIGHT : PAD_LEFT;
             }
             btns &= ~(uint32_t)PAD_SELECT;
         } else g_goto_vb = 0;
         prev_select = sel;
         if (title && !g_fade_out_vb && psp_read32(psp_read32(METRO_APP_PTR) + METRO_TITLE_ITEM_OFF) == METRO_TITLE_ITEM_LINK - 3u) {
-            if (ok && !prev_ok && title_reads >= ARM_FRAMES) atomic_store(&g_opt_req, 1);
+            if (ok && !prev_ok && title_reads >= ARM_FRAMES) {
+                if (METRO_OPTION_MARK) { prev_ok = ok; return cover_start(btns & (PAD_START | PAD_CONFIRM)); }
+                atomic_store(&g_opt_req, 1);
+            }
             btns &= ~(uint32_t)(PAD_START | PAD_CONFIRM);
         }
         prev_ok = ok;
@@ -929,6 +959,56 @@ static uint32_t dialog_filter(uint32_t btns) {
         hold_mask = (int)btns;
     }
     return 0;
+}
+
+static uint32_t cover_filter(uint32_t btns) {
+    const int st = atomic_load(&g_cover);
+    if (st == COVER_OFF) return dialog_filter(btns);
+    const uint64_t vb = psp_display_vblanks();
+    if (st == COVER_IN) {
+        const uint32_t v = dialog_filter(btns);
+        if (!atomic_load(&g_opt_open) && !atomic_load(&g_open) && !atomic_load(&g_upd) && !atomic_load(&g_note) &&
+            !atomic_load(&g_menu) && !g_fade_out_vb) {
+            g_cover_vb = vb;
+            atomic_store(&g_cover, COVER_LEAVE);
+        }
+        return v;
+    }
+    if (st != COVER_STUCK) psp_window_take_escape();   /* an Esc now must not open the quit box later */
+    const int back = psp_read32(METRO_OPTION_MARK) == g_cover_mark;
+    const uint64_t t = vb - g_cover_vb;
+    if (st == COVER_ENTER) {
+        if (!back) {
+            open_options();
+            atomic_store(&g_cover, COVER_IN);
+            prev_dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
+            prev_select = (btns & PAD_SELECT) != 0;
+            prev_cancel = (btns & PAD_CANCEL) != 0;
+            prev_confirm = (btns & PAD_CONFIRM) != 0;
+            return 0;
+        }
+        if (t > 120) { atomic_store(&g_cover, COVER_OFF); psp_log("options: the game's OPTION did not open\n"); }
+        return t < 8 ? g_cover_press : 0;
+    }
+    if (st == COVER_BACK) {
+        if (vb == g_cover_vb || (g_cover_vb = vb, ++g_cover_frames < COVER_BACK_FRAMES)) return 0;
+    } else if (back && st != COVER_STUCK) {
+        g_cover_vb = vb;
+        g_cover_frames = 0;
+        atomic_store(&g_cover, COVER_BACK);
+        return 0;
+    }
+    if (st == COVER_BACK || back || psp_read32(METRO_SCENE_WORD) != METRO_SCENE_TITLE) {
+        atomic_store(&g_cover, COVER_OFF);
+        title_reads = 0;
+        hold_mask = (int)btns;
+        psp_log("options: back on the title at vblank %llu\n", (unsigned long long)vb);
+        if (g_cover_cal) { g_cover_cal = 0; metro_calibrate_open(0); }
+        return 0;
+    }
+    if (st == COVER_LEAVE && t > 600) { atomic_store(&g_cover, COVER_STUCK); psp_log("options: the game's OPTION did not close\n"); }
+    if (st == COVER_STUCK) return btns;
+    return t % 24 >= 4 && t % 24 < 8 ? PAD_CANCEL : 0;   /* again until it leaves: one is ignored while it fades in */
 }
 
 /* ---- drawing ------------------------------------------------------------------------------------------------------
@@ -1732,7 +1812,10 @@ static int dialog_draw(uint32_t *px, int w, int h) {
 
 static int dialog_overlay(uint32_t *px, int w, int h) {
     if (metro_calibrate_active()) return 0;
-    const int drew = dialog_draw(px, w, h);
+    const int st = atomic_load(&g_cover), covered = st != COVER_OFF && st != COVER_STUCK;
+    if (covered && (!atomic_load(&g_opt_open) || atomic_load(&g_edit)))   /* the options screen fills the frame by itself */
+        for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) px[i] = 0xFF000000u;
+    const int drew = dialog_draw(px, w, h) || covered;
     const float a = metro_skip_active() ? 0.0f : fade_alpha();
     if (a <= 0.0f) return drew;
     const uint32_t k = (uint32_t)((1.0f - a) * 256.0f);
@@ -1749,7 +1832,9 @@ static uint64_t dialog_gen_base(void);
 static uint64_t dialog_gen(void) {
     if (metro_calibrate_active()) return 0;
     const float a = metro_skip_active() ? 0.0f : fade_alpha();
-    const uint64_t g = dialog_gen_base();
+    uint64_t g = dialog_gen_base();
+    const int st = atomic_load(&g_cover);
+    if (st != COVER_OFF && st != COVER_STUCK) g = mix(g ? g : 0x57D7ull, (uint64_t)st) | 1u;
     return a > 0.0f ? mix(g ? g : 0xFADEull, (uint64_t)(a * 255.0f)) | 1u : g;
 }
 static uint64_t dialog_gen_base(void) {
@@ -1808,6 +1893,7 @@ void metro_dialog_init(const char *root) {
     atomic_store(&g_edit, 0); g_edit_bad = 0;
     atomic_store(&g_kb, 0); g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = g_kb_wait = 0;
     psp_window_capture(0); psp_window_pad_capture(0);
+    atomic_store(&g_cover, COVER_OFF); g_cover_cal = g_goto_open = 0;
     g_restart = 0; g_enabled = 1; g_col = g_cat = g_row = g_top = g_vsel = g_custom = 0; g_nvis = 0; memset(g_vis, 0, sizeof g_vis);
     g_launcher_row = 0;
     memset(g_val, 0, sizeof g_val); memset(g_run, 0, sizeof g_run); memset(g_seed, 0, sizeof g_seed);
@@ -1833,7 +1919,7 @@ void metro_dialog_init(const char *root) {
     const char *e = getenv("EMOTIONALSENSE_METRO_EXIT_DIALOG");
     if (e && !strcmp(e, "0")) g_enabled = 0;
     { const char *b = getenv("EMOTIONALSENSE_LAUNCHER_BACK"); g_launcher_row = b && !strcmp(b, "1"); }
-    psp_ctrl_set_filter(dialog_filter);
+    psp_ctrl_set_filter(cover_filter);
     metro_overlay_add(dialog_overlay, dialog_gen);
     psp_log("dialog: %s, launcher rows %s\n", g_enabled ? "on" : "off", g_launcher_row ? "on" : "off");
 }

@@ -47,6 +47,9 @@
 #ifndef METRO_HAS_DIALOG
 #define METRO_HAS_DIALOG 0         /* options box on the title scene */
 #endif
+#ifndef METRO_OPTION_MARK
+#define METRO_OPTION_MARK 0u       /* unknown: our options screen opens without the game's OPTION under it */
+#endif
 
 /* Optional per-edition details of Respect (the CE has neither). */
 #ifndef METRO_RA_FEVER_SPEED_BREAK2
