@@ -309,8 +309,7 @@ jobs:
           sed -i 's/-lz -lcrypto/-static -lz -lcrypto -lws2_32 -lcrypt32/' tools-src/pspdecrypt/Makefile
           make -C tools-src/pspdecrypt -j4 CC=gcc CXX=g++
 
-      - name: Save import with the built pspdecrypt.exe
-        shell: msys2 {0}
+      - name: Save import with the built pspdecrypt.exe   # the job's bash, where Python and its packages are
         run: |
           set -eu
           METRO_PSPDECRYPT="$PWD/tools-src/pspdecrypt/pspdecrypt.exe" python -m unittest discover -s launcher/tests -p test_metro_saveimport.py
