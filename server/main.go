@@ -134,6 +134,17 @@ func (s *server) safeHandle(p []byte, from netip.AddrPort, now time.Time) {
 	s.handle(p, from, now)
 }
 
+// safeTick is the same for what runs by the clock.
+func (s *server) safeTick(now time.Time) {
+	defer func() {
+		if r := recover(); r != nil {
+			s.drops.panics++
+			log.Printf("recovered from a panic: %v", r)
+		}
+	}()
+	s.tick(now)
+}
+
 func (s *server) receive(conn *net.UDPConn, buf []byte) error {
 	n, from, err := conn.ReadFromUDPAddrPort(buf)
 	if err != nil {
@@ -157,7 +168,7 @@ func serve(conn *net.UDPConn, s *server) error {
 	failed := 0
 	for {
 		if now := time.Now(); !now.Before(nextTick) { // by the clock, so a busy socket still ticks
-			s.tick(now)
+			s.safeTick(now)
 			st := s.stats(now)
 			s.latest.Store(&st)
 			if !now.Before(nextLog) {
