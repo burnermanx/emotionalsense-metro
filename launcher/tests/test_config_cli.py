@@ -264,6 +264,14 @@ class TestConfigAndCli(unittest.TestCase):
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
         self.assertEqual((merged["tex_pack"], merged["tex_filter"], merged["tex_model"]), ("on", "lanczos", "dat2"))
 
+    def test_keysounds_option(self):
+        self.assertEqual(metro_config.CONFIG_DEFAULTS["keysounds"], "buttons")
+        self.assertEqual(metro_config.validate_config({"keysounds": "music"})["keysounds"], "music")
+        self.assertEqual(metro_config.validate_config({"keysounds": "bad"})["keysounds"], "buttons")
+        env = metro_config.build_run_env({"keysounds": "music"}, {})
+        self.assertEqual(env["EMOTIONALSENSE_METRO_KEYSOUNDS"], "music")
+        self.assertNotIn("EMOTIONALSENSE_METRO_KEYSOUNDS", metro_config.build_run_env({}, {}))
+
     def test_audio_buf_option(self):
         self.assertEqual(metro_config.CONFIG_DEFAULTS["audio_buf"], "auto")
         self.assertTrue(metro_config.is_valid_audio_buf("low"))

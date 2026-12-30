@@ -357,6 +357,15 @@
       "defaults": { "audio_offset": "0" }
     },
     {
+      "id": "keysounds", "label": "Keysounds", "group": "Audio",
+      "help": "From the buttons: a note sounds when you hit it. With the music: every note sounds on time, whatever you press.",
+      "choices": [
+        { "label": "From the buttons", "set": { "keysounds": "\"buttons\"" } },
+        { "label": "With the music", "set": { "keysounds": "\"music\"" } }
+      ],
+      "defaults": { "keysounds": "\"buttons\"" }
+    },
+    {
       "id": "rival_lane", "label": "Rival lane", "group": "Network",
       "help": "Network matches: the rival's lane and tall panel, or the screen of the disc. The player name and an own server are typed in the game's options screen (Network tab).",
       "choices": [

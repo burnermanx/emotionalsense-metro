@@ -51,6 +51,7 @@ object MetroConfig {
         "texpack_auto" to "on",
         "audio_offset" to 0,
         "video_offset" to 0,
+        "keysounds" to "buttons",
         "audio_buf" to "auto",
         "theme" to "system",
         "language" to "auto",
@@ -83,6 +84,7 @@ object MetroConfig {
     val THEME_VALUES = listOf("system", "light", "dark")
     val LANGUAGE_VALUES = listOf("auto", "en", "pt-BR", "es", "ja", "ko")
     val AUDIO_BUF_VALUES = listOf("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
+    val KEYSOUNDS_VALUES = listOf("buttons", "music")
     val FPS_CHOICES = listOf("0", "30", "60", "75", "90", "120", "144", "165", "240")
     val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "high_fps_migrated", "internal_scale_migrated")
     // Options that only one edition has (metro_edition.EDITION_ONLY).
@@ -118,6 +120,7 @@ object MetroConfig {
         "net_rtt" to NET_RTT_VALUES,
         "app_update_check" to UNLOCK_VALUES,
         "audio_buf" to AUDIO_BUF_VALUES,
+        "keysounds" to KEYSOUNDS_VALUES,
         "language" to LANGUAGE_VALUES,
         "theme" to THEME_VALUES,
         "verbose" to listOf("false", "true"),
@@ -132,7 +135,7 @@ object MetroConfig {
         "textures" to listOf("tex_filter"),
         "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_position", "touch_haptics"),
         "rules" to listOf("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts"),
-        "audio" to listOf("audio_buf", "audio_offset", "video_offset", "calibrate_av"),
+        "audio" to listOf("audio_buf", "audio_offset", "video_offset", "keysounds", "calibrate_av"),
         "network" to listOf("net_name", "net_server", "rival_lane", "net_rtt"),
         "general" to listOf("edition", "language", "theme", "app_update_check", "verbose", "perf", "trace_audio", "export_logs"),
     )
@@ -268,6 +271,7 @@ object MetroConfig {
         }
         if (raw.has("audio_offset")) validAudioOffset(raw.opt("audio_offset"))?.let { cfg["audio_offset"] = it }
         if (raw.has("video_offset")) validVideoOffset(raw.opt("video_offset"))?.let { cfg["video_offset"] = it }
+        textOf(raw.opt("keysounds"))?.let { if (it in KEYSOUNDS_VALUES) cfg["keysounds"] = it }
         textOf(raw.opt("theme"))?.let { if (it in THEME_VALUES) cfg["theme"] = it }
         textOf(raw.opt("language"))?.let { if (it in LANGUAGE_VALUES) cfg["language"] = it }
         for ((k, ok) in NET_KEYS) (raw.opt(k) as? String)?.let { if (ok(it)) cfg[k] = it }

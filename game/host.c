@@ -657,6 +657,11 @@ static int parse_alt(const char *v, const char *opt_name, const char *alt, int *
     return 0;
 }
 
+static void parse_keysounds(const char *v, const char *opt_name) {
+    if (v && *v && !metro_keysounds_parse(v, &metro_keysounds_music))
+        psp_log("emotionalsense-metro: ignoring invalid %s value '%s' (expected buttons|music)\n", opt_name, v);
+}
+
 static int parse_confirm_mode(const char *v, const char *opt_name, int *out) {
     if (!v || !*v) return 0;
     if (!strcmp(v, "circle")) { *out = 0; return 1; }
@@ -747,6 +752,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     const char *audio_buf_arg = getenv("EMOTIONALSENSE_METRO_AUDIO_BUF");
     const char *audio_offset_arg = getenv("EMOTIONALSENSE_METRO_AUDIO_OFFSET");
     const char *video_offset_arg = getenv("EMOTIONALSENSE_METRO_VIDEO_OFFSET");
+    const char *keysounds_arg = getenv("EMOTIONALSENSE_METRO_KEYSOUNDS");
     const char *cal_env = getenv("EMOTIONALSENSE_METRO_CALIBRATE");
     int calibrate_flag = (cal_env && *cal_env && strcmp(cal_env, "0") != 0) ? 1 : 0;
     const char *compress_dir = NULL;
@@ -795,6 +801,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         else if (!strcmp(argv[i], "--audio-buf") && i + 1 < argc)      audio_buf_arg = argv[++i];
         else if (!strcmp(argv[i], "--audio-offset") && i + 1 < argc)   audio_offset_arg = argv[++i];
         else if (!strcmp(argv[i], "--video-offset") && i + 1 < argc)   video_offset_arg = argv[++i];
+        else if (!strcmp(argv[i], "--keysounds") && i + 1 < argc)      keysounds_arg = argv[++i];
         else if (!strcmp(argv[i], "--calibrate"))                      calibrate_flag = 1;
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
@@ -811,7 +818,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
                    "[--analog-intro original|skip] [--key-match original|strict] [--green-notes original|normal] (Black Square) "
                    "[--high-fps auto|off|on|75|90|120|144|...] [--exact-notes on|off] [--video-upscale on|off] [--vrr auto|on|off] "
                    "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] [--compress-textures <dir>] "
-                   "[--audio-buf auto|low|normal|high|ms] [--audio-offset -200..300] [--video-offset -200..200] [--calibrate] [--verbose] [--version]\n",
+                   "[--audio-buf auto|low|normal|high|ms] [--audio-offset -200..300] [--video-offset -200..200] [--keysounds buttons|music] [--calibrate] [--verbose] [--version]\n",
                    argv[0], METRO_EDITION_KEY);
             return 0;
         }
@@ -858,6 +865,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         metro_buttons_style = METRO_BTN_AUTO;
         metro_confirm_mode = 2;
         metro_bs_analog_skip = metro_bs_key_strict = metro_bs_green_normal = 0;
+        metro_keysounds_music = 0;
         metro_net_opts_load(cfgdir, psp_log);
         if (es_json_get(cfgdir, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
         if (es_json_get(cfgdir, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);
@@ -883,6 +891,8 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         if (es_json_get(cfgdir, "audio_buf", jval, (int)sizeof jval) && jval[0]) {
             snprintf(audio_buf_val, sizeof audio_buf_val, "%s", jval);
         }
+        if (es_json_get(cfgdir, "keysounds", jval, (int)sizeof jval)) parse_keysounds(jval, "launcher.json:keysounds");
+        parse_keysounds(keysounds_arg, "--keysounds");
         parse_mode_respect(speed_arg, "--speed", &metro_speed_respect);
         parse_mode_respect(fever_arg, "--fever", &metro_fever_respect);
         parse_mode_respect(score_arg, "--score", &metro_score_respect);
@@ -1117,7 +1127,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         }
         psp_log("maps: keyboard '%s', controller '%s'\n", keys, pad);
     }
-    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s exact_notes=%s tex_pack=%s tex_filter=%s audio_buf=%s audio_offset=%d video_offset=%d analog_intro=%s key_match=%s green_notes=%s\n",
+    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s exact_notes=%s tex_pack=%s tex_filter=%s audio_buf=%s audio_offset=%d video_offset=%d analog_intro=%s key_match=%s green_notes=%s keysounds=%s\n",
             metro_speed_respect ? "respect" : "original",
             metro_fever_respect ? "respect" : "original",
             metro_score_respect ? "respect" : "original",
@@ -1129,7 +1139,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             psp_render_tex_upscale ? "lanczos" : "off",
             audio_buf_val, metro_audio_offset_ms, metro_video_offset_ms,
             metro_bs_analog_skip ? "skip" : "original", metro_bs_key_strict ? "strict" : "original",
-            metro_bs_green_normal ? "normal" : "original");
+            metro_bs_green_normal ? "normal" : "original", metro_keysounds_music ? "music" : "buttons");
     psp_out("module: 0x%08X..0x%08X, entry 0x%08X, gp 0x%08X, %d ctors\n",
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 
@@ -1162,6 +1172,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_dialog_seed("tex_model", tex_model);
     metro_dialog_seed("tex_filter", psp_render_tex_upscale ? "lanczos" : "off");
     metro_dialog_seed("audio_buf", audio_buf_val);
+    metro_dialog_seed("keysounds", metro_keysounds_music ? "music" : "buttons");
     double t0 = host_monotonic_seconds();
     psp_module_start(&m);
 

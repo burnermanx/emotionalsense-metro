@@ -45,6 +45,7 @@ TEX_FILTER_VALUES = ("off", "lanczos")
 TEX_MODEL_VALUES = ("avideo4", "dat2")
 THEME_VALUES = ("system", "light", "dark")
 LANGUAGE_VALUES = ("auto", "en", "pt-BR", "es", "ja", "ko")
+KEYSOUNDS_VALUES = ("buttons", "music")
 AUDIO_OFFSET_RANGE = (-200, 300)
 VIDEO_OFFSET_RANGE = (-200, 200)
 AUDIO_BUF_VALUES = ("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
@@ -147,6 +148,7 @@ CONFIG_DEFAULTS: dict = {
     "texpack_auto": "on",     # on | off: upscale the textures the game queues while it runs, never during a song (launcher-side only)
     "audio_offset": 0,        # ms, -200..300: >0 delays notes/Judge against the music (sound arrives late)
     "video_offset": 0,        # ms, -200..200: >0 draws notes earlier on the lane (compensates display latency)
+    "keysounds": "buttons",   # buttons (a note sounds when hit) | music (the chart plays every note sound on time)
     "audio_buf": "auto",      # auto (32 ms desktop / 40 ms Android) | low | normal | high | 5..100 ms
     "theme": "system",        # launcher look: system (the OS's light/dark) | light (Clazziquai) | dark (Black Square)
     "language": "auto",       # launcher language: auto (the system's) | en | pt-BR | es | ja | ko
@@ -292,6 +294,8 @@ def validate_config(raw: Mapping) -> dict:
         cfg["audio_offset"] = valid_audio_offset(raw["audio_offset"])
     if "video_offset" in raw and valid_video_offset(raw["video_offset"]) is not None:
         cfg["video_offset"] = valid_video_offset(raw["video_offset"])
+    if str(raw.get("keysounds")) in KEYSOUNDS_VALUES:
+        cfg["keysounds"] = str(raw["keysounds"])
     if "theme" in raw and str(raw["theme"]) in THEME_VALUES:
         cfg["theme"] = str(raw["theme"])
     if "language" in raw and str(raw["language"]) in LANGUAGE_VALUES:
@@ -545,6 +549,8 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
         cmd += ["--audio-offset", str(norm["audio_offset"])]
     if norm["video_offset"]:
         cmd += ["--video-offset", str(norm["video_offset"])]
+    if norm["keysounds"] != "buttons":
+        cmd += ["--keysounds", norm["keysounds"]]
     if norm["verbose"]:
         cmd.append("--verbose")
     return cmd
@@ -589,6 +595,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
         env["EMOTIONALSENSE_METRO_AUDIO_OFFSET"] = str(norm["audio_offset"])
     if norm["video_offset"]:
         env["EMOTIONALSENSE_METRO_VIDEO_OFFSET"] = str(norm["video_offset"])
+    if norm["keysounds"] != "buttons":
+        env["EMOTIONALSENSE_METRO_KEYSOUNDS"] = norm["keysounds"]
     if calibrate:
         env["EMOTIONALSENSE_METRO_CALIBRATE"] = "1"
     if norm["verbose"]:

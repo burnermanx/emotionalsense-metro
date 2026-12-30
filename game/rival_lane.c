@@ -3,6 +3,7 @@
  * as hit. Off with the tall panel (EMOTIONALSENSE_METRO_RIVAL=original), which is who calls this. */
 #include "rival_lane.h"
 #include "edition.h"
+#include "av_offset.h"
 
 #define PLAYER_W 132.f      /* the player's lane: 174..306 */
 #define TAP_TICKS 6u        /* a longer note is held */
@@ -133,7 +134,7 @@ static int current_song(song *s) {
     return s->n && s->n <= MAX_EVENTS && s->tpb && psp_mem_ptr(s->chart + METRO_CHART_OFF_EVENTS, s->n * 36u);
 }
 
-static uint32_t event_len(uint32_t e) { return psp_read8(e + 4u) == 1u ? rd(e + 17u, 2) : 0u; }
+static uint32_t event_len(const uint8_t *e) { return e[4] == 1u ? (uint32_t)e[17] | (uint32_t)e[18] << 8 : 0u; }
 
 #ifdef METRO_JUDGE_OFF_KEYS
 /* The judge's results are in the note table (grouped by column), not in the list of events (in time order): at the start of a song, before any
@@ -146,10 +147,11 @@ static void link_table(const song *s) {
     const uint32_t slots = TABLE_SLOTS;      /* the whole table is inside the chart, which is all mapped */
     uint32_t from[16] = { 0 };     /* per column: the events of one come in the table's order */
     for (uint32_t i = 0; i < s->n && i < NLANE_NOTES; i++) {
-        const uint32_t e = s->chart + METRO_CHART_OFF_EVENTS + i * 36u, code = psp_read8(e + 5u);
+        const uint8_t *e = metro_chart_event(s->chart, i);
+        const uint32_t code = e[5];
         g_slot[i] = NO_SLOT;
-        if (psp_read8(e + 4u) != 1u || code >= 16u) continue;
-        const uint32_t time = rd(e, 4);
+        if (e[4] != 1u || code >= 16u) continue;
+        const uint32_t time = metro_event_u32(e, 0);
         for (uint32_t k = from[code]; k < slots; k++) {
             const uint32_t t = s->chart + METRO_CHART_OFF_NOTES + k * 36u;
             if (psp_read8(t + 4u) == 1u && psp_read8(t + 5u) == code && rd(t, 4) == time) {
@@ -177,8 +179,8 @@ int metro_rival_lane_mine(net_lane_mine *m, uint8_t *keys, uint16_t *total) {
     last_now = now;
     int done = 1;
     for (uint32_t i = cursor; i < s.n && i < NLANE_NOTES; i++) {
-        const uint32_t e = s.chart + METRO_CHART_OFF_EVENTS + i * 36u;
-        const int32_t dt = (int32_t)rd(e, 4) - now;
+        const uint8_t *e = metro_chart_event(s.chart, i);
+        const int32_t dt = (int32_t)metro_event_u32(e, 0) - now;
         if (dt > (int32_t)s.tpb) break;
         const uint32_t len = event_len(e);
         if (g_slot[i] != NO_SLOT) {
@@ -222,16 +224,16 @@ static void read_notes(net_lane_his *his, rect *back, uint32_t *nback, rect *fro
     const int same = his && his->total == s.n;      /* another chart: his results are not of these notes */
     int done = 1;
     for (uint32_t i = cursor; i < s.n; i++) {
-        const uint32_t e = s.chart + METRO_CHART_OFF_EVENTS + i * 36u;
-        const int32_t dt = (int32_t)rd(e, 4) - now;
+        const uint8_t *e = metro_chart_event(s.chart, i);
+        const int32_t dt = (int32_t)metro_event_u32(e, 0) - now;
         const uint32_t len = event_len(e);
         if (done && (int64_t)dt + len < 0) { cursor = i + 1u; continue; }
         done = 0;
         if ((float)dt * slowest > METRO_LANE_LINE_Y) break;     /* above the box in every column; the events are in time order */
-        if (psp_read8(e + 4u) != 1u) continue;
+        if (e[4] != 1u) continue;
         rect r;
         uint32_t lane = 0;
-        const int kind = metro_rival_lane_column(s.pattern, psp_read8(e + 5u), &r.x0, &r.x1, &lane);
+        const int kind = metro_rival_lane_column(s.pattern, e[5], &r.x0, &r.x1, &lane);
         if (!kind || lane >= 11u || px[lane] == 0.f) continue;
         const uint32_t st = same && i < NLANE_NOTES ? his->st[i] : 0u, grade = st & 0x0Fu;
         const int held = len > TAP_TICKS;
@@ -240,7 +242,7 @@ static void read_notes(net_lane_his *his, rect *back, uint32_t *nback, rect *fro
         const int dark = (st & NLANE_DROPPED) || grade == 1u;
         const uint32_t parts = kind == METRO_RLANE_ANALOG && !dark ? 6u : 1u;
         if (*nback + *nfront + parts > MAX_NOTES) break;       /* shortcut: the farthest notes are left out; raise it if a chart ever shows more */
-        r.c = dark ? C_DARK : kind == METRO_RLANE_SIDE ? C_SIDE : metro_rival_lane_blue(s.pattern, psp_read8(e + 5u)) ? C_BLUE : C_NOTE;
+        r.c = dark ? C_DARK : kind == METRO_RLANE_SIDE ? C_SIDE : metro_rival_lane_blue(s.pattern, e[5]) ? C_BLUE : C_NOTE;
         if (kind == METRO_RLANE_NOTE) front[(*nfront)++] = r;
         else if (parts == 1u) back[(*nback)++] = r;
         else {
@@ -258,7 +260,7 @@ static void read_notes(net_lane_his *his, rect *back, uint32_t *nback, rect *fro
         if (!his->break_at[i] || frame - his->break_at[i] >= BREAK_FRAMES || his->break_of[i] >= s.n) continue;
         rect r;
         uint32_t lane;
-        if (!metro_rival_lane_column(s.pattern, psp_read8(s.chart + METRO_CHART_OFF_EVENTS + his->break_of[i] * 36u + 5u), &r.x0, &r.x1, &lane)) continue;
+        if (!metro_rival_lane_column(s.pattern, metro_chart_event(s.chart, his->break_of[i])[5], &r.x0, &r.x1, &lane)) continue;
         r.y0 = METRO_RLANE_LINE - 8.f;
         r.y1 = METRO_RLANE_LINE;
         r.c = C_MISS;

@@ -63,6 +63,7 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na janela 
 - `tex_pack`: `off` (padrão), `on` (`<data>/texpack/`) ou caminho de pack de texturas; ver [tex-upscale.md](tex-upscale.md)
 - `tex_filter`: `off` (padrão) ou `lanczos` (filtro 4× em tempo real quando não há arquivo no pack); ver [tex-upscale.md](tex-upscale.md)
 - `audio_offset`: inteiro em ms, `-200`..`200` (padrão `0` = original); `--audio-offset` / `EMOTIONALSENSE_METRO_AUDIO_OFFSET`. Positivo atrasa notas e `Judge` em relação à música; ver [timing-ce.md](timing-ce.md) §4
+- `keysounds`: `buttons` (padrão; o som da nota toca quando ela é acertada, como no jogo) ou `music` (a música toca todos os sons de nota na hora, seja o que for apertado; nota, placar, combo e Fever não mudam); `--keysounds` / `EMOTIONALSENSE_METRO_KEYSOUNDS`; também na tela de opções do jogo (Áudio). Vale a partir da próxima música, inclusive na Network; ver [timing-ce.md](timing-ce.md) §5
 - `theme`: `system` (padrão; segue o claro/escuro do sistema), `light` (aparência Clazziquai) ou `dark` (aparência Black Square); `--theme`. Só do launcher: o jogo ignora a chave.
 - `language`: `auto` (padrão; idioma do sistema), `en`, `pt-BR`, `es`, `ja` ou `ko`; `--language`. Só do launcher.
 - `tex_model`: `avideo4` (padrão, BSD-3) ou `dat2` (CC BY 4.0). Cada modelo tem o seu pacote e trocar alterna entre os já criados; também no menu do jogo

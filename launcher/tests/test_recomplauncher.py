@@ -41,6 +41,7 @@ class Manifest(unittest.TestCase):
             "tex_pack": metro_config.TEX_PACK_VALUES,
             "tex_filter": metro_config.TEX_FILTER_VALUES,
             "audio_buf": metro_config.AUDIO_BUF_VALUES,
+            "keysounds": metro_config.KEYSOUNDS_VALUES,
             "theme": metro_config.THEME_VALUES,
             "language": metro_config.LANGUAGE_VALUES,
             "rival_lane": metro_config.RIVAL_LANE_VALUES,

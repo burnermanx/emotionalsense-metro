@@ -118,6 +118,8 @@ static const opt_def k_opt[] = {
     { "tex_model", "AI texture model", 3, LIVE_NO, 2, { "avideo4", "dat2" }, { "avideo4", "DAT2" } },
     { "tex_filter", "Texture filter", 3, LIVE_NO, 2, { "off", "lanczos" }, { "Off", "Lanczos 4x" } },
     { "audio_buf", "Audio buffer", 4, LIVE_NO, 4, { "auto", "low", "normal", "high" }, { "Auto", "Low", "Normal", "High" } },
+    { "keysounds", "Keysounds", 4, LIVE_YES, 2, { "buttons", "music" }, { "From the buttons", "With the music" }, 0, 0, 0,
+      "When the note sounds play. Takes effect at the next song." },
     { "calibrate_av", "Calibrate audio & video", 4, LIVE_YES, 1, { "open" }, { "Open >" } },
     { "o_sound", "Sound output", 4, LIVE_YES, 2, { "0", "1" }, { "Speaker", "Earphone" }, 0, 0, 5, "Tune the sound for speakers or earphones." },
     /* the two action rows of the Network show their value; str[0] is what they say when it is empty */
@@ -399,6 +401,7 @@ static void opt_set(int o, int i) {
     else if (!strcmp(d->key, "key_match")) metro_bs_key_strict = i;
     else if (!strcmp(d->key, "green_notes")) metro_bs_green_normal = i;
     else if (!strcmp(d->key, "video_upscale")) psp_render_video_fsr = !i;
+    else if (!strcmp(d->key, "keysounds")) metro_keysounds_music = i;
     else if (!strcmp(d->key, "touch_haptics")) atomic_store(&g_touch_haptics, i);
     else if (d->cat == CAT_NETWORK) metro_net_opts_reload();
     psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live ? "live" : "after a restart", w == 0 ? "saved" : "not saved");

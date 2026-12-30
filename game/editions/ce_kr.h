@@ -244,6 +244,7 @@
 #define METRO_SP_OFF_TICK              9580u        /* u32 ScorePlayer tick counter (192 per beat) */
 #define METRO_CHART_OFF_COUNT          140u
 #define METRO_CHART_OFF_BPM            0x84u
+#define METRO_CHART_OFF_RESOLUTION   128u         /* u32 ticks of a whole note */
 #define METRO_CHART_OFF_NOTES          4958u
 #define METRO_CHART_OFF_EVENTS         77740u
 #define METRO_CALIB_SONG_ID            1u           /* unlocked song ID used as host shell for native calibration MainGame */
@@ -272,6 +273,10 @@
 #define METRO_FN_JUDGE_CALC_RESULT     00050890
 #define METRO_FN_RESULT_RENDER         00063ED4
 #define METRO_FN_SCORE_START           0005D818
+/* Keysounds (av_offset.c): a track's mode (sp, track, 1 the player's / 2 automatic), the note's sound and its stop on release */
+#define METRO_FN_TRACK_MODE            0005DA20
+#define METRO_FN_NOTE_SOUND            0005DFFC
+#define METRO_FN_NOTE_STOP             0005DFB4
 #define METRO_FN_SCENE_STEP            00017FD4
 #define METRO_FN_HUD_SET_RECORD        000606E8
 #define METRO_FN_MEMSET                000FA700     /* guest memset(dst, val, n), hot in the load copies */

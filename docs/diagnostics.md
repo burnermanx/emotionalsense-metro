@@ -154,6 +154,8 @@ PC: nothing opens a socket before the player enters Network, and the sockets are
   told on return (`net: left the app, match ended`). SDL holds the game's thread while the app is in the background, so
   the goodbye may only go out on return; until then the rival waits for the 15 s of silence (not measured on a device).
   Pause buttons do not pause a Network song, as on the PSP.
+- `keysounds: with the music` in the log: this song runs with `--keysounds music` (`EMOTIONALSENSE_METRO_KEYSOUNDS`);
+  `av_offset: N note sounds moved M ms`: an audio offset moved the song's note events (`docs/timing-ce.md` §5).
 - `EMOTIONALSENSE_METRO_TRACE_NET=1` logs `net: t=<ms> <what> peer=<last byte of the address> len=<n> <hex>` for every
   packet and matching event (`send` and `recv` once per message, not per resend; `live` for the per-vblank score and combo and for the lane's `1B`). When the sockets close, a line says
   how many messages were sent again and how many discarded on arrival. The logs hold the game's packets: keep them out of the repository and out of reports.

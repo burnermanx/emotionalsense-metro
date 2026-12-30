@@ -94,6 +94,10 @@
 #define METRO_TIMER_OFF_LEFT           16u
 #define METRO_TIMER_OFF_LAST_MS        20u
 #define METRO_FN_SCORE_START           000770FC     /* ScorePlayer::Start (CE 0x0005D818) */
+/* Keysounds (av_offset.c): a track's mode (sp, track, 1 the player's / 2 automatic), the note's sound and its stop on release */
+#define METRO_FN_TRACK_MODE            00077350
+#define METRO_FN_NOTE_SOUND            0007785C
+#define METRO_FN_NOTE_STOP             0007748C
 
 /* ---- Profile unlock tables (Round 33; the profile struct is METRO_OPT_BASE = 0x001A9BC0, CE 0x0019D0A0, filled from SD.BIN) ----
  * Songs: same encoding as the CE (u16 ^ 0x5F67, bits 0..1 == 0 locked), same strides (song 180 = 6 modes * 3 charts * 10; the accessor
@@ -316,6 +320,7 @@
  * direction, 5 any, 10 "green": the opening note, which unmutes the music when hit (every chart measured has exactly one, at tick 768). */
 #define METRO_CHART_OFF_COUNT      140u         /* u32 number of events */
 #define METRO_CHART_OFF_BPM        0x84u        /* f32 the song's first BPM */
+#define METRO_CHART_OFF_RESOLUTION   128u         /* u32 ticks of a whole note */
 #define METRO_CHART_OFF_NOTES      4958u        /* the per-lane 36-byte note table read by EventFetch/EventNext and updated by Judge */
 #define METRO_CHART_OFF_EVENTS     77740u       /* the events, in time order */
 #define METRO_SP_OFF_CHART         0u           /* ScorePlayer + 0 -> chart */

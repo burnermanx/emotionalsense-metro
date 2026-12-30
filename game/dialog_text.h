@@ -27,6 +27,10 @@
     X("AI texture model", "Modelo de texturas por IA", "Modelo de texturas por IA", "AIテクスチャのモデル", "AI 텍스처 모델") \
     X("Texture filter", "Filtro de texturas", "Filtro de texturas", "テクスチャフィルター", "텍스처 필터") \
     X("Audio buffer", "Buffer de áudio", "Búfer de audio", "音声バッファ", "오디오 버퍼") \
+    X("Keysounds", "Keysounds", "Keysounds", "キー音", "키음") \
+    X("From the buttons", "Pelos botões", "Con los botones", "ボタンで", "버튼으로") \
+    X("With the music", "Junto com a música", "Junto con la música", "曲と一緒に", "음악과 함께") \
+    X("When the note sounds play. Takes effect at the next song.", "Quando os sons das notas tocam. Vale a partir da próxima música.", "Cuándo suenan las notas. Se aplica desde la próxima canción.", "キー音が鳴るタイミング。次の曲から反映されます。", "키음이 나는 시점. 다음 곡부터 적용됩니다.") \
     X("Calibrate audio & video", "Calibrar áudio e vídeo", "Calibrar audio y vídeo", "音声と映像の調整", "오디오·비디오 보정") \
     X("Original", "Original", "Original", "オリジナル", "원본") \
     X("On", "Ligado", "Activado", "オン", "켜기") \
