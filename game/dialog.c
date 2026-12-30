@@ -161,7 +161,7 @@ static int g_run[NOPT];             /* the values this run of the game started w
 static int g_val_init;
 static atomic_int g_rtt_ms = METRO_RTT_HIDDEN;
 static atomic_int g_disc_note;           /* the room is mixed: no Link Disc charts */
-static atomic_int g_menu, g_menu_sel;   /* METRO_MENU_*; the line chosen: 0 local network, 1 online, 2 enter a code */
+static atomic_int g_menu, g_menu_sel;   /* METRO_MENU_*; the line chosen: 0 online, 1 local network, 2 enter a code */
 static code_entry g_entry;               /* the letters stay until the window closes */
 static atomic_int g_edit;                /* the options' typing screen: 1 the player name, 2 the own server */
 static int g_edit_bad;                   /* reads left of "Not a valid ..." */
@@ -706,7 +706,7 @@ static uint32_t dialog_filter(uint32_t btns) {
             if (menu == METRO_MENU_ROOM) {   /* only confirm closes it */
                 if (cf) g_menu_ans = i ? METRO_ANSWER_PRIVATE : METRO_ANSWER_PUBLIC;
             } else if (back) g_menu_ans = METRO_ANSWER_CANCEL;
-            else if (cf) g_menu_ans = i == 2 ? METRO_ANSWER_TYPE : i ? METRO_ANSWER_ONLINE : METRO_ANSWER_LAN;
+            else if (cf) g_menu_ans = i == 2 ? METRO_ANSWER_TYPE : i ? METRO_ANSWER_LAN : METRO_ANSWER_ONLINE;
         } else if (back) g_menu_ans = METRO_ANSWER_CANCEL;   /* connecting, or looking for the room */
         g_menu_btns = (int)btns;
         prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
@@ -1344,7 +1344,7 @@ static void draw_menu(uint32_t *px, int w, int h) {
     }
     const int room = menu == METRO_MENU_ROOM;
     text_c(px, w, h, room ? "Who can join this room?" : "How do you want to play?", METRO_DIALOG_BS, 12.0f, S, cx, top + 34.0f * S, DLG_INK, 1.0f);
-    static const char *const lines[2][3] = { { "Local network", "Online", "Enter a code" }, { "Public: anyone", "Private: only with the code" } };
+    static const char *const lines[2][3] = { { "Online", "Local network", "Enter a code" }, { "Public: anyone", "Private: only with the code" } };
     const char *const *line = lines[room];
     for (int i = 0; i < (room ? 2 : 3); i++) {
         const float y = top + (room ? 76.0f + 33.0f * (float)i : 63.0f + 29.0f * (float)i) * S;
