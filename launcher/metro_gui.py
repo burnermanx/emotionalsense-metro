@@ -29,6 +29,7 @@ import metro_appupdate  # noqa: E402
 import metro_config  # noqa: E402
 import metro_edition  # noqa: E402
 import metro_i18n  # noqa: E402
+import metro_saveimport  # noqa: E402
 import metro_launcher  # noqa: E402
 import metro_pipeline  # noqa: E402
 import metro_keymap  # noqa: E402
@@ -97,8 +98,8 @@ def handheld(env=os.environ) -> bool:
         return False
 
 
-def _folder(d: Path) -> tuple:
-    """(folders, disc images) in `d`, hidden names out, each by name. Raises OSError."""
+def _folder(d: Path, saves: bool = False) -> tuple:
+    """(folders, disc images, or save files with `saves`) in `d`, hidden names out, each by name. Raises OSError."""
     dirs, discs = [], []
     with os.scandir(d) as it:
         for e in it:
@@ -107,7 +108,7 @@ def _folder(d: Path) -> tuple:
             try:
                 if e.is_dir():
                     dirs.append(Path(e.path))
-                elif e.name.lower().endswith(DISC_EXTS):
+                elif (e.name in metro_saveimport.NAMES) if saves else e.name.lower().endswith(DISC_EXTS):
                     discs.append(Path(e.path))
             except OSError:
                 pass
@@ -188,7 +189,7 @@ class Ui:
         self.theme = self._resolve_theme()
         self.screen = "play" if self.game_ready() else "setup"
         self.loading_note = "prepare.first_run"
-        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "calib_prompt": 0, "browse": 0, "keymap": 0}
+        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "calib_prompt": 0, "browse": 0, "keymap": 0, "import_confirm": 1}
         self.km_capture = False                     # keymap screen: the next key (or button) pressed is the answer
         self.km_pad = False                         # that screen shows the controller's map
         self.tab = 0
@@ -201,6 +202,8 @@ class Ui:
         self.browse_dir: Optional[Path] = None      # the file browser's folder (None: the places), kept for the next disc
         self.browse_rows: list = []                 # (label, path)
         self.browse_stack: list = []                # the folders "back" returns through
+        self.browse_saves = False                   # the browser is picking a PSP save, not a disc image
+        self.import_src: Optional[Path] = None      # the save picked, waiting for the confirmation
         self.message = ""
         self.progress = 0.0
         self.step = ""
@@ -419,23 +422,30 @@ class Ui:
 
     def draw_browse(self, img):
         th_ = self.theme
-        self._title(img, "SETUP", "GAME ", "DISC")
+        if self.browse_saves:
+            self._title(img, "IMPORT", "SAVE ", "DATA")
+        else:
+            self._title(img, "SETUP", "GAME ", "DISC")
         where = short_path(self.browse_dir, 800, self) if self.browse_dir else t("browse.places")
         self._panel(img, 56, 168, 848, 52, [(where, th_.dim)])
         if not self.browse_rows:
-            img.alpha_composite(self.text(t("browse.empty"), 22, th_.dim), (64, 246))
+            img.alpha_composite(self.text(t("import.empty" if self.browse_saves else "browse.empty"), 22, th_.dim), (64, 246))
         self._items(img, [(clip_name(n, 22, 820), True) for n, _ in self.browse_rows], self.sel["browse"], y0=246, step=38, size=22)
         if self.message:
             img.alpha_composite(self.text(self.message, 17, th_.err), (56, H - 78))
+        elif self.browse_saves:
+            img.alpha_composite(self.text(t("import.title"), 17, th_.dim), (56, H - 78))
         self._footer(img)
 
     def browse(self, d: Optional[Path], select: Optional[Path] = None) -> bool:
         """Show folder `d` (None: the places) in the built-in browser. False: it cannot be read (said on screen)."""
         if d is None:
             rows = places()
+            if self.browse_saves:
+                rows = [(t("import.ppsspp"), p) for p in metro_saveimport.ppsspp_dirs()] + rows
         else:
             try:
-                dirs, discs = _folder(d)
+                dirs, discs = _folder(d, self.browse_saves)
             except OSError as e:
                 self.message = t("welcome.unreadable", error=e.strerror or str(e))
                 return False
@@ -445,10 +455,48 @@ class Ui:
         return True
 
     def open_browser(self) -> None:
+        if self.browse_saves:                       # the folder of the last save browse is no place to look for a disc
+            self.browse_saves, self.browse_dir = False, None
         self.goto("browse")
         if not (self.browse_dir and self.browse(self.browse_dir)):   # where the last disc was, when it is still there
             self.browse_stack = []
             self.browse(None)
+
+    def open_save_browser(self) -> None:
+        """Start in PPSSPP's save folder when there is one (it is often a hidden folder, out of the browser's reach)."""
+        self.browse_saves, self.browse_dir, self.browse_stack = True, None, []
+        self.goto("browse")
+        found = metro_saveimport.ppsspp_dirs()
+        if found and self.browse(found[0]):
+            self.browse_stack = [None]
+        else:
+            self.browse(None)
+
+    def pick_save(self, p: Path) -> None:
+        self.import_src = p
+        if metro_config.edition_save(self.data, self.cfg["edition"]).is_file():
+            self.sel["import_confirm"] = 1          # "Cancel" first: it replaces a save
+            self.goto("import_confirm")
+        else:
+            self.import_save()
+
+    def import_save(self) -> None:
+        try:
+            backup = metro_saveimport.import_save(self.data, self.cfg["edition"], self.import_src)
+            note = t("import.done_backup", path=short_path(backup, 1200, self)) if backup else t("import.done")
+        except metro_saveimport.SaveImportError as e:
+            note = str(e)
+        self.goto("play")
+        self.message = note
+
+    def draw_import_confirm(self, img):
+        th_ = self.theme
+        self._title(img, "IMPORT", "SAVE ", "DATA")
+        lines = [(ln, th_.text) for ln in self.wrap(t("import.confirm", name=metro_edition.short_name(self.cfg["edition"])), 19, 800)]
+        lines.append((short_path(self.import_src, 800, self), th_.dim))
+        self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
+        self._items(img, [(t("import.yes"), True), (t("import.no"), True)], self.sel["import_confirm"], y0=190 + 24 + len(lines) * 28 + 34, step=46)
+        self._footer(img)
 
     def browse_key(self, k: str) -> None:
         rows, i = self.browse_rows, self.sel["browse"]
@@ -458,7 +506,7 @@ class Ui:
                 if self.browse(d, self.browse_dir):
                     return
             if self.browse_dir is None:
-                self.goto("setup")
+                self.goto("play" if self.browse_saves else "setup")
             else:
                 self.browse(None)
         elif not rows:
@@ -473,6 +521,8 @@ class Ui:
             if p.is_dir():
                 if self.browse(p):
                     self.browse_stack.append(here)
+            elif self.browse_saves:
+                self.pick_save(p)
             else:
                 self.goto("setup")
                 self.set_iso(p)
@@ -502,7 +552,8 @@ class Ui:
         ready = self.ready_editions()
         more = any(e.supported and k not in ready for k, e in metro_edition.EDITIONS.items())
         other = [("other_disc", t("main.other_disc"))] if more else []
-        return rows + [("options", t("main.options")), ("open_data", t("main.open_data"))] + other + [("quit", t("main.quit"))]
+        save = [("import_save", t("main.import_save"))] if self.game_ready() else []
+        return rows + [("options", t("main.options")), ("open_data", t("main.open_data"))] + save + other + [("quit", t("main.quit"))]
 
     def theme_label(self, choice: str) -> str:
         return t("val." + choice) if choice != "system" else t("val.system") + " (" + t("val." + self.theme.name) + ")"
@@ -871,6 +922,13 @@ class Ui:
                     host.start_prepare(self.iso)
         elif s == "browse":
             self.browse_key(k)
+        elif s == "import_confirm":
+            if k in ("up", "down"):
+                self.sel[s] = 1 - self.sel[s]
+            elif k == "back" or (k == "ok" and self.sel[s] == 1):
+                self.goto("play")
+            elif k == "ok":
+                self.import_save()
         elif s == "loading":
             if k == "back":
                 self.cancel_flag = True
@@ -922,6 +980,11 @@ class Ui:
                 self.message = ""
                 if cur == "play":
                     host.launch()
+                elif cur == "import_save":
+                    if self.running:
+                        self.message = t("import.game_open")
+                    else:
+                        self.open_save_browser()
                 elif cur == "options":
                     self.sel["options"] = 0
                     self.model_was = self.cfg["tex_model"]
