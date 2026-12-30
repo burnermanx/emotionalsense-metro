@@ -225,6 +225,7 @@ git -C "$DL/pspdecrypt" checkout -q -f "$PSPDECRYPT_REV"
 
 rm -rf "$WORK/pspdecrypt"
 cp -a "$DL/pspdecrypt" "$WORK/pspdecrypt"
+git -C "$WORK/pspdecrypt" apply "$ROOT/packaging/pspdecrypt-savedata.patch"
 make -C "$WORK/pspdecrypt" -j"$JOBS" \
     CC="$CC" \
     CXX="$CXX" \
