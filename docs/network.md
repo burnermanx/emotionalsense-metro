@@ -2,8 +2,8 @@
 
 The game's own Network mode, for two players, on the local network or over the internet.
 
-**There is no public server yet.** On the local network you need no server. Online, someone has to run one
-([server/README.md](../server/README.md)). The Network is in the source and not yet in a release: 0.2.0 does not
+On the local network you need no server. Online, the game uses the project's public server, with no promise that
+it is always up, or one that you or a friend run ([server/README.md](../server/README.md)). The Network is in the source and not yet in a release: 0.2.0 does not
 have it.
 
 It is on by default, on PC and on Android. No socket is opened before you enter Network in the game's menu, and
@@ -78,7 +78,7 @@ RecompLauncher shows only **Rival lane** and **Response time**.
 
 ## Known limits
 
-- There is no public server, and the official server list is empty.
+- There is a single public server. When it is down, online play needs a server of your own.
 - **Nothing is encrypted.** Whoever is on the path, the server's owner included, can read and change a match. Play
   on a network and on a server you trust.
 - A match ends after 15 seconds of silence from the other side. Leaving the app on Android ends it too.
