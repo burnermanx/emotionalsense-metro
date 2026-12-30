@@ -70,9 +70,9 @@ static void move_events(uint32_t sp, int offset_ms) {
 }
 
 #ifdef METRO_FN_TRACK_MODE
-/* Keysounds with the music: the player's tracks become automatic ones (what the game's own debug autoplay does) and the Judge's
- * sound calls do nothing (the ScorePlayer's are in the same translation unit and do not come through here). The option is read
- * when a song sets its tracks up. */
+/* Keysounds with the music: the player's tracks become automatic ones (what the game's own debug autoplay does) and the sound
+ * calls of the player's side (the Judge's, and the press function) do nothing. The ScorePlayer's calls are in the same
+ * translation unit as their callees and do not come through here. The option is read when a song sets its tracks up. */
 static int g_music;
 
 void METRO_REAL(METRO_FN_TRACK_MODE)(void);
@@ -85,6 +85,11 @@ void METRO_WRAP(METRO_FN_TRACK_MODE)(void) {
 void METRO_REAL(METRO_FN_NOTE_SOUND)(void);
 void METRO_WRAP(METRO_FN_NOTE_SOUND)(void) {
     if (!g_music) METRO_REAL(METRO_FN_NOTE_SOUND)();
+}
+
+void METRO_REAL(METRO_FN_PRESS_SOUND)(void);
+void METRO_WRAP(METRO_FN_PRESS_SOUND)(void) {
+    if (!g_music) METRO_REAL(METRO_FN_PRESS_SOUND)();
 }
 
 void METRO_REAL(METRO_FN_NOTE_STOP)(void);

@@ -277,6 +277,7 @@
 #define METRO_FN_TRACK_MODE            0005DA20
 #define METRO_FN_NOTE_SOUND            0005DFFC
 #define METRO_FN_NOTE_STOP             0005DFB4
+#define METRO_FN_PRESS_SOUND           0005DB9C   /* (sp, track) the sound of the note under a press; only sound */
 #define METRO_FN_SCENE_STEP            00017FD4
 #define METRO_FN_HUD_SET_RECORD        000606E8
 #define METRO_FN_MEMSET                000FA700     /* guest memset(dst, val, n), hot in the load copies */

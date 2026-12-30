@@ -37,7 +37,9 @@ Teste determinístico em *Flea* 2B (`3.0x`, `14` notas iniciais pressionadas exa
 
 ## 5. Sons de nota e a opção `keysounds` (Rodada 117)
 - **Com offset diferente de 0**, os eventos de nota da música carregada são movidos por `-offset` logo depois de `ScorePlayer::Start` (`game/av_offset.h`, `metro_av_move_events`, pelo mapa de tempo): as trilhas automáticas voltam a soar junto com a BGM. Eventos de tempo e de fim não mudam; com offset positivo as notas do último tick ficam (fim da lista = fim da música). A lista original é devolvida antes do `Start` seguinte, e a raia do rival e o tributo continuam lendo por ela (`metro_chart_event`).
-- **`--keysounds music`** (`EMOTIONALSENSE_METRO_KEYSOUNDS`, `keysounds` no `launcher.json`): as trilhas do jogador passam de modo 1 para modo 2 (o `ScorePlayer` toca) e os pedidos de som e de parada feitos pelo `Judge` são ignorados. A opção é lida ao começar cada música; na calibração não vale. Na Black Square, o volume reduzido antes de acertar a nota verde vale também para esses sons, como para os automáticos.
+- **`--keysounds music`** (`EMOTIONALSENSE_METRO_KEYSOUNDS`, `keysounds` no `launcher.json`): as trilhas do jogador passam de modo 1 para modo 2 (o `ScorePlayer` toca) e os pedidos de som e de parada do lado do jogador (os do `Judge` e a função de toque, CE `0x0005DB9C`, BS `0x00077EF0`, que só toca o som) são ignorados. A opção é lida ao começar cada música; na calibração não vale. Na Black Square, o volume reduzido antes de acertar a nota verde vale também para esses sons, como para os automáticos.
+- **"Retry" com offset:** a lista de eventos volta à do disco antes de ser movida de novo (o jogo arredonda os ticks entre uma partida e outra).
+- **Pular a abertura da Black Square** (`--analog-intro skip`): o relógio vai para o ponto da música menos o offset (com offset positivo, o atraso ainda pendente no timer é zerado).
 
 
 ## Black Square (Round 33): `--audio-offset`

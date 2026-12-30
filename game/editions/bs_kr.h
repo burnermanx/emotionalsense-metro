@@ -98,6 +98,7 @@
 #define METRO_FN_TRACK_MODE            00077350
 #define METRO_FN_NOTE_SOUND            0007785C
 #define METRO_FN_NOTE_STOP             0007748C
+#define METRO_FN_PRESS_SOUND           00077EF0   /* (sp, track) the sound of the note under a press; only sound */
 
 /* ---- Profile unlock tables (Round 33; the profile struct is METRO_OPT_BASE = 0x001A9BC0, CE 0x0019D0A0, filled from SD.BIN) ----
  * Songs: same encoding as the CE (u16 ^ 0x5F67, bits 0..1 == 0 locked), same strides (song 180 = 6 modes * 3 charts * 10; the accessor

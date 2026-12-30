@@ -92,7 +92,7 @@ no pre-generated masks.
   | Game | `speed`, `fever`, `score`, `judgment`, `unlock_all`; Black Square: `key_match`, `green_notes`; Difficulty (+7) | `unlock_all`: restart |
   | Controls | `buttons`, `confirm`, `keymap`, `padmap` (not on Android), Control type (+6; CUSTOM only if the save has it) | lists and +6: yes; others: restart |
   | Video | `high_fps`, video upscaling, VRR, `tex_pack`, texture model, `tex_filter` | mostly restart |
-  | Audio | `audio_buf`, calibration, Sound output (+5) | buffer: restart |
+  | Audio | `keysounds`, `audio_buf`, calibration, Sound output (+5) | `keysounds`: next song; buffer: restart |
   | Network | `net_name`, `net_server`, `rival_lane`, `net_rtt` | yes |
   | General | Language (+8), Auto save (+0xB), check updates, restart, open launcher | language: restart |
 
