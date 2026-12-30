@@ -50,6 +50,9 @@ numbers): they become the release notes on GitHub. The technical list under
 - **New Network options:** your player name, your own server, the rival's lane and the response time.
 - Before you go online, the game shows a notice about your IP address. Online, only the server sees it.
 - How to play, who can play together and what has not been tested yet are in [docs/network.md](docs/network.md).
+- **Bring your save from a PSP or PPSSPP** (Linux and Windows): "Import a PSP/PPSSPP save" on the launcher's first
+  screen. The save you had is kept in `save-backups`.
+- **A PSP save copied by hand no longer gives a black screen:** the game keeps it aside as `SD.BIN.psp` and starts anew.
 
 ### Network: game
 
@@ -96,6 +99,15 @@ numbers): they become the release notes on GitHub. The technical list under
 
 - `docs/network.md` and `SECURITY.md`, with what to do if a server's key leaks.
 - Fuzzers for the network readers and the server, and the CI's Actions pinned by commit.
+
+### Added
+- `--import-save PATH --edition` and the PLAY row (`metro_saveimport.py`); `pspdecrypt --savedata`
+  (`packaging/pspdecrypt-savedata.patch`, cipher code from PPSSPP, GPL-2.0-or-later), applied by every build of
+  pspdecrypt and attached to releases.
+
+### Fixed
+- LOAD sets an encrypted PSP save (the game's buffer + 16 bytes) aside instead of loading it as data.
+
 
 ## [0.2.0] - 2026-12-26
 
