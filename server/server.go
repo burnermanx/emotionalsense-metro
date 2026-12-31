@@ -18,7 +18,7 @@ import (
 const (
 	maxSessions      = 1024
 	maxSessionsPerIP = 16
-	maxRoomsPerIP    = 4
+	maxRoomsPerIP    = 2
 	silence          = 15 * time.Second
 	kickBan          = 10 * time.Second
 	cookiePeriod     = 30 // seconds
@@ -96,7 +96,7 @@ type server struct {
 	seed                          maphash.Seed
 	hellos, badCodes              [ipSlots]bucket // by hash of the address: memory does not grow with spoofed ones
 	allHellos, allOpens, allCodes bucket
-	meets                         [ipSlots]bucket
+	meets, opens                  [ipSlots]bucket
 	knocks                        bucket
 
 	sent     int // bytes since the last tick
@@ -184,7 +184,9 @@ func (s *server) handle(p []byte, from netip.AddrPort, now time.Time) {
 	}
 	cost := 1.0
 	switch kind {
-	case kindList, kindServers:
+	case kindList: // the longest reply; the game asks every 3 s
+		cost = 10
+	case kindServers:
 		cost = 5
 	case kindMeet:
 		cost = 2
@@ -232,7 +234,8 @@ func (s *server) open(from netip.AddrPort, nonce, body []byte, now time.Time) {
 		s.drops.auth++
 		return
 	}
-	if !s.allOpens.take(now, 2000, 2000, 1) {
+	// per address first, so that one sender cannot use up what is for everybody
+	if !s.opens[s.slot(from.Addr())].take(now, 10, 20, 1) || !s.allOpens.take(now, 2000, 2000, 1) {
 		s.drops.rate++
 		return
 	}

@@ -312,7 +312,7 @@ func (s *server) meshPeer(nonce, body, p []byte, from netip.AddrPort, now time.T
 		s.drops.auth++
 		return
 	}
-	if !m.peers.take(now, 20, 20, 1) {
+	if !s.opens[s.slot(from.Addr())].take(now, 10, 20, 1) || !m.peers.take(now, 200, 200, 1) {
 		return
 	}
 	if !verifySigned(p, pub, noKey[:]) {

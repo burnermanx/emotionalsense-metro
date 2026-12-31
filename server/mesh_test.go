@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	mrand "math/rand/v2"
 	"net/netip"
@@ -1014,6 +1015,53 @@ func TestMeshProgram(t *testing.T) {
 			if strings.Contains(log, s) {
 				t.Errorf("log of %d carries %q", i, s)
 			}
+		}
+	}
+}
+
+// Forged PEERs from one address must not keep two servers from linking.
+func TestPeerFlood(t *testing.T) {
+	{
+		w := newNetwork(t, nth(1), nth(2))
+		// the attacker has a cookie of each server and their public keys; its signature is garbage
+		m := node4(40, 0, 0, 1)
+		w.servers = map[netip.AddrPort]*server{}
+		w.start(nth(1))
+		w.stop(nth(1))
+		s1, s2 := w.start(nth(1)), (*server)(nil)
+		forge := func(s *server, other netip.AddrPort) []byte {
+			nonce := nonceOf(5)
+			pub := pubAt(other)
+			body := append(bytes.Clone(s.cookie(m, nonce, w.now.Unix()/cookiePeriod)), pub[:]...)
+			body = binary.LittleEndian.AppendUint16(body, meshVersion)
+			return packet(kindPeer, nonce, append(body, make([]byte, 64)...))
+		}
+		// 2000 forged PEERs a second against a refill of 20: a real one finds a token once in 100 times.
+		// The harness has steps of 100 ms, so the bucket is emptied, by forged packets, before 99 % of the deliveries.
+		w.cut = func(from, to netip.AddrPort) bool {
+			if w.rng.IntN(100) > 0 {
+				for range 25 {
+					s1.handle(forge(s1, nth(2)), m, w.now)
+					if s2 != nil {
+						s2.handle(forge(s2, nth(1)), m, w.now)
+					}
+				}
+			}
+			return false
+		}
+		flood := func() {}
+		w.run(5*time.Second, flood)
+		s2 = w.start(nth(2))
+		at := time.Duration(-1)
+		for i := range 600 {
+			w.run(time.Second, flood)
+			if w.activeAt(nth(1)) == 1 && w.activeAt(nth(2)) == 1 {
+				at = time.Duration(i+1) * time.Second
+				break
+			}
+		}
+		if at < 0 || at > 10*time.Second {
+			t.Errorf("linked after %v (-1ns: not in 10 min)", at)
 		}
 	}
 }

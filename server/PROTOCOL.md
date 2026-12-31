@@ -83,13 +83,13 @@ Above a rate limit a packet is dropped without a reply.
 | Limit | Value |
 |---|---|
 | Sessions | 1024 in all, 16 per IP |
-| Rooms | `METRO_MAX_ROOMS`, 4 per IP |
+| Rooms | `METRO_MAX_ROOMS`, 2 per IP |
 | `METRO_BLOCK` | IPs or CIDRs, players and servers, mesh on or off: nothing from them is read |
 | Outgoing bandwidth | `METRO_MAX_KBPS`. Above it, on average, **new rooms are refused** (reason 4); matches are not cut |
 | HELLO | 10/s per IP (burst 20), 2000/s in all |
-| OPEN | 2000/s in all, counted after the cookie |
+| OPEN | 10/s per IP (burst 20), 2000/s in all, counted after the cookie |
 | DATA, per session | 240/s (burst 240) and 32 KiB/s of datagram (burst 64 KiB) |
-| Other types, per session | 10/s (burst 20); LIST and SERVERS cost 5, MEET costs 2 |
+| Other types, per session | 10/s (burst 20); LIST costs 10, SERVERS 5, MEET 2 |
 | MEET passed on to another server | 2/s per IP (burst 4) |
 | Wrong code | 5 per IP, 1 back every 12 s, and 200/s in all. With none left, every ENTER by code is refused |
 | After a KICK | the removed IP cannot return to that room for 10 s (reason 3) |
@@ -168,7 +168,7 @@ pass too.
 | Rooms per neighbour | 64, the first received |
 | Packets from a neighbour | 10/s (burst 20) |
 | PEERS accepted | 1 every 30 s per neighbour |
-| PEER | 20/s in all |
+| PEER | 10/s per IP (burst 20, shared with OPEN), 200/s in all |
 | HELLO sent | 5/s in all: the most anyone can make a server send to third parties, with the KNOCK below |
 | KNOCK sent | 5/s in all (burst 5) |
 | INTRO sent | 5/s to one neighbour |

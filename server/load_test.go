@@ -28,7 +28,7 @@ type tally struct {
 }
 
 // TestLoad plays -matches matches on a server over loopback, four players to an address: the
-// server's limits are 4 rooms and 16 sessions per address.
+// server's limits are 2 rooms and 16 sessions per address.
 func TestLoad(t *testing.T) {
 	if *target == "" {
 		t.Skip("no -target")
