@@ -33,6 +33,8 @@
 /* The game's own OPTION values, one byte each (+1 gear, +2 combo, +3 Fever style, +5 sound, +6 control, +7 difficulty, +8 language,
  * +0xB auto save): in RAM, and the same block inside its SD.BIN. */
 #define METRO_OPT_BYTES            0x001AC074u
+/* A word (a heap pointer) that differs from its title value while the game's OPTION screen is up (the title object does not change). */
+#define METRO_OPTION_MARK          0x001A9184u
 #define METRO_SD_FILE              "ms/PSP/SAVEDATA/ULKS46189/SD.BIN"
 #define METRO_SD_AT                9396
 #define METRO_SD_SIZE              12900

@@ -77,11 +77,22 @@ no pre-generated masks.
   byte `+0xB7` = 1 (`game/editions/ce_kr.h`). After START the same scene draws the mode list (byte 0): cancel there goes back to the
   title by itself and is left alone. (Measured by dumping the object every 10 vblanks across title, carousel and mode list; the only
   other word that changes is the carousel's index.) 20 steady reads are needed before a press counts.
-- **Options screen:** START or confirm on **OPTION** in the title carousel (entry `METRO_TITLE_ITEM_LINK - 3`) opens our screen in
-  place of the game's own, which never gets the button; the Android options button opens the same screen. It is a drawing of ours
-  in the colours of each edition (no art of the game). Three columns: category, option, values. Up/Down wrap; Right or confirm goes
-  in and chooses; cancel (or Left, in the middle and right columns) goes back one level; cancel or Esc on the categories, or
-  confirm on **Exit**, closes. Up to 8 rows show, with scroll.
+- **Options screen:** START or confirm on **OPTION** in the title carousel (entry `METRO_TITLE_ITEM_LINK - 3`) reaches the game,
+  which opens its own OPTION screen, and ours is drawn over it, on black, from the first frame the game could show it. The
+  Android options button turns the carousel to OPTION first and does the same. It is a drawing of ours in the colours of each
+  edition (no art of the game). Three columns: category, option, values. The third column is empty while the cursor is on the
+  categories. Up/Down wrap; Right or confirm goes in and chooses; cancel (or Left, in the middle and right columns) goes back one
+  level; cancel or Esc on the categories, or confirm on **Exit**, closes. Up to 8 rows show, with scroll.
+- **Under our screen** (`cover_filter` in `game/dialog.c`): the game gets no button. When ours closes (and no box or list of ours
+  is left) the game gets cancel until its OPTION closes, and the screen stays black until 8 game frames after that: the game
+  still presents OPTION for 6 (Black Square) or 7 (Clazziquai) frames after it has left it. It leaves with its own return to
+  the title. "OPTION is up" is told by the word `METRO_OPTION_MARK` of the title object (`game/editions/*.h`), which differs from
+  its title value while OPTION is open; an edition without that address opens our screen in place of the game's, as before.
+  The game's bytes changed on our screen reach RAM only after that: on leaving, the game's OPTION saves its whole block to
+  `SD.BIN` if a byte differs from what it had on entry, and with `unlock_all` the block in RAM holds the unlock. So only the bytes
+  the player changed are written, by us (`game/sdbin.c`).
+  Calibration leaves OPTION first. If OPTION does not open, or does not close (the log says which), the buttons go back to
+  the game, uncovered.
 - **SELECT on the title** takes the carousel to OPTION with the game's own Left and Right (any button of the player's stops it). The title's corner says "Press [SELECT] for options".
   The first time, a box says the options are there now; the marker is the file `options_note_seen` beside `launcher.json` (not a
   key in it: the launcher drops the keys it does not know).

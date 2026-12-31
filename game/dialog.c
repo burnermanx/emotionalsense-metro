@@ -54,6 +54,7 @@ int metro_switch_request(void) { return g_switch_req; }
 #include <SDL_keyboard.h>
 
 #include <math.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -194,6 +195,18 @@ static atomic_int g_code;                /* the room code banner: 0 none, else a
 static char g_code_text[16];
 static uint64_t g_goto_vb;             /* SELECT on the title: taking the carousel to OPTION since this vblank + 1 */
 static int g_moved_seen;
+/* The game's own OPTION runs under our screen, so its music and its way back to the title stay (editions with METRO_OPTION_MARK).
+ * The game gets the button that opens it and, once ours is done, its cancel: nothing else. The frame is black whenever ours has
+ * nothing over it. BACK: the game is on the title again but still draws its OPTION for a few frames (6 on Black Square, 7 on
+ * Clazziquai), so black stays. STUCK: the game did not come back by itself; it gets the pad and is shown until it does. */
+#define COVER_BACK_FRAMES 8
+enum { COVER_OFF, COVER_ENTER, COVER_IN, COVER_LEAVE, COVER_BACK, COVER_STUCK };
+static atomic_int g_cover;
+static uint32_t g_cover_mark, g_cover_press;
+static uint64_t g_cover_vb;
+static int g_cover_frames;             /* game frames read in BACK */
+static int g_cover_cal;                /* calibration was chosen: it opens once the game is back on the title */
+static int g_goto_open;                /* g_goto_vb ends by opening OPTION (the options button) */
 static int title_reads, prev_cancel, prev_dir, prev_confirm, prev_select, prev_ok, hold_mask, prev_sw, prev_l;
 static const char *g_seed[NOPT];
 static char g_root[1100];
@@ -326,8 +339,18 @@ static void update_poll(void) {
  * dialog has been open they stay as the player left them */
 static void sd_path(char *out, size_t n) { snprintf(out, n, "%s/%s", psp_io_root(), METRO_SD_FILE); }
 
+/* The game's bytes changed under its own OPTION reach RAM only after it has closed: on leaving, it saves its whole block to
+ * SD.BIN when a byte differs from what it had on entry, and that block holds what unlock_all opened in RAM only. */
+static uint8_t g_late[ES_SDBIN_N];
+static uint32_t g_late_mask;
+
+static void late_flush(void) {
+    for (int i = 0; i < ES_SDBIN_N; i++) if (g_late_mask >> i & 1u) psp_write8(METRO_OPT_BYTES + (uint32_t)i, g_late[i]);
+    g_late_mask = 0;
+}
+
 static void open_options(void) {
-    for (int i = 0; i < ES_SDBIN_N; i++) g_orig[i] = psp_read8(METRO_OPT_BYTES + (uint32_t)i);
+    for (int i = 0; i < ES_SDBIN_N; i++) g_orig[i] = g_late_mask >> i & 1u ? g_late[i] : psp_read8(METRO_OPT_BYTES + (uint32_t)i);
     char path[1100];
     sd_path(path, sizeof path);
     es_sdbin_open(&g_sd, path, METRO_SD_AT, METRO_SD_SIZE, g_orig);
@@ -386,7 +409,8 @@ static void opt_set(int o, int i) {
     g_val[o] = i;
     if (d->off) {
         g_orig[d->off] = (uint8_t)i;
-        psp_write8(METRO_OPT_BYTES + (uint32_t)d->off, (uint8_t)i);
+        if (atomic_load(&g_cover) == COVER_OFF) psp_write8(METRO_OPT_BYTES + (uint32_t)d->off, (uint8_t)i);
+        else { g_late[d->off] = (uint8_t)i; g_late_mask |= 1u << d->off; }
         psp_log("options: game value +%d = %d\n", d->off, i);
         return;
     }
@@ -506,6 +530,16 @@ static int on_title(void) {
     const uint32_t app = psp_read32(METRO_APP_PTR);
     if (app < 0x08000000u || app >= 0x0A000000u) return 0;
     return psp_read32(app) == METRO_TITLE_CLASS && psp_read8(app + METRO_TITLE_FLAG_OFF) == 1u;
+}
+
+static uint32_t cover_start(uint32_t press) {
+    g_cover_mark = psp_read32(METRO_OPTION_MARK);
+    g_cover_press = press;
+    g_cover_vb = psp_display_vblanks();
+    atomic_store(&g_cover, COVER_ENTER);
+    atomic_store(&g_on_title, 0);
+    psp_log("options: opening the game's OPTION under ours at vblank %llu\n", (unsigned long long)g_cover_vb);
+    return press;
 }
 
 static void open_dialog(int restart) {
@@ -724,7 +758,8 @@ static uint32_t dialog_filter(uint32_t btns) {
             } else if (!enter) {
             } else if (!strcmp(d->key, "calibrate_av")) {
                 screen_hide();
-                metro_calibrate_open(0);
+                if (atomic_load(&g_cover)) g_cover_cal = 1;
+                else metro_calibrate_open(0);
             } else if (!strcmp(d->key, "keymap") || !strcmp(d->key, "padmap")) {
                 const int pad = d->key[0] == 'p';
                 g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = 0; g_kb_wait = 1;
@@ -850,25 +885,32 @@ static uint32_t dialog_filter(uint32_t btns) {
             btns &= ~(uint32_t)PAD_RT;
         }
 #ifdef METRO_TITLE_ITEM_LINK
-        /* OPTION is the carousel's entry before Link Disc: START or confirm on it opens our screen, and the game never gets the
-         * button, so its own screen never opens */
+        /* OPTION is the carousel's entry before Link Disc: START or confirm on it opens our screen over the game's own
+         * (cover_start; without METRO_OPTION_MARK the game never gets the button and its screen never opens) */
         const int ok = (btns & (PAD_START | PAD_CONFIRM)) != 0;
         /* SELECT, which opened the options before, takes the carousel to OPTION with the game's own left and right */
         if (title && !g_fade_out_vb) {
             const uint64_t vb = psp_display_vblanks() + 1;
-            if (sel && !prev_select && title_reads >= ARM_FRAMES) { g_goto_vb = vb; psp_log("title: SELECT, to OPTION\n"); }
+            if (sel && !prev_select && title_reads >= ARM_FRAMES) { g_goto_vb = vb; g_goto_open = 0; psp_log("title: SELECT, to OPTION\n"); }
+            if (METRO_OPTION_MARK && atomic_exchange(&g_opt_req, 0)) { g_goto_vb = vb; g_goto_open = 1; }
             if (g_goto_vb) {
                 const uint32_t item = psp_read32(psp_read32(METRO_APP_PTR) + METRO_TITLE_ITEM_OFF);
                 const int d = (((int)(METRO_TITLE_ITEM_LINK - 3u) - (int)item) / 3 + 7) % 7;   /* seven entries, wrapping */
                 if (ok || cancel || (btns & (PAD_LEFT | PAD_RIGHT)) || vb - g_goto_vb > 300) g_goto_vb = 0;   /* the player's */
-                else if (!d) { g_goto_vb = 0; moved_note(); }
+                else if (!d && !g_goto_open) { g_goto_vb = 0; moved_note(); }
+                else if (!d) {   /* late in a turn's slot: the carousel has stopped */
+                    if ((vb - g_goto_vb) % 24 >= 20) { g_goto_vb = 0; return cover_start(0x0008u); }
+                }
                 else if ((vb - g_goto_vb) % 24 < 4) btns |= d <= 3 ? PAD_RIGHT : PAD_LEFT;
             }
             btns &= ~(uint32_t)PAD_SELECT;
         } else g_goto_vb = 0;
         prev_select = sel;
         if (title && !g_fade_out_vb && psp_read32(psp_read32(METRO_APP_PTR) + METRO_TITLE_ITEM_OFF) == METRO_TITLE_ITEM_LINK - 3u) {
-            if (ok && !prev_ok && title_reads >= ARM_FRAMES) atomic_store(&g_opt_req, 1);
+            if (ok && !prev_ok && title_reads >= ARM_FRAMES) {
+                if (METRO_OPTION_MARK) { prev_ok = ok; return cover_start(btns & (PAD_START | PAD_CONFIRM)); }
+                atomic_store(&g_opt_req, 1);
+            }
             btns &= ~(uint32_t)(PAD_START | PAD_CONFIRM);
         }
         prev_ok = ok;
@@ -928,6 +970,57 @@ static uint32_t dialog_filter(uint32_t btns) {
         hold_mask = (int)btns;
     }
     return 0;
+}
+
+static uint32_t cover_filter(uint32_t btns) {
+    const int st = atomic_load(&g_cover);
+    if (st == COVER_OFF) return dialog_filter(btns);
+    const uint64_t vb = psp_display_vblanks();
+    if (st == COVER_IN) {
+        const uint32_t v = dialog_filter(btns);
+        if (!atomic_load(&g_opt_open) && !atomic_load(&g_open) && !atomic_load(&g_upd) && !atomic_load(&g_note) &&
+            !atomic_load(&g_menu) && !g_fade_out_vb) {
+            g_cover_vb = vb;
+            atomic_store(&g_cover, COVER_LEAVE);
+        }
+        return v;
+    }
+    if (st != COVER_STUCK) psp_window_take_escape();   /* an Esc now must not open the quit box later */
+    const int back = psp_read32(METRO_OPTION_MARK) == g_cover_mark;
+    const uint64_t t = vb - g_cover_vb;
+    if (st == COVER_ENTER) {
+        if (!back) {
+            open_options();
+            atomic_store(&g_cover, COVER_IN);
+            prev_dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
+            prev_select = (btns & PAD_SELECT) != 0;
+            prev_cancel = (btns & PAD_CANCEL) != 0;
+            prev_confirm = (btns & PAD_CONFIRM) != 0;
+            return 0;
+        }
+        if (t > 120) { atomic_store(&g_cover, COVER_OFF); psp_log("options: the game's OPTION did not open\n"); }
+        return t < 8 ? g_cover_press : 0;
+    }
+    if (st == COVER_BACK) {
+        if (vb == g_cover_vb || (g_cover_vb = vb, ++g_cover_frames < COVER_BACK_FRAMES)) return 0;
+    } else if (back && st != COVER_STUCK) {
+        g_cover_vb = vb;
+        g_cover_frames = 0;
+        atomic_store(&g_cover, COVER_BACK);
+        return 0;
+    }
+    if (st == COVER_BACK || back || psp_read32(METRO_SCENE_WORD) != METRO_SCENE_TITLE) {
+        atomic_store(&g_cover, COVER_OFF);
+        late_flush();
+        title_reads = 0;
+        hold_mask = (int)btns;
+        psp_log("options: back on the title at vblank %llu\n", (unsigned long long)vb);
+        if (g_cover_cal) { g_cover_cal = 0; metro_calibrate_open(0); }
+        return 0;
+    }
+    if (st == COVER_LEAVE && t > 600) { atomic_store(&g_cover, COVER_STUCK); late_flush(); psp_log("options: the game's OPTION did not close\n"); }
+    if (st == COVER_STUCK) return btns;
+    return t % 24 >= 4 && t % 24 < 8 ? PAD_CANCEL : 0;   /* again until it leaves: one is ignored while it fades in */
 }
 
 /* ---- drawing ------------------------------------------------------------------------------------------------------
@@ -1083,9 +1176,12 @@ static void draw_update(uint32_t *px, int w, int h) {
 
 /* the key or the button of action i, as the open list shows it */
 static void list_name(int i, char *nm, size_t n) {
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;   /* SDL answers in a shared buffer; the options worker asks too */
+    pthread_mutex_lock(&mu);
     if (atomic_load(&g_kb) == 2) psp_window_pad_button_name(psp_window_action_name(i), nm, n);
     else psp_window_key_name(psp_window_action_name(i), nm, n);
     if (atomic_load(&g_kb) != 2 && i == KB_ACTIONS - 1 && strstr(nm, " Shift")) snprintf(nm, n, "Shift");      /* the spin: either one */
+    pthread_mutex_unlock(&mu);
 }
 
 /* a key's name, short enough for a box of the diagram */
@@ -1273,7 +1369,8 @@ static void draw_options(uint32_t *px, int w, int h) {
     if (g_top + SCREEN_ROWS < g_nvis) draw_tri(px, w, h, 217.0f * S, 208.0f * S, 3.5f * S, -1, 0x909090);
 
     const int o = g_cat != CAT_EXIT && g_nvis ? g_vis[g_row] : -1;
-    if (o >= 0 && k_opt[o].n == 1) row_value(px, w, h, o, 332.0f, ROW_CY(0), 138.0f, SCR_VALUE, g_col ? 1.0f : 0.6f, S);
+    if (!g_col) {}                      /* the third column stays empty while the cursor is on the categories */
+    else if (o >= 0 && k_opt[o].n == 1) row_value(px, w, h, o, 332.0f, ROW_CY(0), 138.0f, SCR_VALUE, 1.0f, S);
     else if (o >= 0) for (int v = 0; v < opt_n(o); v++) {
         const float cy = ROW_CY(v), a = g_col == 2 || (g_col == 1 && v == g_val[o]) ? 1.0f : 0.6f;
         if (g_col == 2 && v == g_vsel) fill_box(px, w, h, 318.0f * S, (cy - 8.5f) * S, 472.0f * S, (cy + 8.5f) * S, SEL_BAR, 1.0f);
@@ -1609,6 +1706,97 @@ static void draw_note(uint32_t *px, int w, int h) {
     text_c(px, w, h, "OK", 1, 18.0f, S, cx, top + 111.5f * S, DLG_ON, 1.0f);
 }
 
+/* ---- the options screen off the present thread -------------------------------------------------------------------
+ * Drawing the whole screen takes tens of ms and stalled the presented frames at every key press, so a worker draws it into
+ * a back buffer while the present thread keeps copying the previous one. dialog_gen (present thread, before the overlay)
+ * asks for the redraw and swaps, so both overlay passes of a frame see the same picture. The first frame, and a caller
+ * with no generation function, draw in place. Only the screens that cover the whole frame come here (not the text entry). */
+static void draw_screen(uint32_t *px, int w, int h) {
+    if (atomic_load(&g_kb)) draw_keyboard(px, w, h);
+    else draw_options(px, w, h);
+}
+
+static uint32_t *g_front, *g_back;
+static uint64_t g_front_hash, g_back_hash, g_opt_hash, g_bg_serial;
+static int g_bg_w, g_bg_h, g_front_ok, g_bg_live;      /* present thread only (w, h are read by the worker while it owns the back) */
+static atomic_int g_bg_state;                          /* 0 idle, 1 the worker owns the back buffer, 2 it is drawn */
+static atomic_int g_bg_quit;
+static pthread_t g_bg_th;
+static int g_bg_started;
+static pthread_mutex_t g_bg_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_bg_cv = PTHREAD_COND_INITIALIZER;
+
+static void *opt_worker(void *arg) {
+    (void)arg;
+    for (;;) {
+        pthread_mutex_lock(&g_bg_mu);
+        while (atomic_load(&g_bg_state) != 1 && !atomic_load(&g_bg_quit)) pthread_cond_wait(&g_bg_cv, &g_bg_mu);
+        pthread_mutex_unlock(&g_bg_mu);
+        if (atomic_load(&g_bg_quit)) return NULL;
+        draw_screen(g_back, g_bg_w, g_bg_h);
+        atomic_store(&g_bg_state, 2);
+    }
+}
+
+/* takes a finished picture and asks for the next; returns the number of the one in front */
+static uint64_t opt_bg_step(uint64_t hash) {
+    g_bg_live = 1;
+    g_opt_hash = hash;
+    if (atomic_load(&g_bg_state) == 2) {
+        uint32_t *t = g_front; g_front = g_back; g_back = t;
+        g_front_hash = g_back_hash;
+        g_bg_serial++;
+        atomic_store(&g_bg_state, 0);
+    }
+    if (g_front_ok && g_front_hash != hash && atomic_load(&g_bg_state) == 0) {
+        if (!g_bg_started) {
+            if (pthread_create(&g_bg_th, NULL, opt_worker, NULL) != 0) { g_front_ok = g_bg_live = 0; return g_bg_serial; }
+            g_bg_started = 1;
+        }
+        g_back_hash = hash;
+        pthread_mutex_lock(&g_bg_mu);
+        atomic_store(&g_bg_state, 1);
+        pthread_cond_signal(&g_bg_cv);
+        pthread_mutex_unlock(&g_bg_mu);
+    }
+    return g_bg_serial;
+}
+
+static void opt_screen(uint32_t *px, int w, int h) {
+    const size_t len = (size_t)w * (size_t)h * 4u;
+    if (!g_bg_live || !g_front_ok || w != g_bg_w || h != g_bg_h) {
+        if (!g_bg_live || atomic_load(&g_bg_state) == 1) { draw_screen(px, w, h); return; }
+        if (w != g_bg_w || h != g_bg_h) {
+            free(g_front); free(g_back);
+            g_front = malloc(len); g_back = malloc(len);
+            g_bg_w = g_bg_h = 0;
+            if (!g_front || !g_back) { draw_screen(px, w, h); return; }
+            g_bg_w = w; g_bg_h = h;
+        }
+        draw_screen(g_front, w, h);
+        g_front_hash = g_opt_hash; g_front_ok = 1;
+        atomic_store(&g_bg_state, 0);                  /* a finished back buffer is older than this */
+    }
+    memcpy(px, g_front, len);
+}
+
+/* Before the shell unloads the game's library: the worker must not outlive its code. The present thread has stopped. */
+void metro_dialog_shutdown(void) {
+    if (g_bg_started) {
+        pthread_mutex_lock(&g_bg_mu);
+        atomic_store(&g_bg_quit, 1);
+        pthread_cond_signal(&g_bg_cv);
+        pthread_mutex_unlock(&g_bg_mu);
+        pthread_join(g_bg_th, NULL);
+        g_bg_started = 0;
+    }
+    free(g_front); free(g_back);
+    g_front = g_back = NULL;
+    g_bg_w = g_bg_h = g_front_ok = g_bg_live = 0;
+    atomic_store(&g_bg_quit, 0);
+    atomic_store(&g_bg_state, 0);
+}
+
 static int dialog_draw(uint32_t *px, int w, int h) {
     if (metro_calibrate_active()) return 0;
     if (metro_skip_active() || metro_linkdisc_driving()) {   /* the opening, and the menus on the way to the Link Disc, are never seen */
@@ -1620,7 +1808,7 @@ static int dialog_draw(uint32_t *px, int w, int h) {
         return 1;
     }
     if (atomic_load(&g_upd)) { draw_update(px, w, h); return 1; }
-    if (atomic_load(&g_opt_open)) { if (atomic_load(&g_edit)) draw_edit(px, w, h); else if (atomic_load(&g_kb)) draw_keyboard(px, w, h); else draw_options(px, w, h); return 1; }
+    if (atomic_load(&g_opt_open)) { if (atomic_load(&g_edit)) draw_edit(px, w, h); else opt_screen(px, w, h); return 1; }
     if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
     if (atomic_load(&g_note)) { draw_note(px, w, h); return 1; }
     if (atomic_load(&g_menu)) { draw_menu(px, w, h); return 1; }
@@ -1636,7 +1824,10 @@ static int dialog_draw(uint32_t *px, int w, int h) {
 
 static int dialog_overlay(uint32_t *px, int w, int h) {
     if (metro_calibrate_active()) return 0;
-    const int drew = dialog_draw(px, w, h);
+    const int st = atomic_load(&g_cover), covered = st != COVER_OFF && st != COVER_STUCK;
+    if (covered && (!atomic_load(&g_opt_open) || atomic_load(&g_edit)))   /* the options screen fills the frame by itself */
+        for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) px[i] = 0xFF000000u;
+    const int drew = dialog_draw(px, w, h) || covered;
     const float a = metro_skip_active() ? 0.0f : fade_alpha();
     if (a <= 0.0f) return drew;
     const uint32_t k = (uint32_t)((1.0f - a) * 256.0f);
@@ -1653,22 +1844,26 @@ static uint64_t dialog_gen_base(void);
 static uint64_t dialog_gen(void) {
     if (metro_calibrate_active()) return 0;
     const float a = metro_skip_active() ? 0.0f : fade_alpha();
-    const uint64_t g = dialog_gen_base();
+    uint64_t g = dialog_gen_base();
+    const int st = atomic_load(&g_cover);
+    if (st != COVER_OFF && st != COVER_STUCK) g = mix(g ? g : 0x57D7ull, (uint64_t)st) | 1u;
     return a > 0.0f ? mix(g ? g : 0xFADEull, (uint64_t)(a * 255.0f)) | 1u : g;
 }
 static uint64_t dialog_gen_base(void) {
     if (metro_calibrate_active()) return 0;
     if (metro_skip_active()) return 0x5C1F5C1Full;
     if (metro_linkdisc_driving()) return 0x11FC11FCull;
-    if (atomic_load(&g_note)) return 0x107E0000ull | (uint64_t)atomic_load(&g_note);
-    if (atomic_load(&g_menu)) {
+    const int upd = atomic_load(&g_upd), opt = atomic_load(&g_opt_open);
+    if (!opt || atomic_load(&g_edit)) g_front_ok = 0;   /* text entry changes what the hash does not cover (name, server) */
+    if (!upd && !opt && atomic_load(&g_note)) return 0x107E0000ull | (uint64_t)atomic_load(&g_note);
+    if (!upd && !opt && atomic_load(&g_menu)) {
         uint64_t m = 0x3E700000ull | (uint64_t)atomic_load(&g_menu) << 4 | (uint64_t)atomic_load(&g_menu_sel) << 1;
         for (int i = 0; atomic_load(&g_menu) == METRO_MENU_CODE && i < CODE_CELLS; i++) m = mix(m, (uint64_t)(unsigned char)g_entry.c[i] << 4 | (uint64_t)g_entry.pos);
         return m | 1u;
     }
-    if (atomic_load(&g_on_link)) return mix(0x11FCull, (uint64_t)(unsigned)metro_buttons_effective_style() << 1 | (uint64_t)metro_buttons_swap_now()) | 1u;
-    if (atomic_load(&g_upd)) return 0x0DA7E000ull | (uint64_t)atomic_load(&g_upd) << 4 | (uint64_t)atomic_load(&g_sel) << 1 | 1u;
-    const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
+    if (!upd && !opt && atomic_load(&g_on_link)) return mix(0x11FCull, (uint64_t)(unsigned)metro_buttons_effective_style() << 1 | (uint64_t)metro_buttons_swap_now()) | 1u;
+    if (upd) return 0x0DA7E000ull | (uint64_t)atomic_load(&g_upd) << 4 | (uint64_t)atomic_load(&g_sel) << 1 | 1u;
+    const int open = atomic_load(&g_open), title = atomic_load(&g_on_title);
     if (!opt && !open && !title) {
         const int code = atomic_load(&g_code), ms = atomic_load(&g_rtt_ms);
         const int disc = atomic_load(&g_disc_note);
@@ -1693,6 +1888,7 @@ static uint64_t dialog_gen_base(void) {
                 for (const char *c = nm; *c; c++) h = mix(h, (unsigned char)*c);
             }
         }
+        if (!atomic_load(&g_edit)) return mix(0x0B6ull, opt_bg_step(h)) | 1u;   /* changes when the worker's picture does */
     } else if (open) h = mix(h, (uint64_t)atomic_load(&g_sel) | (uint64_t)g_restart << 1);
     else h = mix(h, (uint64_t)(unsigned)metro_buttons_effective_style());
     return h | 1u;
@@ -1709,6 +1905,7 @@ void metro_dialog_init(const char *root) {
     atomic_store(&g_edit, 0); g_edit_bad = 0;
     atomic_store(&g_kb, 0); g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = g_kb_wait = 0;
     psp_window_capture(0); psp_window_pad_capture(0);
+    atomic_store(&g_cover, COVER_OFF); g_cover_cal = g_goto_open = 0; g_late_mask = 0;
     g_restart = 0; g_enabled = 1; g_col = g_cat = g_row = g_top = g_vsel = g_custom = 0; g_nvis = 0; memset(g_vis, 0, sizeof g_vis);
     g_launcher_row = 0;
     memset(g_val, 0, sizeof g_val); memset(g_run, 0, sizeof g_run); memset(g_seed, 0, sizeof g_seed);
@@ -1734,12 +1931,13 @@ void metro_dialog_init(const char *root) {
     const char *e = getenv("EMOTIONALSENSE_METRO_EXIT_DIALOG");
     if (e && !strcmp(e, "0")) g_enabled = 0;
     { const char *b = getenv("EMOTIONALSENSE_LAUNCHER_BACK"); g_launcher_row = b && !strcmp(b, "1"); }
-    psp_ctrl_set_filter(dialog_filter);
+    psp_ctrl_set_filter(cover_filter);
     metro_overlay_add(dialog_overlay, dialog_gen);
     psp_log("dialog: %s, launcher rows %s\n", g_enabled ? "on" : "off", g_launcher_row ? "on" : "off");
 }
 #else /* edition without the options box (needs the title scene object) */
 void metro_dialog_init(const char *root) { (void)root; }
+void metro_dialog_shutdown(void) {}
 void metro_dialog_seed(const char *key, const char *val) { (void)key; (void)val; }
 int metro_dialog_exit_code(void) { return 0; }
 int metro_dialog_on_title(void) { return 0; }
