@@ -37,7 +37,7 @@ if not body:
     body = "### Changed\n\n- (nothing recorded yet)\n"
 section = f"## [{version}] - {today}\n\n{body}\n\n"
 if m:
-    text = text[:m.end()] + section + text[m.end():]
+    text = text[:m.start(1)] + "\n" + section + text[m.end():]
 else:
     text = text.rstrip("\n") + "\n\n" + section
 open("CHANGELOG.md", "w", encoding="utf-8").write(text)
