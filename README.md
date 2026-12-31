@@ -189,7 +189,7 @@ The Android build does not include the AI texture pack.
 ## Network
 
 The game's Network mode works for two players, on the local network or online through a server that you or a
-friend run. The project runs one public server, with no promise that it is always up. The mode is in the source but not yet in a release. Who can
+friend run. The project runs one public server, with no promise that it is always up. Who can
 play together, how to set it up, who sees your IP address and what has not been tested:
 [`docs/network.md`](docs/network.md). To report a security problem: [`SECURITY.md`](SECURITY.md).
 

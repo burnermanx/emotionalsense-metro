@@ -8,7 +8,7 @@ Do not open a public issue with the details.
 
 ## What is covered
 
-Only the latest release. The Network mode and its server are not in a release yet: 0.2.0 has neither.
+Only the latest release.
 
 ## Known limits
 

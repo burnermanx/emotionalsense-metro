@@ -3,8 +3,7 @@
 The game's own Network mode, for two players, on the local network or over the internet.
 
 On the local network you need no server. Online, the game uses the project's public server, with no promise that
-it is always up, or one that you or a friend run ([server/README.md](../server/README.md)). The Network is in the source and not yet in a release: 0.2.0 does not
-have it.
+it is always up, or one that you or a friend run ([server/README.md](../server/README.md)). The Network came with 0.3.0.
 
 It is on by default, on PC and on Android. No socket is opened before you enter Network in the game's menu, and
 they are closed when you leave.
