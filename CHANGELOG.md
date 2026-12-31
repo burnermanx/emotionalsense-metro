@@ -88,6 +88,82 @@ numbers): they become the release notes on GitHub. The technical list under
 ### Fixed
 - LOAD sets an encrypted PSP save (the game's buffer + 16 bytes) aside instead of loading it as data.
 
+## [0.3.0] - 2026-12-31
+
+- **Play the Network mode again, with two players**, in Clazziquai Edition and in Black Square, on PC and on Android.
+  It works on your local network, or over the internet through the project's public server or one that you or a friend run.
+- **Private rooms:** online, a room can be kept off the list and joined with its code.
+- **See your rival play:** a tall panel with a small lane, the keys held, the last judgment and the live score.
+- **Every song is open in the Network**, and nothing of that is saved. The game's original rules apply.
+- Before you go online, the game shows a notice about your IP address. Online, only the server sees it. How to play, who
+  can play together and what has not been tested yet are in [docs/network.md](docs/network.md).
+- **One options screen:** the game's OPTION now holds every option, the game's and the recomp's. It replaces the menu
+  that SELECT opened; SELECT on the title takes you there. Data Install, Save Data, Reset Data and the custom control
+  setup of the original screen are no longer reachable.
+- **Keysounds "With the music"** (Audio): every note sounds on time whatever you press, for those who hear their own
+  keysounds late. "From the buttons" stays the default.
+- **Bring your save from a PSP or PPSSPP** (Linux and Windows): "Import a PSP/PPSSPP save" on the launcher's first
+  screen. The save you had is kept in `save-backups`. A PSP save copied by hand no longer gives a black screen: the game
+  keeps it aside as `SD.BIN.psp` and starts anew.
+- Auto Velocity starts as Respect on a new install (one that saved "Original" keeps it). The speed slider no longer draws
+  numbers on top of each other, and on Black Square it looks like the game's own.
+- With an audio offset set, the song's automatic sounds stay in time with the music, and Black Square keeps the offset
+  when the opening is skipped.
+
+### Network: game
+
+- On by default on PC and on Android; no socket is opened before the player enters Network, and `EMOTIONALSENSE_METRO_NET`
+  takes `menu` (the default), `lan`, `local` or `off` (it replaces `EMOTIONALSENSE_METRO_NET_ID`). UDP 47300-47309 on the
+  local network (`docs/diagnostics.md`).
+- Black Square (KR) too: two Black Square players, never with Clazziquai. Its play options (wrong key, green notes) stay
+  off there, and rooms with different Install Data do not meet.
+- Players only meet with the same notes (Link Charts and Season 2) and the same version, and a box says what differs. A
+  Clazziquai room where only the Link Charts differ stays open, without the extra difficulties while the two are paired.
+- Every song is listed in the room whatever the player level; no save carries the temporary unlock.
+- Both players play by the disc's rules for Fever, score and judgment. The Respect speed system (steps of 0.1) does work,
+  in the room and during the song, each side with its own.
+- The rival's panel is tall and on the right on both machines, the score follows in real time, and the small lane shows
+  the notes, the keys held, the last judgment, the combo and the notes missed or let go. A combo bonus goes only to who
+  got there first.
+- The network resends what is lost, so a bad connection no longer leaves two different results.
+- A Network tab in the launcher, in the game's options and in the Android app: player name, own server, rival lane and
+  response time (the last two also in RecompLauncher). A profile name of 11 letters can now be challenged.
+- A notice about the IP address before going online for the first time to each destination.
+- Online takes an own server (`EMOTIONALSENSE_METRO_SERVER`) or a server list (`EMOTIONALSENSE_METRO_SERVERS`): it uses
+  the one that answers first, shows the rooms of linked servers and can enter a room on another one, even one that cannot
+  be reached from outside. The built-in list has the project's server.
+- With a server list the game only sends to the addresses of the list (up to 32 servers).
+- Every packet and room notice is checked before the game reads it. A rival's icon, name, key mode or chart that the game
+  cannot show is refused; a flood from a server, a forged "another version", a lost or refused message and a made-up song
+  time no longer stall, end or disturb a room or the score.
+- The Network screens show your controller's buttons instead of the PSP symbols.
+- Autoplay does nothing in the Network. Leaving the app on Android during a match ends it and says so.
+- Android: the touch buttons are more transparent in Network, and a multicast lock is held while the game is on screen.
+- The network files are built with stack protection and fortified libc calls.
+
+### Network: server
+
+- Our own server (`server/`, with a Docker image and `compose.yml`): sessions, rooms, private codes, relay, a port
+  opened on the home router (PCP, NAT-PMP, UPnP), hole punching, counts, `status` and OpenTelemetry metrics. No image is
+  published.
+- Linked servers (a mesh) share public rooms. Only approved keys are accepted (the list's, or `METRO_TRUST`);
+  `METRO_BLOCK` and per-address limits keep others out; the key is kept in a volume.
+- `metro-server check <host:port> <key>` tests a new server from outside before it goes on a list (`server/MESH.md`). It
+  catches an outdated, broken or misconfigured server, not one set up in bad faith.
+
+### Documentation and development
+
+- `docs/network.md` and `SECURITY.md`, with what to do if a server's key leaks.
+- Fuzzers for the network readers and the server, and the CI's Actions pinned by commit.
+
+### Added
+- `--import-save PATH --edition` and the PLAY row (`metro_saveimport.py`); `pspdecrypt --savedata`
+  (`packaging/pspdecrypt-savedata.patch`, cipher code from PPSSPP, GPL-2.0-or-later), applied by every build of
+  pspdecrypt and attached to releases.
+
+### Fixed
+- LOAD sets an encrypted PSP save (the game's buffer + 16 bytes) aside instead of loading it as data.
+
 ## [0.2.0] - 2026-12-26
 
 - **The in-game options speak your language** (English, Portuguese, Spanish, Japanese, Korean), with the quit box, the
