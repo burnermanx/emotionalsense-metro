@@ -14,47 +14,27 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
-- The options screen no longer loses frame rate while you move through it (most visible on the Steam Deck).
-- New option "Keysounds" (Audio): "From the buttons" (as before, the default) or "With the music", where every note sounds on time whatever you press, for those who hear their own keysounds late.
-- With an audio offset set, the song's automatic note sounds now stay in time with the music.
-- Black Square: skipping the opening now keeps your audio offset.
-- Auto Velocity: the speed slider no longer shows two numbers on top of each other on the game over screen, or a stray red "x" in the music selection above 4.0x. On Black Square it now looks like the game's own: dark box, ruby digits, original bar.
-- Black Square: the buttons at the bottom of the Network room now follow your controller, as the other screens do.
-- Auto Velocity now starts as Respect on a new install. An install that already saved "Original" keeps it; change it in OPTION or in the launcher.
-- Opening the options now opens the game's own OPTION underneath our screen, so it is entered and left the way the game does it, with its sounds and its return to the title.
-- The game's OPTION now opens one new screen with every option: the game's own (gear position, difficulty, language and the others) and the recomp's. It replaces the menu that SELECT opened.
-- SELECT on the title now takes you to OPTION, and the first time a box says the options moved there. The title keeps the "Press SELECT for options" hint.
-- Data Install, Save Data, Reset Data and the custom control setup of the original OPTION screen are no longer reachable.
-- Test aid, off by default: `EMOTIONALSENSE_METRO_NET=lan` (or `local`) lets two machines on the same network, or two instances on one computer, play the Clazziquai Edition's Network mode over UDP 47300-47309, only while the game is in Network (`docs/diagnostics.md`). It replaces `EMOTIONALSENSE_METRO_NET_ID`. Not a multiplayer feature yet.
-- That test mode now also plays Black Square (KR): two Black Square players, never with Clazziquai. Its play options (wrong key, green notes) stay off there, and two rooms with different Install Data do not meet. The controller buttons on its Network screens are not done yet.
-- That test mode checks every packet and room notice it receives (version, edition, type, size, sender and field ranges) before the game reads it.
-- In the Network both players now play by the game's original rules for Fever, score and judgment, as in the Club Tour. The Respect speed option (steps of 0.1) does work there, in the room and during the song, and each player chooses their own.
-- The Network screens show your controller's buttons instead of the PSP symbols.
-- The Network test mode resends what the network loses, so a bad connection no longer leaves the two players with different results. Both need this version.
-- In the Network test mode two players only meet if they have the same notes (Link Charts and Season 2) and the same version; if something differs, a box says what.
-- Autoplay does nothing in the Network, and leaving the app on Android during a match ends it and says so.
-- In a Network match the rival's score panel is now tall and on the right, on both machines.
-- In a Network match the rival's score now follows the game in real time.
-- In a Network match the rival's panel now has a small lane with the song's notes, the keys the rival holds, the last judgment, the combo and the notes missed or let go. Both players need this version.
-- In a Network match a combo bonus now goes only to whoever got there first, even on a slow connection. Both players need this version.
-- The source now has our own server for playing over the internet (`server/`, with a Docker image). No public server exists yet, and the game only uses it in the test mode below.
-- Test aid, off by default: `EMOTIONALSENSE_METRO_NET=menu` asks how to play when the game opens Network, on the local network or online through a server you run (`EMOTIONALSENSE_METRO_SERVER`, `docs/diagnostics.md`). Online, a private room shows a code and a friend enters it with that code. There is no public server yet.
-- In that test window, Online can also take a list of servers (`EMOTIONALSENSE_METRO_SERVERS`, `docs/diagnostics.md`): it uses the one that answers first, shows the rooms of the linked servers and can enter a room on another one, even one whose server cannot be reached from outside. There is no public server yet.
-- In the Network test mode, with a list of servers the game only talks to the addresses of the list (up to 32 servers): another server cannot send you somewhere else.
-- In the Network test mode, a lost or refused message no longer closes a room or changes the rival's score.
-- `metro-server check <host:port> <key>` tests a new server from outside before it goes on a list (`server/MESH.md`). It catches an outdated, broken or misconfigured server, not one set up in bad faith.
-- The game's network files are built with stack protection and fortified libc calls.
+## [0.3.0] - 2026-12-31
+
 - **Play the Network mode again, with two players**, in Clazziquai Edition and in Black Square, on PC and on Android.
   It works on your local network, or over the internet through the project's public server or one that you or a friend run.
 - **Private rooms:** online, a room can be kept off the list and joined with its code.
 - **See your rival play:** a tall panel with a small lane, the keys held, the last judgment and the live score.
 - **Every song is open in the Network**, and nothing of that is saved. The game's original rules apply.
-- **New Network options:** your player name, your own server, the rival's lane and the response time.
-- Before you go online, the game shows a notice about your IP address. Online, only the server sees it.
-- How to play, who can play together and what has not been tested yet are in [docs/network.md](docs/network.md).
+- Before you go online, the game shows a notice about your IP address. Online, only the server sees it. How to play, who
+  can play together and what has not been tested yet are in [docs/network.md](docs/network.md).
+- **One options screen:** the game's OPTION now holds every option, the game's and the recomp's. It replaces the menu
+  that SELECT opened; SELECT on the title takes you there. Data Install, Save Data, Reset Data and the custom control
+  setup of the original screen are no longer reachable.
+- **Keysounds "With the music"** (Audio): every note sounds on time whatever you press, for those who hear their own
+  keysounds late. "From the buttons" stays the default.
 - **Bring your save from a PSP or PPSSPP** (Linux and Windows): "Import a PSP/PPSSPP save" on the launcher's first
-  screen. The save you had is kept in `save-backups`.
-- **A PSP save copied by hand no longer gives a black screen:** the game keeps it aside as `SD.BIN.psp` and starts anew.
+  screen. The save you had is kept in `save-backups`. A PSP save copied by hand no longer gives a black screen: the game
+  keeps it aside as `SD.BIN.psp` and starts anew.
+- Auto Velocity starts as Respect on a new install (one that saved "Original" keeps it). The speed slider no longer draws
+  numbers on top of each other, and on Black Square it looks like the game's own.
+- With an audio offset set, the song's automatic sounds stay in time with the music, and Black Square keeps the offset
+  when the opening is skipped.
 
 ### Network: game
 
@@ -62,7 +42,7 @@ numbers): they become the release notes on GitHub. The technical list under
   takes `menu` (the default), `lan`, `local` or `off` (it replaces `EMOTIONALSENSE_METRO_NET_ID`). UDP 47300-47309 on the
   local network (`docs/diagnostics.md`).
 - Black Square (KR) too: two Black Square players, never with Clazziquai. Its play options (wrong key, green notes) stay
-  off there, and rooms with different Install Data do not meet. Its Network screens still show the PSP's button symbols.
+  off there, and rooms with different Install Data do not meet.
 - Players only meet with the same notes (Link Charts and Season 2) and the same version, and a box says what differs. A
   Clazziquai room where only the Link Charts differ stays open, without the extra difficulties while the two are paired.
 - Every song is listed in the room whatever the player level; no save carries the temporary unlock.
@@ -82,7 +62,7 @@ numbers): they become the release notes on GitHub. The technical list under
 - Every packet and room notice is checked before the game reads it. A rival's icon, name, key mode or chart that the game
   cannot show is refused; a flood from a server, a forged "another version", a lost or refused message and a made-up song
   time no longer stall, end or disturb a room or the score.
-- The Network screens of Clazziquai Edition show your controller's buttons.
+- The Network screens show your controller's buttons instead of the PSP symbols.
 - Autoplay does nothing in the Network. Leaving the app on Android during a match ends it and says so.
 - Android: the touch buttons are more transparent in Network, and a multicast lock is held while the game is on screen.
 - The network files are built with stack protection and fortified libc calls.
@@ -109,7 +89,6 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ### Fixed
 - LOAD sets an encrypted PSP save (the game's buffer + 16 bytes) aside instead of loading it as data.
-
 
 ## [0.2.0] - 2026-12-26
 
