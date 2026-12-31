@@ -139,6 +139,23 @@ python3 launcher/metro_launcher.py --run --data /caminho/para/dados --audio-offs
 
 ---
 
+### Importar o save do PSP ou do PPSSPP (`metro_saveimport.py`, Rodada 115)
+
+O PSP grava `SD.BIN` cifrado (IV de 16 bytes + dados; modo e MAC no `PARAM.SFO`); o jogo recompilado lê o buffer puro
+(12080 bytes na Clazziquai, 12900 na Black Square). `import_save(data, edição, origem)` serve a janela (linha do PLAY)
+e a CLI (`--import-save PATH --edition K`):
+
+- origem é a pasta do save ou o `SD.BIN` / `SD.BIN.psp` dela; com `PARAM.SFO`, o jogo tem de ser o da edição;
+- tamanho puro: copiado; puro + 16: `pspdecrypt --savedata` (patch em `packaging/`), que só grava a saída se o MAC
+  conferir e lê a chave do `eboot.raw.elf`/`eboot.elf` preparado do disco do jogador; outro tamanho: recusado;
+- o save atual vai para `<data>/save-backups/SD-<ID>-<data>.BIN` e o novo entra por troca atômica.
+
+Arquivo cifrado copiado à mão (`hle_djmax.c`): no LOAD, se o `SD.BIN` tiver exatamente o buffer do jogo + 16 bytes, é
+renomeado para `SD.BIN.psp` (nunca por cima de outro) e o jogo segue como sem save.
+
+Testes: `launcher/tests/test_metro_saveimport.py`; os casos de decifragem pedem `METRO_PSPDECRYPT=<binário com o
+patch>` (o workflow de release os roda no Linux e no Windows).
+
 ## 3. Testes unitários e guardas (`scripts/`)
 
 - **Testes unitários do launcher** (`launcher/tests/`, sem depender de arquivos do jogo):

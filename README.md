@@ -106,6 +106,15 @@ your PSP save (`ms/PSP/SAVEDATA/ULKS46190<>/SD.BIN` and `ULKS46189<>/SD.BIN`, sh
 under `editions/bs_kr/`. Nothing is written to the registry. Nothing is sent anywhere except by the update check
 and, once you enter it, the [Network](docs/network.md).
 
+## Bringing your save from a PSP or PPSSPP
+
+On Linux and Windows: prepare the game first, close it, then choose **Import a PSP/PPSSPP save** on the launcher's first
+screen and pick the `SD.BIN` inside the save folder (`PSP/SAVEDATA/ULKS46190` for Clazziquai Edition, `ULKS46189` for
+Black Square). Copy the **whole folder** from the PSP: the save is encrypted and needs the `PARAM.SFO` beside it. The
+save you had is copied to `<data>/save-backups/` first. From a terminal: `--edition ce_kr --import-save <folder>`
+(or `bs_kr`). Copying the encrypted file straight into the data folder does not work: the game renames it to
+`SD.BIN.psp` and starts anew, and you can then import that file. Android has no import yet.
+
 ## Controls
 
 | Keyboard | Controller | PSP |

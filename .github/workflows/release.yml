@@ -105,6 +105,7 @@ jobs:
           mkdir -p out
           curl -fsSL -o "out/pspdecrypt-source-${PSPDECRYPT_REV%${PSPDECRYPT_REV#???????}}.tar.gz" \
             "https://github.com/John-K/pspdecrypt/archive/${PSPDECRYPT_REV}.tar.gz"
+          cp packaging/pspdecrypt-savedata.patch out/   # our change on top of it, same licence
 
       - name: Release notes from CHANGELOG.md
         if: github.event_name == 'push'
@@ -175,10 +176,12 @@ jobs:
           set -eu
           git clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
           git -C tools-src/pspdecrypt checkout -q "$PSPDECRYPT_REV"
+          git -C tools-src/pspdecrypt apply "$PWD/packaging/pspdecrypt-savedata.patch"
           # libcrypto and libz are linked statically so the program runs on any distro
           sed -i 's/-lz -lcrypto/-Wl,-Bstatic -lz -lcrypto -Wl,-Bdynamic -ldl -lpthread/' tools-src/pspdecrypt/Makefile
           make -C tools-src/pspdecrypt -j"$(nproc)" CC=gcc CXX=g++
           ldd tools-src/pspdecrypt/pspdecrypt
+          METRO_PSPDECRYPT="$PWD/tools-src/pspdecrypt/pspdecrypt" python -m unittest discover -s launcher/tests -p test_metro_saveimport.py
 
       - name: libchdr (BSD-3, shared library for CHD images, pinned revision)
         run: |
@@ -302,8 +305,14 @@ jobs:
           set -eu
           git -c core.autocrlf=false clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
           git -C tools-src/pspdecrypt checkout -q "$PSPDECRYPT_REV"
+          git -C tools-src/pspdecrypt apply "$PWD/packaging/pspdecrypt-savedata.patch"
           sed -i 's/-lz -lcrypto/-static -lz -lcrypto -lws2_32 -lcrypt32/' tools-src/pspdecrypt/Makefile
           make -C tools-src/pspdecrypt -j4 CC=gcc CXX=g++
+
+      - name: Save import with the built pspdecrypt.exe   # the job's bash, where Python and its packages are
+        run: |
+          set -eu
+          METRO_PSPDECRYPT="$PWD/tools-src/pspdecrypt/pspdecrypt.exe" python -m unittest discover -s launcher/tests -p test_metro_saveimport.py
 
       - name: Toolchain and libraries (pinned, checksummed)
         run: |
@@ -515,6 +524,7 @@ jobs:
           test "$(ls release/*-src.tar.gz 2>/dev/null | wc -l)" = 0
           # pspdecrypt's corresponding source (GPL-3.0)
           test "$(ls release/pspdecrypt-source-*.tar.gz | wc -l)" = 1
+          test -f release/pspdecrypt-savedata.patch
           python3 scripts/release_guard.py release/*
           (cd release && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
           cat release/SHA256SUMS

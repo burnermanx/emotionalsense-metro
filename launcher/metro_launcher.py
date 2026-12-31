@@ -425,6 +425,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--run", action="store_true", help="Run the prepared game")
     p.add_argument("--check-iso", type=Path, metavar="IMAGE", help="Inspect ISO/CHD/CSO/ZSO without extracting")
     p.add_argument("--status", action="store_true", help="Print preparation status for --data")
+    p.add_argument("--import-save", type=Path, metavar="PATH",
+                   help="with --edition: import a PSP or PPSSPP save (its folder, or the SD.BIN in it); the current save is copied to "
+                        "<data>/save-backups first. Close the game before")
     p.add_argument("--jobs", "-j", type=int, default=os.cpu_count() or 4, help="Parallel build jobs")
     p.add_argument("--force", action="store_true", help="Re-run extraction and decryption steps")
     p.add_argument("--pspdecrypt", type=Path, default=None, help="Path to pspdecrypt executable (GPL-3.0)")
@@ -566,6 +569,21 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"DISC_VERSION: {sfo.get('DISC_VERSION', '?')}")
         print(f"EDITION: {ed.key if ed else 'unsupported'}")
         return 0 if (ed is not None and ed.supported) else 1
+
+    if args.import_save is not None:
+        import metro_i18n
+        import metro_saveimport
+        metro_i18n.set_language(args.language or metro_config.load_config(data_dir)["language"])
+        if every:
+            print("error: --import-save needs --edition", file=sys.stderr)
+            return 2
+        try:
+            backup = metro_saveimport.import_save(data_dir, args.edition, args.import_save, args.pspdecrypt, args.kit)
+        except metro_saveimport.SaveImportError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print(metro_i18n.t("import.done_backup", path=str(backup)) if backup else metro_i18n.t("import.done"))
+        return 0
 
     if args.status:
         edata = metro_edition.edition_dir(data_dir, args.edition)
