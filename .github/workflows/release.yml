@@ -509,7 +509,7 @@ jobs:
         run: |
           set -eu
           mkdir -p release
-          cp parts/source/*.tar.gz release/
+          cp parts/source/*.tar.gz parts/source/pspdecrypt-savedata.patch release/
           cp parts/linux-x86_64/EmotionalSense-Metro-* release/
           cp parts/windows-x86_64/EmotionalSense-Metro-* release/
           cp parts/android-arm64/EmotionalSense-Metro-* release/
