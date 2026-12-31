@@ -33,7 +33,7 @@ import kotlin.math.sin
  *     bridges, nested bottom FX L / FX R arcs, curved Fever arc above the right fan (when manual Fever is
  *     available), top-right bezel pause icon, and a left-side floating 360° dynamic-origin analog stick.
  *   - Menus: sculpted D-pad + Confirm/Back (respecting `confirm=cross`) + contextual Song Select
- *     (Equip / Effector / Select Mode / L / R), Title (Start), Pause (L / R / Start), and Host Options (L / R).
+ *     (Equip / Effector / Select Mode / L / R), Title (Start) and Pause (L / R / Start).
  * - Classic mode: sculpted D-pad + face diamond + L/R/SELECT/START outside the center lane + floating 360° stick.
  * - Button illustrations dynamically match `buttons` (`PlayStation`, `Xbox`, `SteamDeck`, `Nintendo`, `Keyboard`).
  * - Gentle tick haptic feedback on rising-edge button presses and analog engagement.
@@ -49,6 +49,7 @@ class TouchControlsOverlay(
 
     companion object {
         const val MAX_RAISE = 25
+        private const val NET_ALPHA = 0.35f     // Network text runs under the buttons
         const val MIN_SIDE = -8
         const val MAX_SIDE = 16
         const val B_SELECT = 0x0001
@@ -405,6 +406,7 @@ class TouchControlsOverlay(
         val valid = (packed and (1 shl 12)) != 0
         if (!valid) return
 
+        alpha = if ((packed and (1 shl 15)) != 0) NET_ALPHA else 1f
         val newScene = packed and 0xF
         val newPattern = (packed shr 4) and 0x7
         val newFever = ((packed shr 7) and 1) != 0
@@ -631,11 +633,6 @@ class TouchControlsOverlay(
                 addRoundRect(B_L, w * 0.155f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_L, tier = 1)
                 addRoundRect(B_R, w * 0.845f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_R, tier = 1)
                 addRoundRect(B_START, w * 0.855f, h * 0.49f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.START_BTN)
-            }
-            SCENE_HOST_DIALOG_OPTIONS -> {
-                // L / R for options tabs
-                addRoundRect(B_L, w * 0.155f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_L, tier = 1)
-                addRoundRect(B_R, w * 0.845f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_R, tier = 1)
             }
         }
     }
@@ -1122,7 +1119,14 @@ class TouchControlsOverlay(
         }
         val ink = withAlpha(baseInk, alphaFactor)
 
-        when (ctrl.glyph) {
+        // With a keyboard the menus' keys are fixed (Enter, Esc), whatever the gameplay map says.
+        val menuKey = if (btnStyle != BTN_KEYBOARD) null else when (ctrl.subGlyph) {
+            GlyphKind.CONFIRM_SUB -> "Enter"
+            GlyphKind.BACK_SUB -> "Esc"
+            else -> null
+        }
+        if (menuKey != null) drawCenteredLabel(c, gcx, gcy, menuKey, u * 0.030f, ink)
+        else when (ctrl.glyph) {
             GlyphKind.ARROW_L -> drawArrow(c, gcx, gcy, sz, 0, ink)
             GlyphKind.ARROW_U -> drawArrow(c, gcx, gcy, sz, 1, ink)
             GlyphKind.ARROW_R -> drawArrow(c, gcx, gcy, sz, 2, ink)
@@ -1204,8 +1208,8 @@ class TouchControlsOverlay(
             drawCenteredLabel(c, cx, cy, faceText(sym), r * 1.45f, col)
             return
         }
-        if (btnStyle == BTN_KEYBOARD && (sym == 1 || sym == 2)) {
-            drawCenteredLabel(c, cx, cy, if (sym == 1) "X" else "A", r * 1.45f, defaultInk)
+        if (btnStyle == BTN_KEYBOARD) { // the default keys of the songs
+            drawCenteredLabel(c, cx, cy, "ZXAS"[sym].toString(), r * 1.45f, defaultInk) // i18n-ok
             return
         }
         glyphStrokePaint.color = defaultInk

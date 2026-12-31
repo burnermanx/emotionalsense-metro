@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Mapping, Optional
 
 import metro_edition
+import metro_i18n
 import metro_keymap
 import metro_env
 import metro_texpack
@@ -37,12 +39,13 @@ BUTTONS_VALUES = ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keybo
 CONFIRM_VALUES = ("auto", "cross", "circle")
 HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
 VRR_VALUES = ("auto", "on", "off")
-EXACT_NOTES_VALUES = ("on", "off")
+VIDEO_UPSCALE_VALUES = ("on", "off")
 TEX_PACK_VALUES = ("auto", "on", "off")
 TEX_FILTER_VALUES = ("off", "lanczos")
 TEX_MODEL_VALUES = ("avideo4", "dat2")
 THEME_VALUES = ("system", "light", "dark")
 LANGUAGE_VALUES = ("auto", "en", "pt-BR", "es", "ja", "ko")
+KEYSOUNDS_VALUES = ("buttons", "music")
 AUDIO_OFFSET_RANGE = (-200, 300)
 VIDEO_OFFSET_RANGE = (-200, 200)
 AUDIO_BUF_VALUES = ("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
@@ -90,6 +93,27 @@ def is_valid_high_fps(v: object) -> bool:
     except ValueError:
         return False
 
+RIVAL_LANE_VALUES, NET_RTT_VALUES = ("on", "original"), ("off", "on")
+NET_NAME_ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -_."   # NAME_ABC, SERVER_ABC of game/code_entry.h
+NET_SERVER_ABC = "0123456789.:"
+
+
+def is_valid_net_name(v: str) -> bool:
+    """As game/net_opts.c."""
+    return len(v) <= 10 and v == v.strip(" ") and re.fullmatch(r"[A-Za-z0-9 _.-]*", v) is not None
+
+
+def is_valid_net_address(v: str) -> bool:
+    """"" or <IPv4>:<port>, as metro_mtrs_address()."""
+    if not v:
+        return True
+    m = re.fullmatch(r"([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6}):([0-9]{1,6})", v)
+    if not m or len(v) > 23:
+        return False
+    a, b, c, d, port = map(int, m.groups())
+    return 0 < a < 224 and max(b, c, d) <= 255 and 0 < port <= 65535
+
+
 CONFIG_DEFAULTS: dict = {
     "edition": metro_edition.DEFAULT,
     "renderer": "auto",       # auto (vulkan with software fallback), vulkan, software, null
@@ -100,7 +124,7 @@ CONFIG_DEFAULTS: dict = {
     "verbose": False,         # --verbose / EMOTIONALSENSE_METRO_LOG=1
     "perf": False,            # EMOTIONALSENSE_METRO_PERF=1
     "trace_audio": False,     # EMOTIONALSENSE_METRO_TRACE_AUDIO=1
-    "speed": "original",      # original | respect (Auto Velocity; Club Tour always original)
+    "speed": "respect",       # original | respect (Auto Velocity; Club Tour always original)
     "fever": "respect",      # original | respect (Auto Fever, no lane speed-up)
     "score": "respect",      # original | respect (1,000,000-point score)
     "judgment": "respect",    # original | portable3 (wider MAX 100%) | respect (DJMAX Respect V windows); Club Tour always original
@@ -113,7 +137,8 @@ CONFIG_DEFAULTS: dict = {
     "padmap": "",             # the same for the controller: "cross=B,circle=A"
     "confirm": "auto",        # auto (cross; circle on a Nintendo pad) | cross | circle. An old "original" reads as auto
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
-    "exact_notes": "on",      # on | off: the high fps notes from their exact place in the chart, not guessed from the picture
+    "video_upscale": "on",    # on | off: the background video upscaled (FSR 1.0 + sharpening) at internal resolution 2x and up
+    "high_fps_migrated": True,  # absent before 0.2.0: an "off" of high_fps goes back to the default once
     "vrr": "auto",            # variable refresh (G-Sync, FreeSync): auto (detected where the system says) | on | off
     "tex_pack": "auto",       # auto (on when there is a pack) | on | off | <custom path>
     "internal_scale_migrated": True,   # absent in a launcher.json from before `auto`: its 1 was only the old default
@@ -123,11 +148,17 @@ CONFIG_DEFAULTS: dict = {
     "texpack_auto": "on",     # on | off: upscale the textures the game queues while it runs, never during a song (launcher-side only)
     "audio_offset": 0,        # ms, -200..300: >0 delays notes/Judge against the music (sound arrives late)
     "video_offset": 0,        # ms, -200..200: >0 draws notes earlier on the lane (compensates display latency)
+    "keysounds": "buttons",   # buttons (a note sounds when hit) | music (the chart plays every note sound on time)
     "audio_buf": "auto",      # auto (32 ms desktop / 40 ms Android) | low | normal | high | 5..100 ms
     "theme": "system",        # launcher look: system (the OS's light/dark) | light (Clazziquai) | dark (Black Square)
     "language": "auto",       # launcher language: auto (the system's) | en | pt-BR | es | ja | ko
     "app_update_check": "on",   # on | off: look for a newer release once a day and tell the player on the title screen
     "calib_prompted": False,
+    "net_name": "",           # name shown to the rival, up to 10 of A-Z a-z 0-9 space - _ . ; "" = the profile's
+    "net_server": "",         # own server, <IPv4>:<port>; "" = the server list
+    "rival_lane": "on",       # on | original: the rival's lane and tall panel in a match
+    "net_rtt": "off",         # off | on: time to the rival on the screen
+    "net_ip_ok": "",          # answer to the IP notice: "" | list | <IPv4>:<port>
 }
 
 
@@ -235,11 +266,12 @@ def validate_config(raw: Mapping) -> dict:
         cfg["buttons"] = str(raw["buttons"])
     if "confirm" in raw and str(raw["confirm"]) in CONFIRM_VALUES:
         cfg["confirm"] = str(raw["confirm"])
-    cfg["keymap"], cfg["padmap"] = metro_keymap.from_file(raw)
+    # a config in memory says "keymap"; the file says "kbmap" (load_config drops the file's old "keymap")
+    cfg["keymap"], cfg["padmap"] = metro_keymap.from_file(raw if "kbmap" in raw else {**raw, "kbmap": raw.get("keymap", "")})
     if "high_fps" in raw and is_valid_high_fps(raw["high_fps"]):
         cfg["high_fps"] = str(raw["high_fps"]).strip().lower()
-    if str(raw.get("exact_notes")) in EXACT_NOTES_VALUES:
-        cfg["exact_notes"] = str(raw["exact_notes"])
+    if str(raw.get("video_upscale")) in VIDEO_UPSCALE_VALUES:
+        cfg["video_upscale"] = str(raw["video_upscale"])
     if str(raw.get("vrr")) in VRR_VALUES:
         cfg["vrr"] = str(raw["vrr"])
     if "tex_pack" in raw:
@@ -262,11 +294,19 @@ def validate_config(raw: Mapping) -> dict:
         cfg["audio_offset"] = valid_audio_offset(raw["audio_offset"])
     if "video_offset" in raw and valid_video_offset(raw["video_offset"]) is not None:
         cfg["video_offset"] = valid_video_offset(raw["video_offset"])
+    if str(raw.get("keysounds")) in KEYSOUNDS_VALUES:
+        cfg["keysounds"] = str(raw["keysounds"])
     if "theme" in raw and str(raw["theme"]) in THEME_VALUES:
         cfg["theme"] = str(raw["theme"])
     if "language" in raw and str(raw["language"]) in LANGUAGE_VALUES:
         cfg["language"] = str(raw["language"])
-    for bkey in ("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated"):
+    for key, ok in (("net_name", is_valid_net_name), ("net_server", is_valid_net_address),
+                    ("rival_lane", RIVAL_LANE_VALUES.__contains__), ("net_rtt", NET_RTT_VALUES.__contains__),
+                    ("net_ip_ok", lambda v: v == "list" or is_valid_net_address(v))):
+        if isinstance(raw.get(key), str) and ok(raw[key]):
+            cfg[key] = raw[key]
+    for bkey in ("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated",
+                 "high_fps_migrated"):
         if bkey in raw:
             cfg[bkey] = bool(raw[bkey])
     return cfg
@@ -288,6 +328,9 @@ def load_config(data_dir: Path) -> dict:
                 old.update(tex_pack="auto", tex_pack_migrated=True)
             if raw.get("internal_scale") == 1 and "internal_scale_migrated" not in raw:
                 old.update(internal_scale=0, internal_scale_migrated=True)
+            if "high_fps_migrated" not in raw:     # 0.2.0: once, so that updating shows the smoother notes
+                old["high_fps_migrated"] = True
+                old.update({"high_fps": "auto"} if raw.get("high_fps") == "off" else {})
             if any(k in raw for k in metro_keymap.to_file("", "")):
                 # RecompLauncher writes only the action the player changed: write the swap back, so it shows it too
                 maps = metro_keymap.to_file(*metro_keymap.from_file(raw))
@@ -298,6 +341,7 @@ def load_config(data_dir: Path) -> dict:
                     write_atomic(path, json.dumps(raw, indent=2, sort_keys=True) + "\n")
                 except OSError:
                     pass
+            raw.pop("keymap", None)      # saved before the menus had fixed keys: the keyboard starts over
             return validate_config(raw)
     except (OSError, ValueError):
         pass
@@ -490,8 +534,8 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
         cmd += ["--confirm", norm["confirm"]]
     if norm["high_fps"] != "auto":
         cmd += ["--high-fps", norm["high_fps"]]
-    if norm["exact_notes"] != "on":
-        cmd += ["--exact-notes", norm["exact_notes"]]
+    if norm["video_upscale"] != "on":
+        cmd += ["--video-upscale", norm["video_upscale"]]
     if norm["vrr"] != "auto":
         cmd += ["--vrr", norm["vrr"]]
     pack = _pack_arg(edata, norm, norm["edition"]) if edata is not None else "off"
@@ -505,6 +549,8 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
         cmd += ["--audio-offset", str(norm["audio_offset"])]
     if norm["video_offset"]:
         cmd += ["--video-offset", str(norm["video_offset"])]
+    if norm["keysounds"] != "buttons":
+        cmd += ["--keysounds", norm["keysounds"]]
     if norm["verbose"]:
         cmd.append("--verbose")
     return cmd
@@ -515,6 +561,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
     norm = validate_config(cfg)
     env = metro_env.game_env(base)
     env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the in-game options then offer "Restart the game" and "Open the launcher"
+    # the calibration speaks the launcher's language ("auto" also follows the Steam client's, which the game cannot see)
+    env["EMOTIONALSENSE_LANG"] = metro_i18n.language() if norm["language"] == "auto" else norm["language"]
     if restarted:
         env["EMOTIONALSENSE_UPDATE_SHOWN"] = "1"   # not a new opening: the update dialog does not come up again
     for rkey in RESPECT_KEYS + ("judgment",):
@@ -533,8 +581,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
         env["EMOTIONALSENSE_METRO_CONFIRM"] = norm["confirm"]
     if norm["high_fps"] != "auto":
         env["EMOTIONALSENSE_METRO_HIGH_FPS"] = norm["high_fps"]
-    if norm["exact_notes"] != "on":
-        env["EMOTIONALSENSE_METRO_EXACT_NOTES"] = norm["exact_notes"]
+    if norm["video_upscale"] != "on":
+        env["EMOTIONALSENSE_METRO_VIDEO_UPSCALE"] = norm["video_upscale"]
     if norm["vrr"] != "auto":
         env["EMOTIONALSENSE_METRO_VRR"] = norm["vrr"]
     if norm["tex_pack"] != "off":
@@ -547,6 +595,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
         env["EMOTIONALSENSE_METRO_AUDIO_OFFSET"] = str(norm["audio_offset"])
     if norm["video_offset"]:
         env["EMOTIONALSENSE_METRO_VIDEO_OFFSET"] = str(norm["video_offset"])
+    if norm["keysounds"] != "buttons":
+        env["EMOTIONALSENSE_METRO_KEYSOUNDS"] = norm["keysounds"]
     if calibrate:
         env["EMOTIONALSENSE_METRO_CALIBRATE"] = "1"
     if norm["verbose"]:

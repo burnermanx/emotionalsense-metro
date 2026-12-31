@@ -76,7 +76,7 @@ class TestConfigAndCli(unittest.TestCase):
     def test_respect_options(self):
         d = metro_config.validate_config({})
         # Round 66: the defaults are the Respect score and (CE-only) auto-fever; speed stays the PSP's
-        self.assertEqual((d["speed"], d["fever"], d["score"]), ("original", "respect", "respect"))
+        self.assertEqual((d["speed"], d["fever"], d["score"]), ("respect", "respect", "respect"))
         cfg = metro_config.validate_config({"speed": "respect", "fever": "bogus", "score": "respect"})
         self.assertEqual((cfg["speed"], cfg["fever"], cfg["score"]), ("respect", "respect", "respect"))
         cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg)
@@ -243,18 +243,6 @@ class TestConfigAndCli(unittest.TestCase):
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
         self.assertEqual(merged["high_fps"], "144")
 
-    def test_exact_notes_option(self):
-        d = metro_config.validate_config({"exact_notes": "bogus"})
-        self.assertEqual(d["exact_notes"], "on")
-        self.assertNotIn("--exact-notes", metro_config.build_run_cmd(Path("/tmp/m"), d))
-        self.assertNotIn("EMOTIONALSENSE_METRO_EXACT_NOTES", metro_config.build_run_env(d, {}))
-        cfg = metro_config.validate_config({"exact_notes": "off"})
-        cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg)
-        self.assertEqual(cmd[cmd.index("--exact-notes") + 1], "off")
-        self.assertEqual(metro_config.build_run_env(cfg, {})["EMOTIONALSENSE_METRO_EXACT_NOTES"], "off")
-        args = metro_launcher.build_parser().parse_args(["--exact-notes", "off"])
-        self.assertEqual(metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)["exact_notes"], "off")
-
     def test_tex_options(self):
         d = metro_config.validate_config({})
         self.assertEqual((d["tex_pack"], d["tex_filter"], d["tex_model"]), ("auto", "off", "avideo4"))
@@ -275,6 +263,14 @@ class TestConfigAndCli(unittest.TestCase):
         args = metro_launcher.build_parser().parse_args(["--tex-pack", "on", "--tex-filter", "lanczos", "--tex-model", "dat2"])
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
         self.assertEqual((merged["tex_pack"], merged["tex_filter"], merged["tex_model"]), ("on", "lanczos", "dat2"))
+
+    def test_keysounds_option(self):
+        self.assertEqual(metro_config.CONFIG_DEFAULTS["keysounds"], "buttons")
+        self.assertEqual(metro_config.validate_config({"keysounds": "music"})["keysounds"], "music")
+        self.assertEqual(metro_config.validate_config({"keysounds": "bad"})["keysounds"], "buttons")
+        env = metro_config.build_run_env({"keysounds": "music"}, {})
+        self.assertEqual(env["EMOTIONALSENSE_METRO_KEYSOUNDS"], "music")
+        self.assertNotIn("EMOTIONALSENSE_METRO_KEYSOUNDS", metro_config.build_run_env({}, {}))
 
     def test_audio_buf_option(self):
         self.assertEqual(metro_config.CONFIG_DEFAULTS["audio_buf"], "auto")
@@ -378,7 +374,7 @@ class TestRunGame(unittest.TestCase):
                     return metro_config.GAME_EXIT_RESTART
                 return 0
 
-            rc = metro_launcher.run_game(Path(td), metro_config.load_config(Path(td)), ["--frames", "5"], call=fake)
+            rc = metro_launcher.run_game(Path(td), {**metro_config.load_config(Path(td)), "speed": "original"}, ["--frames", "5"], call=fake)
             self.assertEqual(rc, 0)
             self.assertEqual(len(seen), 2)
             self.assertNotIn("--speed", seen[0][0])

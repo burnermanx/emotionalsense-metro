@@ -4,6 +4,7 @@
  * the stage then ends, the change to the Result scene is held (the scene manager's black overlay is kept below 255) while a
  * host overlay draws two lines of text over the black the game leaves. Nothing else is touched: judge, score and records run as in a normal end. */
 #include "edition.h"
+#include "av_offset.h"
 #include "calibrate.h"
 #include "tribute.h"
 #include "linkdisc.h"
@@ -54,11 +55,11 @@ static uint32_t chart_last_note(uint32_t sp) {
     if (n == 0 || n > 20000u) return 0;
     uint32_t last = 0, notes = 0;
     for (uint32_t i = 0; i < n; i++) {
-        const uint32_t e = chart + 77740u + 36u * i;
-        if (!psp_mem_ptr(e, 36)) break;
-        if (psp_read8(e + 4u) != 1u || psp_read8(e + 5u) > 11u) continue;
-        const uint32_t len = psp_read8(e + 17u) | (uint32_t)psp_read8(e + 18u) << 8;
-        const uint32_t end = psp_read32(e) + (len > 6u ? len : 0u);
+        if (!psp_mem_ptr(chart + 77740u + 36u * i, 36)) break;
+        const uint8_t *e = metro_chart_event(chart, i);
+        if (e[4] != 1u || e[5] > 11u) continue;
+        const uint32_t len = e[17] | (uint32_t)e[18] << 8;
+        const uint32_t end = metro_event_u32(e, 0) + (len > 6u ? len : 0u);
         notes++;
         if (end > last) last = end;
     }

@@ -15,11 +15,107 @@ numbers): they become the release notes on GitHub. The technical list under
 ## [Unreleased]
 
 - **Smaller Windows download.** The program unpacks to about 250 MB less, with the same games and the same behavior.
+
+### Changed
+
+- Windows kit: only the llvm-mingw files that compiling and linking use, and an FFmpeg built by
+  `scripts/build_ffmpeg_win.sh` with just the atrac3, atrac3p and h264 decoders (kit: 559 to 320 MiB). The release attaches
+  its source.
+
+## [0.3.0] - 2026-12-31
+
+- **Play the Network mode again, with two players**, in Clazziquai Edition and in Black Square, on PC and on Android.
+  It works on your local network, or over the internet through the project's public server or one that you or a friend run.
+- **Private rooms:** online, a room can be kept off the list and joined with its code.
+- **See your rival play:** a tall panel with a small lane, the keys held, the last judgment and the live score.
+- **Every song is open in the Network**, and nothing of that is saved. The game's original rules apply.
+- Before you go online, the game shows a notice about your IP address. Online, only the server sees it. How to play, who
+  can play together and what has not been tested yet are in [docs/network.md](docs/network.md).
+- **One options screen:** the game's OPTION now holds every option, the game's and the recomp's. It replaces the menu
+  that SELECT opened; SELECT on the title takes you there. Data Install, Save Data, Reset Data and the custom control
+  setup of the original screen are no longer reachable.
+- **Keysounds "With the music"** (Audio): every note sounds on time whatever you press, for those who hear their own
+  keysounds late. "From the buttons" stays the default.
+- **Bring your save from a PSP or PPSSPP** (Linux and Windows): "Import a PSP/PPSSPP save" on the launcher's first
+  screen. The save you had is kept in `save-backups`. A PSP save copied by hand no longer gives a black screen: the game
+  keeps it aside as `SD.BIN.psp` and starts anew.
+- Auto Velocity starts as Respect on a new install (one that saved "Original" keeps it). The speed slider no longer draws
+  numbers on top of each other, and on Black Square it looks like the game's own.
+- With an audio offset set, the song's automatic sounds stay in time with the music, and Black Square keeps the offset
+  when the opening is skipped.
+
+### Network: game
+
+- On by default on PC and on Android; no socket is opened before the player enters Network, and `EMOTIONALSENSE_METRO_NET`
+  takes `menu` (the default), `lan`, `local` or `off` (it replaces `EMOTIONALSENSE_METRO_NET_ID`). UDP 47300-47309 on the
+  local network (`docs/diagnostics.md`).
+- Black Square (KR) too: two Black Square players, never with Clazziquai. Its play options (wrong key, green notes) stay
+  off there, and rooms with different Install Data do not meet.
+- Players only meet with the same notes (Link Charts and Season 2) and the same version, and a box says what differs. A
+  Clazziquai room where only the Link Charts differ stays open, without the extra difficulties while the two are paired.
+- Every song is listed in the room whatever the player level; no save carries the temporary unlock.
+- Both players play by the disc's rules for Fever, score and judgment. The Respect speed system (steps of 0.1) does work,
+  in the room and during the song, each side with its own.
+- The rival's panel is tall and on the right on both machines, the score follows in real time, and the small lane shows
+  the notes, the keys held, the last judgment, the combo and the notes missed or let go. A combo bonus goes only to who
+  got there first.
+- The network resends what is lost, so a bad connection no longer leaves two different results.
+- A Network tab in the launcher, in the game's options and in the Android app: player name, own server, rival lane and
+  response time (the last two also in RecompLauncher). A profile name of 11 letters can now be challenged.
+- A notice about the IP address before going online for the first time to each destination.
+- Online takes an own server (`EMOTIONALSENSE_METRO_SERVER`) or a server list (`EMOTIONALSENSE_METRO_SERVERS`): it uses
+  the one that answers first, shows the rooms of linked servers and can enter a room on another one, even one that cannot
+  be reached from outside. The built-in list has the project's server.
+- With a server list the game only sends to the addresses of the list (up to 32 servers).
+- Every packet and room notice is checked before the game reads it. A rival's icon, name, key mode or chart that the game
+  cannot show is refused; a flood from a server, a forged "another version", a lost or refused message and a made-up song
+  time no longer stall, end or disturb a room or the score.
+- The Network screens show your controller's buttons instead of the PSP symbols.
+- Autoplay does nothing in the Network. Leaving the app on Android during a match ends it and says so.
+- Android: the touch buttons are more transparent in Network, and a multicast lock is held while the game is on screen.
+- The network files are built with stack protection and fortified libc calls.
+
+### Network: server
+
+- Our own server (`server/`, with a Docker image and `compose.yml`): sessions, rooms, private codes, relay, a port
+  opened on the home router (PCP, NAT-PMP, UPnP), hole punching, counts, `status` and OpenTelemetry metrics. No image is
+  published.
+- Linked servers (a mesh) share public rooms. Only approved keys are accepted (the list's, or `METRO_TRUST`);
+  `METRO_BLOCK` and per-address limits keep others out; the key is kept in a volume.
+- `metro-server check <host:port> <key>` tests a new server from outside before it goes on a list (`server/MESH.md`). It
+  catches an outdated, broken or misconfigured server, not one set up in bad faith.
+
+### Documentation and development
+
+- `docs/network.md` and `SECURITY.md`, with what to do if a server's key leaks.
+- Fuzzers for the network readers and the server, and the CI's Actions pinned by commit.
+
+### Added
+- `--import-save PATH --edition` and the PLAY row (`metro_saveimport.py`); `pspdecrypt --savedata`
+  (`packaging/pspdecrypt-savedata.patch`, cipher code from PPSSPP, GPL-2.0-or-later), applied by every build of
+  pspdecrypt and attached to releases.
+
+### Fixed
+- LOAD sets an encrypted PSP save (the game's buffer + 16 bytes) aside instead of loading it as data.
+
+## [0.2.0] - 2026-12-26
+
+- **The in-game options speak your language** (English, Portuguese, Spanish, Japanese, Korean), with the quit box, the
+  update check and the title screen hints.
+- **Smoother buttons in the launcher:** the circles, arrows and rounded boxes no longer have jagged edges.
+- **If a song starts with the notes out of time,** send `logs/sync.log` from the game's data folder: it records, for each song, how far the sound was from the notes.
+- **Retrying a song keeps your Auto Velocity.** After "Retry" in the pause menu the song came back at the game's own speed until the speed was touched again.
+- **The calibration speaks your language** (English, Portuguese, Spanish, Japanese, Korean: the launcher's choice, or the system's) and shows the keys and buttons as pictures.
+- **The keyboard no longer locks you out of the menus.** Menus always use the arrows, Enter, Esc, Shift, Tab, Ctrl and Backspace, shown on screen; the keys you set are only for the songs, and the number pad can be set too. Because of this, keyboard keys changed before this version go back to the default once (also those set in RecompLauncher).
+- **Sharper background videos.** The videos are now upscaled with AMD FSR 1.0 and sharpening instead of just stretched
+  (Vulkan, internal resolution 2x or more). "Video upscaling" in the options turns it off.
 - **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Auto" turns the smoother
   notes on by itself when your graphics driver allows it.
-- **Exact note position.** With a high frame rate, each note is drawn exactly where the song has it, so long
-  notes and speed changes no longer shake, and short notes and bar lines come in from the very top of the lane instead of
-  popping up a little below it. It is on by default: you can turn it off in the launcher or in the game's options.
+- **Exact note position, always.** Each note is drawn exactly where the song has it, so long notes and speed changes no
+  longer shake, and short notes and bar lines come in from the very top of the lane. It works whenever the high frame rate
+  is on.
+- **Variable refresh (VRR) screens get the smoother notes too**, without changing any option.
+- **The game comes back to the last one you played.** Change discs inside the game and it opens there next time.
 - **The game opens right away.** Once your game is prepared, opening the program goes straight to it. Quitting from the
   title screen closes everything, and L on the title screen takes you to the launcher.
 - **Black Square: a key for the stick notes.** Hold Shift and the PSP's analog stick spins by itself; when a note asks for
@@ -32,15 +128,15 @@ numbers): they become the release notes on GitHub. The technical list under
 - **Choose your controller buttons, and set keys and buttons in RecompLauncher.** The game's options and the launcher have
   a Controller list next to the Keyboard one, and RecompLauncher shows both. A change made in one place shows in the others
   and holds in both games.
+- **Updating turns the smoother notes on.** If High frame rate was off, the first run of
+  this version sets it back to the default. You can turn it off again in the options; it then stays off.
 
 ### Added
 
 - Controller map (`padmap`, `pad_*` in `launcher.json`): the options dialog, the launcher and `recomplauncher.json`, which
   also gets the keyboard list (`key_*`). The menus' button symbols follow it.
 
-- `exact_notes` setting, on by default (`--exact-notes on|off`, `EMOTIONALSENSE_METRO_EXACT_NOTES`), also live in the options dialog and in
-  RecompLauncher: high fps places notes, long notes and bar lines from the chart and the song's timer, not by matching frames.
-
+- Exact note position is not an option; `--exact-notes off` / `EMOTIONALSENSE_METRO_EXACT_NOTES=off` for diagnosis.
 - Keyboard action `stick_spin` (Left Shift; as a Shift it takes both): the stick turns one direction per read while held, and in Black Square
   the judge gets the direction each stick note asks for, from its best window on (`spin_direction`, `game/bsplay.c`).
 - Android: `touch_height` (0 to 25 %) and `touch_side` (-8 to 16 %, both sides alike), with a live preview (`TouchPositionActivity`).
@@ -56,9 +152,6 @@ numbers): they become the release notes on GitHub. The technical list under
   `auto` is on again, also on 60 Hz screens, when the driver has `present_wait`.
 - Android: high fps also runs on a fixed 60 Hz screen (`psp_render_high_fps_60`), and `auto` turns it on there.
 - `--build-texpack` and `--process-texqueue` without `--edition` run for every prepared game; with it, only for that one.
-- Windows kit: only the llvm-mingw files that compiling and linking use, and an FFmpeg built by
-  `scripts/build_ffmpeg_win.sh` with just the atrac3, atrac3p and h264 decoders (kit: 559 to 320 MiB). The release attaches
-  its source.
 
 ### Fixed
 

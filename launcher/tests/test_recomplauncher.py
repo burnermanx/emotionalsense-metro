@@ -36,13 +36,16 @@ class Manifest(unittest.TestCase):
             "buttons": metro_config.BUTTONS_VALUES,
             "confirm": metro_config.CONFIRM_VALUES,
             "high_fps": metro_config.HIGH_FPS_VALUES,
-            "exact_notes": metro_config.EXACT_NOTES_VALUES,
+            "video_upscale": metro_config.VIDEO_UPSCALE_VALUES,
             "vrr": metro_config.VRR_VALUES,
             "tex_pack": metro_config.TEX_PACK_VALUES,
             "tex_filter": metro_config.TEX_FILTER_VALUES,
             "audio_buf": metro_config.AUDIO_BUF_VALUES,
+            "keysounds": metro_config.KEYSOUNDS_VALUES,
             "theme": metro_config.THEME_VALUES,
             "language": metro_config.LANGUAGE_VALUES,
+            "rival_lane": metro_config.RIVAL_LANE_VALUES,
+            "net_rtt": metro_config.NET_RTT_VALUES,
         }
         for key, vals in metro_config.BS_PLAY.items():
             values[key] = vals
@@ -67,14 +70,16 @@ class Manifest(unittest.TestCase):
     # app_update_check: never used under RecompLauncher (it updates the program itself and forbids the check)
     NOT_OFFERED = {"edition",           # each game's tile starts its own (games[].args)
                    "keymap", "padmap",  # offered as the "keys" and "pad" lists, one entry per action
-                   "app_update_check", "fps", "verbose", "perf", "trace_audio", "tex_model", "texpack_auto", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated"}
+                   "app_update_check", "fps", "verbose", "perf", "trace_audio", "tex_model", "texpack_auto", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated", "high_fps_migrated",
+                   "net_name", "net_server",  # the RecompLauncher has no text field
+                   "net_ip_ok"}               # the answer to a notice
 
     def test_every_metro_option_is_offered_or_left_out_on_purpose(self):
         self.assertEqual(set(metro_config.CONFIG_DEFAULTS) - set(self.by_id), self.NOT_OFFERED)
 
     def test_key_and_controller_lists_match_the_launcher(self):
         written = km.to_file("", "")
-        for sid, prefix, actions, pad in (("keys", "key_", km.ACTIONS, False), ("pad", "pad_", km.PAD_ACTIONS, True)):
+        for sid, prefix, actions, pad in (("keys", "kb_", km.SHOWN, False), ("pad", "pad_", km.PAD_ACTIONS, True)):
             b, d = self.by_id[sid]["bindings"], self.by_id[sid]["defaults"]
             self.assertEqual([a["key"] for a in b["actions"]], [prefix + a for a in actions])
             self.assertEqual([a.get("pad", False) for a in b["actions"]], [pad] * len(actions))
@@ -136,6 +141,24 @@ class Manifest(unittest.TestCase):
             for d in v:
                 self.assertRegex(d["crc32"], r"^[0-9a-f]{8}$")
                 self.assertEqual(d["size"], metro_edition.EDITIONS[key].iso_size)
+
+
+class NetOptionsTest(unittest.TestCase):
+    """The same table of values as tests/test_net_opts.c."""
+
+    def test_values(self):
+        d = metro_config.CONFIG_DEFAULTS
+        good = {"net_name": ["", "ABCDEFGHIJ", "a b-c_d.9"], "net_server": ["1.2.3.4:47310"],
+                "rival_lane": ["on", "original"], "net_rtt": ["off", "on"], "net_ip_ok": ["", "list", "1.2.3.4:47310"]}
+        address = ["1.2.3.4", "1.2.3.4:0", "1.2.3.4:65536", "0.1.2.3:1", "224.0.0.1:1", "example.org:47310", " 1.2.3.4:5"]
+        bad = {"net_name": ["ABCDEFGHIJK", 'a"b', "Jos\u00e9", " a", "a ", "a\n", None],
+               "net_server": address, "rival_lane": ["off"], "net_rtt": ["1"], "net_ip_ok": address}
+        for key, values in good.items():
+            for v in values:
+                self.assertEqual(metro_config.validate_config({key: v})[key], v, (key, v))
+        for key, values in bad.items():
+            for v in values:
+                self.assertEqual(metro_config.validate_config({key: v})[key], d[key], (key, v))
 
 
 class Marker(unittest.TestCase):

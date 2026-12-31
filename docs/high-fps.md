@@ -6,16 +6,15 @@ O jogo continua rodando a **59,94 Hz** (lógica, áudio, entrada, janelas de jul
 | Opção | Valores | Padrão | CLI do host | Variável de ambiente | Chave `launcher.json` |
 |---|---|---|---|---|---|
 | Alto FPS | `auto`, `off`, `on`, ou taxa > 60 Hz (`75`, `90`, `120`, `144`, `240`...) | `auto` | `--high-fps` | `EMOTIONALSENSE_METRO_HIGH_FPS` | `high_fps` |
-| Posição exata das notas | `on`, `off` | `on` | `--exact-notes` | `EMOTIONALSENSE_METRO_EXACT_NOTES` | `exact_notes` |
 
-- `auto` (padrão): liga em telas de taxa fixa e desliga em **VRR** (que já segue os quadros do jogo).
-- Tela de até `62 Hz` no Linux e no Windows (desde 2026-12-23; no Android desde a 0.1.1, `psp_render_high_fps_60`): o presenter ritma como `75 Hz`, e cada quadro mostra as notas onde estarão na hora da tela. Testado pelo usuário numa TV de 60 Hz; no Android ainda não medido em aparelho. No Windows liga desde a 0.1.1 (linha abaixo).
-- **Windows (0.1.1): `auto` volta a ligar, só com `present_wait`** (sem ele, `renderer.log` diz por que ficou desligado; `on` e taxa numérica ainda podem cair à metade). Na 0.1.0 o jogo caía a 37/60 fps em 75 Hz e a 29,7 em 60 Hz: um quadro esperando a tela prendia a cópia do jogo atrás dele na fila única. Agora o presenter só manda o próximo quando a tela mostrou o anterior (`EMOTIONALSENSE_PRESENT_AHEAD`, padrão `0` no Windows e `off` nos demais). RTX 3060 em VM, 2026-12-24: CE e BS a 59,6 no jogo, 75 na tela a 75 Hz e 59,6 a 60 Hz, sem recuo. No BS a 60 Hz, `pub_wait` fica em ~960 ms/s sem perda de ritmo. Não medido em AMD, Intel nem Windows fora de VM.
+- `auto` (padrão): liga em telas acima de 62 Hz, **VRR** incluída (desde a 0.2.0), e em telas fixas de 60 Hz.
+- Tela de até `62 Hz` no Linux e no Windows (desde 2026-12-23; no Android desde a 0.2.0, `psp_render_high_fps_60`): o presenter ritma como `75 Hz`, e cada quadro mostra as notas onde estarão na hora da tela. Testado pelo usuário numa TV de 60 Hz; no Android ainda não medido em aparelho. No Windows liga desde a 0.2.0 (linha abaixo).
+- **Windows (0.2.0): `auto` volta a ligar, só com `present_wait`** (sem ele, `renderer.log` diz por que ficou desligado; `on` e taxa numérica ainda podem cair à metade). Na 0.1.0 o jogo caía a 37/60 fps em 75 Hz e a 29,7 em 60 Hz: um quadro esperando a tela prendia a cópia do jogo atrás dele na fila única. Agora o presenter só manda o próximo quando a tela mostrou o anterior (`EMOTIONALSENSE_PRESENT_AHEAD`, padrão `0` no Windows e `off` nos demais). RTX 3060 em VM, 2026-12-24: CE e BS a 59,6 no jogo, 75 na tela a 75 Hz e 59,6 a 60 Hz, sem recuo. No BS a 60 Hz, `pub_wait` fica em ~960 ms/s sem perda de ritmo. Não medido em AMD, Intel nem Windows fora de VM.
 - `EMOTIONALSENSE_METRO_HIGH_FPS_RATE=<Hz>` (ou passar taxa numérica em `--high-fps 120`) força o ritmo de referência do presenter.
 - **VRR** (`--vrr auto|on|off`, `EMOTIONALSENSE_METRO_VRR`, `launcher.json:vrr`, opção no launcher e no menu do jogo, só PC): o `auto` só detecta onde o sistema informa (GNOME/gamescope). No Windows responde "cannot tell" e trata a tela como fixa; com G-Sync/FreeSync, usar `on` (o alto FPS `auto` então fica desligado).
 - Requer renderer **Vulkan** com apresentação direta; em `software` ou `present=copy` fica desligado.
 
-## Posição exata das notas (`--exact-notes`, ligada por padrão desde a 0.1.1)
+## Posição exata das notas (sempre ligada desde a 0.2.0; `--exact-notes off` só para diagnóstico)
 Sem ela, o presenter **adivinha** quais desenhos são notas, comparando dois quadros. Com ela, o jogo diz: `game/lane.c` intercepta o desenho de cada nota, nota longa e linha de compasso e marca o quad (`hfps_mark`, `psprecomp/hfps.h`) com o lugar dele no tick exato. Vale nos dois jogos; também na opção do menu, com o jogo aberto.
 - `y = linha - (tick da nota - tick exato) * velocidade * 48 / ticks por tempo + 3`, a conta do próprio jogo. O tick exato é o inteiro do `ScorePlayer` mais a fração do timer de 1 ms (`+12` ms por tick, `+16` ms que faltam).
 - A marca é feita na alocação dos vértices, antes de o GE poder desenhar, e só vale se o retângulo desenhado for o mesmo.

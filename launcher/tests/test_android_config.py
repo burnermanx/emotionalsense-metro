@@ -51,13 +51,14 @@ class AndroidConfig(unittest.TestCase):
             ("BUTTONS_VALUES", metro_config.BUTTONS_VALUES),
             ("CONFIRM_VALUES", metro_config.CONFIRM_VALUES),
             ("HIGH_FPS_VALUES", metro_config.HIGH_FPS_VALUES),
-            ("EXACT_NOTES_VALUES", metro_config.EXACT_NOTES_VALUES),
             ("TEX_PACK_VALUES", metro_config.TEX_PACK_VALUES),
             ("TEX_FILTER_VALUES", metro_config.TEX_FILTER_VALUES),
             ("TEX_MODEL_VALUES", metro_config.TEX_MODEL_VALUES),
             ("THEME_VALUES", metro_config.THEME_VALUES),
             ("LANGUAGE_VALUES", metro_config.LANGUAGE_VALUES),
             ("AUDIO_BUF_VALUES", metro_config.AUDIO_BUF_VALUES),
+            ("RIVAL_LANE_VALUES", metro_config.RIVAL_LANE_VALUES),
+            ("NET_RTT_VALUES", metro_config.NET_RTT_VALUES),
         ):
             self.assertEqual(tuple(kotlin_list(kotlin) or ()), tuple(py), kotlin)
 
@@ -87,6 +88,13 @@ class AndroidConfig(unittest.TestCase):
             "touch_mode", "touch_layout", "touch_position", "touch_haptics", "export_logs", "calibrate_av",
         }
         self.assertEqual(set(keys) - known, set())
+
+    def test_network_tab(self):
+        body = KT.split("val UI_TABS", 1)[1].split("\n    )", 1)[0]
+        tabs = {name: re.findall(r'"(\w+)"', vals) for name, vals in re.findall(r'"(\w+)" to listOf\(([^)]*)\)', body)}
+        self.assertEqual(tabs.get("network"), ["net_name", "net_server", "rival_lane", "net_rtt"])
+        self.assertIn('"rival_lane" to RIVAL_LANE_VALUES', KT)
+        self.assertIn('"net_rtt" to NET_RTT_VALUES', KT)
 
     def test_android_locales_have_the_same_keys(self):
         base_dir = ROOT / "android/app/src/main/assets/android-locales"

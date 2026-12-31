@@ -40,9 +40,14 @@ Mapeados via `EMOTIONALSENSE_TEX_DUMP` (título, seleção de modo/música, paus
 - `0xb68b249335656c16` (`128×16`): barra de velocidade (`L` e `R`).
 - `0x715f0a6a82cf075c` (`128×64`): rodapé do mapa do Club Tour (`□`, `✕`, `○`).
 - `0xd53a62765d6ac16f` (`128×64`): `✕` e `○` dos popups do Club Tour.
+- `0xc1aadb1851c9a55a` (`256×256`): menu do Network e "CANCEL" ao conectar (`○`, `✕`).
+- `0xc75231ba2da4742b` (`128×64`): rodapé da sala (`□`, `✕`, `○`, pílulas `SELECT` e `START`; a de `START` não apareceu nas telas percorridas).
+- `0xb58b54a17ef617d4` (`64×32`): `△` do `EFFECTOR` na sala.
+- `0xd960cf331aea4281` (`128×128`): `EQUIPMENT` (`✕`, `○`).
+- `0x5ee4d3db165d41f9` (`256×256`): pílula `START` do `HANDICAP` (legível com o ícone de menu).
 
 ## Black Square (BS-KR, Rodada 34)
-Mesmo mecanismo (`game/buttons.c`), regras próprias em `game/editions/bs_kr_glyphs.inc` (`METRO_GLYPH_RULES_INC`, flag `METRO_HAS_BUTTONS`): 15 regras em 7 texturas, só números. As chaves vieram de `EMOTIONALSENSE_TEX_DUMP` e `EMOTIONALSENSE_DRAW_TRACE` nas telas do próprio disco (rotas `scripts/dump/bs_kr/`), e os retângulos de uma análise de componentes conexos do alfa dos PNGs do dump (fora do repositório). O rodapé do BS é em coreano ("□ 장비 ✕ 취소 ○ 결정"); o texto não é tocado, só os ícones.
+Mesmo mecanismo (`game/buttons.c`), regras próprias em `game/editions/bs_kr_glyphs.inc` (`METRO_GLYPH_RULES_INC`, flag `METRO_HAS_BUTTONS`): as regras, só números. As chaves vieram de `EMOTIONALSENSE_TEX_DUMP` e `EMOTIONALSENSE_DRAW_TRACE` nas telas do próprio disco (rotas `scripts/dump/bs_kr/`), e os retângulos de uma análise de componentes conexos do alfa dos PNGs do dump (fora do repositório). O rodapé do BS é em coreano ("□ 장비 ✕ 취소 ○ 결정"); o texto não é tocado, só os ícones.
 - `0x8e107574e5134fa2` (`128×64`): rodapé da seleção de música, □ ✕ ○ em `1,1` / `21,1` / `41,1` (18×18); a mesma disposição da `0x951d...` do CE, mas **sem** pílula SELECT.
 - `0x85636f6377358278` (`512×512`): escolha de modo do Arcade, ✕ (sair) em `67,451` e ○ (OK) em `67,471` (18×18), no mesmo atlas dos cubos.
 - `0x7c7bf6a9c73e5e82` (`128×64`, R51): rodapé da seleção do Freestyle/Arcade (cena 12), com o texto em inglês: □ ✕ ○ em `1,1` / `21,1` / `41,1` (18×18) e a pílula SELECT (palavra em `4,25`, 27×8). Antes não tinha regra: só o rodapé da seleção do Club (`0x8e10...`) era repintado, e no Steam Deck/Xbox o rodapé do Freestyle ficava com os símbolos PlayStation. Rota `bs_buttons_footer`.
@@ -51,5 +56,5 @@ Mesmo mecanismo (`game/buttons.c`), regras próprias em `game/editions/bs_kr_gly
 - `0x6a471c3d7d146922` (`128×64`): ✕ e ○ de popups em `1,45` / `21,45`. Só aparece desenhada fora da tela nas rotas (o repaint dispara na carga); não vista na tela.
 - `0x7d375dc78d256903` (`128×16`, a barra de velocidade da seleção): pílulas L em `10,1` e R em `109,1` (10×7). No modo Respect o host esconde a barra e desenha a dele (`speed.c`), que já usa o rótulo do estilo.
 - `0xed7ef856d02e2adf` (`256×64`, o painel **SPEED SLIDER** do menu de pausa): pílulas L em `32,36` e R em `131,36`.
-- A dica "Press SELECT for options" do título é do host (diálogo da R33), não uma textura do jogo; o BS não tem outros símbolos no título, no resultado nem no HUD.
+- O aviso do launcher no título é do host (diálogo da R33), não uma textura do jogo; o BS não tem outros símbolos no título, no resultado nem no HUD.
 - **Medido (Vulkan, janela real, rota Club Tour + seleção + pausa):** `playstation`, `xbox` (X azul = □, A verde = ✕, B vermelho = ○, Y = △), `nintendo` (Y B A), `keyboard` e `steamdeck` com os símbolos certos nas três telas; as pílulas L/R trocam para LB/RB, L/R e L1/R1. `--confirm cross --buttons xbox`: o rodapé troca (cancelar = B, confirmar = A) e a rota navega confirmando com ✕; o log traz `confirm=cross` nos menus, `circle` durante a música, `cross` na pausa e `circle` ao continuar. As rotas confirmam com ○ (`check_scripts.sh` exporta `EMOTIONALSENSE_METRO_CONFIRM=circle`). Com o pack de texturas ligado os seis atlas continuam com os símbolos (as chaves de glifo ficam PNG, sem mips, como na R25). Rotas `bs_buttons_xbox` e `bs_buttons_cross` no `check_scripts.sh`.

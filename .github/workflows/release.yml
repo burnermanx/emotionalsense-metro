@@ -63,7 +63,7 @@ jobs:
   source:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           fetch-depth: 0
@@ -105,6 +105,7 @@ jobs:
           mkdir -p out
           curl -fsSL -o "out/pspdecrypt-source-${PSPDECRYPT_REV%${PSPDECRYPT_REV#???????}}.tar.gz" \
             "https://github.com/John-K/pspdecrypt/archive/${PSPDECRYPT_REV}.tar.gz"
+          cp packaging/pspdecrypt-savedata.patch out/   # our change on top of it, same licence
 
       - name: Source of the Windows FFmpeg (LGPL), the revision the build script pins
         run: |
@@ -141,7 +142,7 @@ jobs:
               print(body)
           PY
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: source
           path: out/
@@ -150,11 +151,11 @@ jobs:
     name: linux (linux-x86_64)
     runs-on: ubuntu-22.04      # glibc 2.35: the shipped libraries run on anything newer
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
 
@@ -182,10 +183,12 @@ jobs:
           set -eu
           git clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
           git -C tools-src/pspdecrypt checkout -q "$PSPDECRYPT_REV"
+          git -C tools-src/pspdecrypt apply "$PWD/packaging/pspdecrypt-savedata.patch"
           # libcrypto and libz are linked statically so the program runs on any distro
           sed -i 's/-lz -lcrypto/-Wl,-Bstatic -lz -lcrypto -Wl,-Bdynamic -ldl -lpthread/' tools-src/pspdecrypt/Makefile
           make -C tools-src/pspdecrypt -j"$(nproc)" CC=gcc CXX=g++
           ldd tools-src/pspdecrypt/pspdecrypt
+          METRO_PSPDECRYPT="$PWD/tools-src/pspdecrypt/pspdecrypt" python -m unittest discover -s launcher/tests -p test_metro_saveimport.py
 
       - name: libchdr (BSD-3, shared library for CHD images, pinned revision)
         run: |
@@ -276,7 +279,7 @@ jobs:
              "dist/EmotionalSense-Metro-$version-linux-x86_64.AppImage.zsync" \
              "dist/EmotionalSense-Metro-$version-linux-x86_64.tar.gz" out/
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-x86_64
           path: out/EmotionalSense-Metro-*
@@ -309,16 +312,16 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - run: python -m pip install pyinstaller pillow numpy fonttools brotli ninja certifi
 
       - name: pspdecrypt.exe (GPL-3.0, separate program, pinned revision)
-        uses: msys2/setup-msys2@v2
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
           msystem: UCRT64
           install: >-
@@ -330,8 +333,14 @@ jobs:
           set -eu
           git -c core.autocrlf=false clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
           git -C tools-src/pspdecrypt checkout -q "$PSPDECRYPT_REV"
+          git -C tools-src/pspdecrypt apply "$PWD/packaging/pspdecrypt-savedata.patch"
           sed -i 's/-lz -lcrypto/-static -lz -lcrypto -lws2_32 -lcrypt32/' tools-src/pspdecrypt/Makefile
           make -C tools-src/pspdecrypt -j4 CC=gcc CXX=g++
+
+      - name: Save import with the built pspdecrypt.exe   # the job's bash, where Python and its packages are
+        run: |
+          set -eu
+          METRO_PSPDECRYPT="$PWD/tools-src/pspdecrypt/pspdecrypt.exe" python -m unittest discover -s launcher/tests -p test_metro_saveimport.py
 
       - name: Toolchain and libraries (pinned, checksummed)
         run: |
@@ -410,7 +419,7 @@ jobs:
           cp "dist/EmotionalSense-Metro-$version-windows-x86_64.zip" out/
           python scripts/release_guard.py "out/EmotionalSense-Metro-$version-windows-x86_64.zip"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x86_64
           path: out/EmotionalSense-Metro-*
@@ -427,11 +436,11 @@ jobs:
           - abi: x86_64
             arch: x86_64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "21"
@@ -509,7 +518,7 @@ jobs:
           echo "signed with the release key: $got"
           rm -f "${RUNNER_TEMP}/release.keystore"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-${{ matrix.arch }}
           path: out/EmotionalSense-Metro-*
@@ -520,8 +529,8 @@ jobs:
     permissions:
       contents: write      # only this job writes: it creates the draft release
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: parts
       - name: Install squashfs-tools (release_guard lists AppImages without running them)
@@ -530,7 +539,7 @@ jobs:
         run: |
           set -eu
           mkdir -p release
-          cp parts/source/*.tar.gz release/
+          cp parts/source/*.tar.gz parts/source/pspdecrypt-savedata.patch release/
           cp parts/linux-x86_64/EmotionalSense-Metro-* release/
           cp parts/windows-x86_64/EmotionalSense-Metro-* release/
           cp parts/android-arm64/EmotionalSense-Metro-* release/
@@ -547,6 +556,7 @@ jobs:
           test "$(ls release/pspdecrypt-source-*.tar.gz | wc -l)" = 1
           # the Windows FFmpeg's corresponding source (LGPL)
           test "$(ls release/ffmpeg-source-*.tar.gz | wc -l)" = 1
+          test -f release/pspdecrypt-savedata.patch
           python3 scripts/release_guard.py release/*
           (cd release && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
           cat release/SHA256SUMS

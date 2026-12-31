@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -55,7 +57,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +72,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -1283,6 +1288,8 @@ private fun OptionRow(
                         )
                     }
                 }
+            } else if (key == "net_name" || key == "net_server") {
+                NetTextRow(key, label, hint, state, onSet)
             } else if (key in MetroConfig.BOOLEAN_KEYS) {
                 val checked = state.cfg[key] == true
                 Row(
@@ -1388,6 +1395,68 @@ private fun OptionRow(
             }
         }
     }
+}
+
+/** A typed option: the current value (tap to edit) and a dialog that only saves what MetroConfig accepts. */
+@Composable
+private fun NetTextRow(key: String, label: String, hint: String, state: LauncherUiState, onSet: (Any) -> Unit) {
+    val t = state.theme
+    val value = state.cfg[key] as? String ?: ""
+    var draft by remember(key) { mutableStateOf<String?>(null) }   // not null: the dialog is open
+
+    Text(text = label, color = Color(t.text), fontSize = 16.5.sp, fontWeight = FontWeight.Bold)
+    Spacer(modifier = Modifier.height(3.dp))
+    Text(text = hint, color = readableDim(t), fontSize = 13.5.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp)
+    Spacer(modifier = Modifier.height(10.dp))
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color(t.accent).copy(alpha = 0.1f),
+        border = BorderStroke(1.dp, Color(t.chipEdge).copy(alpha = 0.7f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { draft = value },
+    ) {
+        Text(
+            text = value.ifEmpty { Txt.s("val.$key.default") },
+            color = Color(t.text),
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+        )
+    }
+
+    val typed = draft ?: return
+    // keyboards add a space after a suggestion
+    val clean = typed.trim(' ')
+    val ok = MetroConfig.netValueOk(key, clean)
+    AlertDialog(
+        onDismissRequest = { draft = null },
+        containerColor = Color(t.chip),
+        titleContentColor = Color(t.text),
+        textContentColor = Color(t.text),
+        shape = RoundedCornerShape(20.dp),
+        title = { Text(text = label, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+        text = {
+            OutlinedTextField(
+                value = typed,
+                onValueChange = { draft = it },
+                singleLine = true,
+                isError = !ok,
+                supportingText = if (ok) null else ({ Text(Txt.s("entry.bad.$key")) }),
+                keyboardOptions = KeyboardOptions(keyboardType = if (key == "net_server") KeyboardType.Uri else KeyboardType.Text),
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = ok, onClick = { draft = null; onSet(clean) }) { Text(Txt.s("nav.ok")) }
+        },
+        dismissButton = {
+            TextButton(onClick = { draft = null }) { Text(Txt.s("prepare.cancel")) }
+        },
+    )
 }
 
 @Composable

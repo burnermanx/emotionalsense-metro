@@ -59,11 +59,11 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na janela 
 - `link_charts` (Clazziquai Edition): `on` (padrão) ou `off`; `--link-charts` / `EMOTIONALSENSE_METRO_LINK_CHARTS`; ver [link-charts.md](link-charts.md)
 - `buttons`: `auto` (padrão, segue o último controle usado), `playstation`, `xbox`, `steamdeck`, `nintendo` ou `keyboard` (símbolos de botão nos menus, Vulkan); ver [buttons.md](buttons.md)
 - `confirm`: `original` (padrão, ○ confirma) ou `cross` (✕ confirma fora das músicas); ver [buttons.md](buttons.md)
-- `high_fps` ("Limite de quadros" na tela): `auto` (padrão, segue a taxa da tela: liga em tela de taxa fixa; em 60 Hz, ritma como 75 Hz para suavizar as notas; desliga com VRR), `off` ("Fixo": os 60 fps originais), `on` ("Sem limite": até a taxa da tela) ou taxa em Hz (`75`, `90`, `120`, `144`, `240`...); ver [high-fps.md](high-fps.md)
-- `exact_notes` ("Posição exata das notas"): `on` (padrão) ou `off`; `--exact-notes` / `EMOTIONALSENSE_METRO_EXACT_NOTES`; ver [high-fps.md](high-fps.md)
+- `high_fps` ("Limite de quadros" na tela): `auto` (padrão, segue a taxa da tela: liga em tela de taxa fixa; em 60 Hz, ritma como 75 Hz para suavizar as notas; em VRR acima de 62 Hz também liga), `off` ("Fixo": os 60 fps originais), `on` ("Sem limite": até a taxa da tela) ou taxa em Hz (`75`, `90`, `120`, `144`, `240`...); ver [high-fps.md](high-fps.md)
 - `tex_pack`: `off` (padrão), `on` (`<data>/texpack/`) ou caminho de pack de texturas; ver [tex-upscale.md](tex-upscale.md)
 - `tex_filter`: `off` (padrão) ou `lanczos` (filtro 4× em tempo real quando não há arquivo no pack); ver [tex-upscale.md](tex-upscale.md)
 - `audio_offset`: inteiro em ms, `-200`..`200` (padrão `0` = original); `--audio-offset` / `EMOTIONALSENSE_METRO_AUDIO_OFFSET`. Positivo atrasa notas e `Judge` em relação à música; ver [timing-ce.md](timing-ce.md) §4
+- `keysounds`: `buttons` (padrão; o som da nota toca quando ela é acertada, como no jogo) ou `music` (a música toca todos os sons de nota na hora, seja o que for apertado; nota, placar, combo e Fever não mudam); `--keysounds` / `EMOTIONALSENSE_METRO_KEYSOUNDS`; também na tela de opções do jogo (Áudio). Vale a partir da próxima música, inclusive na Network; ver [timing-ce.md](timing-ce.md) §5
 - `theme`: `system` (padrão; segue o claro/escuro do sistema), `light` (aparência Clazziquai) ou `dark` (aparência Black Square); `--theme`. Só do launcher: o jogo ignora a chave.
 - `language`: `auto` (padrão; idioma do sistema), `en`, `pt-BR`, `es`, `ja` ou `ko`; `--language`. Só do launcher.
 - `tex_model`: `avideo4` (padrão, BSD-3) ou `dat2` (CC BY 4.0). Cada modelo tem o seu pacote e trocar alterna entre os já criados; também no menu do jogo
@@ -88,7 +88,7 @@ Imagem (ISO/CHD/CSO/ZSO, somente leitura)
 - `ce_kr` usa a raiz da pasta de dados (`<data>/disc`, `<data>/game`, ...); as outras edições usam `<data>/editions/<chave>/` (`metro_edition.edition_dir`). Cada edição é preparada e roda sozinha: `--prepare --edition bs_kr` numa pasta **sem** o CE funciona (medido na Rodada 30, ver [bringup-bs.md](bringup-bs.md)).
 - `bs_kr` (Black Square, Coreia, `ULKS46189` `1.13`; `sha256` do `eboot.raw.elf` decifrado `718df390...ef130`): `python3 launcher/metro_launcher.py --iso <BS.iso> --edition bs_kr --prepare --data <pasta>` e `--run --edition bs_kr`. O binário sai de `-DMETRO_EDITION=bs_kr`; os recursos do host que dependem de endereços da edição (`METRO_HAS_*`, `game/edition.h`) valem no BS desde a Rodada 33 (Respect, destrave, tributo, diálogos, AV offset, alto FPS); botões, fila de texturas e upscaler em jogo valem no BS desde a Rodada 34 (o texfix não: o BS não tem o defeito do CE).
 - **Várias edições (Rodada 31):** o jogador prepara só o CE, só o BS ou os dois.
-  - **Padrão:** `edition` no `launcher.json`. Com um só jogo pronto ele é o padrão (`metro_config.settle_edition`/`load_ready`, aplicado ao abrir a janela, ao jogar e depois de preparar); com os dois, vale a escolha salva e nada a troca sozinho.
+  - **Padrão:** `edition` no `launcher.json`. Com um só jogo pronto ele é o padrão (`metro_config.settle_edition`/`load_ready`, aplicado ao abrir a janela, ao jogar e depois de preparar); com os dois, vale a escolha salva, que também muda quando o jogador troca de disco dentro do jogo (o programa volta no último jogado; o Link Disc não conta).
   - **CLI:** `--prepare --iso <disco>` lê a edição do `PARAM.SFO` (`inspect_image`) e prepara na pasta dela; `--edition` só força. Sem `--edition`, `--run` usa o `edition` do `launcher.json`; `--build-texpack` e `--process-texqueue` passam por todos os jogos prontos (com `--edition`, só por aquele). `--disc <edição>=<imagem>` é `--iso` com `--edition` num argumento só e recusa o disco do outro jogo. Com `--progress-lines` e sem imagem, `--prepare` refaz cada edição já extraída, sem abrir a janela.
   - **RecompLauncher:** cada edição é um jogo em `games` (`clazziquai`, `blacksquare`), com o próprio disco e `--edition`; saves, opções e `done` são comuns aos dois. O id de cada entrada (`ce_kr`, `bs_kr`) é a chave da edição, usada em `wrong-input <id>`.
   - **Janela:** SETUP aceita o disco de qualquer edição suportada; o PLAY mostra o nome do jogo padrão; "Adicionar outro disco" não troca a edição que existe; com as duas prontas aparece a linha "Jogo" (←/→ ou OK alterna CE/BS e grava) e a mesma chave na aba General. Os nomes dos jogos não se traduzem.
@@ -129,7 +129,8 @@ python3 launcher/metro_launcher.py --run --data /caminho/para/dados --audio-offs
 ---
 
 ### A janela (`metro_gui.py`)
-- **Telas:** SETUP (escolher o disco: o launcher reconhece pelo `PARAM.SFO`), LOADING (as 7 etapas do pipeline, progresso, última linha do log, cancelar com Esc), PLAY (Jogar, Opções, Tema, pasta de dados, outro disco, Sair), OPTIONS (6 abas: todas as chaves do `launcher.json`, com dica por linha; as ações "Criar o pacote de texturas" e "Ampliar a fila" ficam na aba Textures) e TEXTURES (confirmar, progresso, resultado).
+- **Telas:** SETUP (escolher o disco: o launcher reconhece pelo `PARAM.SFO`), LOADING (as 7 etapas do pipeline, progresso, última linha do log, cancelar com Esc), PLAY (Jogar, Opções, Tema, pasta de dados, outro disco, Sair), OPTIONS (7 abas: todas as chaves do `launcher.json`, com dica por linha; as ações "Criar o pacote de texturas" e "Ampliar a fila" ficam na aba Textures) e TEXTURES (confirmar, progresso, resultado).
+- **Aba Network** (só `ce_kr` e `bs_kr`): `net_name`, `net_server`, `rival_lane`, `net_rtt`. Nome e servidor abrem uma tela de digitação (`entry`), por teclado (Ctrl+V só no servidor) ou controle (cima/baixo trocam a letra, inclusive a vazia; esquerda/direita andam), validada pelas mesmas funções do `validate_config`. O `recomplauncher.json` oferece só `rival_lane` e `net_rtt` (o esquema não tem campo de texto). O app Android tem a mesma aba (`docs/android.md`, "Network").
 - **Entrada:** setas e Enter/Esc; Q/E ou Ctrl+Tab trocam a aba; **Tab** troca o tema em qualquer tela. Gamepad: d-pad ou analógico, o botão sul/leste é OK/Voltar conforme a opção `confirm`, LB/RB ou LT/RT trocam a aba, Y (botão de cima) troca o tema.
 - **Tema:** começa pelo do sistema (Windows: `AppsUseLightTheme` no registro; Linux: portal `org.freedesktop.appearance color-scheme`, depois `gsettings`, depois `GTK_THEME`; claro se nada responder). A troca (Y no controle, Tab no teclado, ou a aba General) grava a escolha explícita (`light`/`dark`) em `launcher.json`.
 - **Jogo:** Jogar roda o binário com as opções do `launcher.json`; os códigos de saída 76 (reiniciar) e 75 (abrir o launcher) do diálogo de opções do jogo são tratados, e a janela lê de novo o `launcher.json` ao voltar.
@@ -137,6 +138,23 @@ python3 launcher/metro_launcher.py --run --data /caminho/para/dados --audio-offs
 - **Windows:** o código usa só Python, Tk e Pillow (registro do Windows para o tema, `os.startfile`, `%LOCALAPPDATA%`). O pipeline usa o kit (`pspdecrypt.exe`, a DLL do jogo e o shell `.exe`, as ferramentas, DLLs ao lado); o `release.yml` monta o kit e roda o selftest em `windows-latest`. O pipeline ainda não foi exercitado à mão num Windows real; o jogo pelo shell (DLL) foi exercitado no Wine, não no Windows (ver `docs/shell.md`, "Windows").
 
 ---
+
+### Importar o save do PSP ou do PPSSPP (`metro_saveimport.py`, Rodada 115)
+
+O PSP grava `SD.BIN` cifrado (IV de 16 bytes + dados; modo e MAC no `PARAM.SFO`); o jogo recompilado lê o buffer puro
+(12080 bytes na Clazziquai, 12900 na Black Square). `import_save(data, edição, origem)` serve a janela (linha do PLAY)
+e a CLI (`--import-save PATH --edition K`):
+
+- origem é a pasta do save ou o `SD.BIN` / `SD.BIN.psp` dela; com `PARAM.SFO`, o jogo tem de ser o da edição;
+- tamanho puro: copiado; puro + 16: `pspdecrypt --savedata` (patch em `packaging/`), que só grava a saída se o MAC
+  conferir e lê a chave do `eboot.raw.elf`/`eboot.elf` preparado do disco do jogador; outro tamanho: recusado;
+- o save atual vai para `<data>/save-backups/SD-<ID>-<data>.BIN` e o novo entra por troca atômica.
+
+Arquivo cifrado copiado à mão (`hle_djmax.c`): no LOAD, se o `SD.BIN` tiver exatamente o buffer do jogo + 16 bytes, é
+renomeado para `SD.BIN.psp` (nunca por cima de outro) e o jogo segue como sem save.
+
+Testes: `launcher/tests/test_metro_saveimport.py`; os casos de decifragem pedem `METRO_PSPDECRYPT=<binário com o
+patch>` (o workflow de release os roda no Linux e no Windows).
 
 ## 3. Testes unitários e guardas (`scripts/`)
 
@@ -169,6 +187,7 @@ Rotas determinísticas contendo apenas sequências `vblank:mascara_botoes:duraca
 O script `scripts/check_scripts.sh`:
 - Recusa rodar se `METRO_CHECK_DATA` apontar para `psp-files/` ou para a pasta padrão do usuário (`~/.local/share/emotionalsense-metro`), para uma `EmotionalSense-Metro-data/` ou para uma `recompdata/`.
 - Cria sempre uma cópia temporária descartável (`ln -s disc module`, cópia de `disc_lba.txt`, `ms/` isolado).
+- Roda com `EMOTIONALSENSE_METRO_NET=off`. As rotas `net_menu` e `bs_net_menu` usam o padrão (variável ausente), só dentro de uma rede isolada (`unshare -Urn`; sem ela, são puladas): entram no Network, cancelam a janela e voltam ao menu.
 - Executa em modo headless (`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy`, `--renderer null` por padrão) e exige `bad_mem=0`, `dispatch_misses=0`, zero ocorrências de `(unimplemented)` e exit status 0 em todas as rotas.
 
 ```bash

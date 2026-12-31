@@ -1,0 +1,22 @@
+# Route: speed_retry (CE-KR, --speed respect). As speed_pause up to the song, then START -> R R (AV +0.2) -> DOWN -> CIRCLE: Retry. The song restarts in place and must keep the chosen AV.
+120:0008:6
+160:2000:6
+360:0020:6
+440:0008:6
+480:2000:6
+580:2000:6
+630:2000:6
+760:2000:6
+810:2000:6
+960:0080:8
+1000:2000:8
+1040:0080:8
+1080:2000:8
+1120:8000:8
+1160:4000:8
+1220:0008:6
+1290:0200:4
+1330:0200:4
+1400:0040:4
+1440:2000:6
+1540:2000:6

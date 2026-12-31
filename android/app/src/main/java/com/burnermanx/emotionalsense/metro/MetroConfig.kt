@@ -27,7 +27,7 @@ object MetroConfig {
         "verbose" to false,
         "perf" to false,
         "trace_audio" to false,
-        "speed" to "original",
+        "speed" to "respect",
         "fever" to "respect",
         "score" to "respect",
         "judgment" to "respect",
@@ -40,21 +40,28 @@ object MetroConfig {
         "padmap" to "",
         "confirm" to "auto",
         "high_fps" to "auto",
-        "exact_notes" to "on",
+        "video_upscale" to "on",
         "vrr" to "auto",
         "tex_pack" to "auto",
         "internal_scale_migrated" to true,
         "tex_pack_migrated" to true,
+        "high_fps_migrated" to true,
         "tex_filter" to "off",
         "tex_model" to "avideo4",
         "texpack_auto" to "on",
         "audio_offset" to 0,
         "video_offset" to 0,
+        "keysounds" to "buttons",
         "audio_buf" to "auto",
         "theme" to "system",
         "language" to "auto",
         "app_update_check" to "on",
         "calib_prompted" to false,
+        "net_name" to "",
+        "net_server" to "",
+        "rival_lane" to "on",
+        "net_rtt" to "off",
+        "net_ip_ok" to "",
     )
 
     val RENDERER_VALUES = listOf("auto", "vulkan", "software", "null")
@@ -71,16 +78,20 @@ object MetroConfig {
     val CONFIRM_VALUES = listOf("auto", "cross", "circle")
     val HIGH_FPS_VALUES = listOf("auto", "off", "on", "75", "90", "120", "144", "240")
     val TEX_PACK_VALUES = listOf("auto", "on", "off")
-    val EXACT_NOTES_VALUES = listOf("on", "off")
+    val VIDEO_UPSCALE_VALUES = listOf("on", "off")
     val TEX_FILTER_VALUES = listOf("off", "lanczos")
     val TEX_MODEL_VALUES = listOf("avideo4", "dat2")
     val THEME_VALUES = listOf("system", "light", "dark")
     val LANGUAGE_VALUES = listOf("auto", "en", "pt-BR", "es", "ja", "ko")
     val AUDIO_BUF_VALUES = listOf("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
+    val KEYSOUNDS_VALUES = listOf("buttons", "music")
     val FPS_CHOICES = listOf("0", "30", "60", "75", "90", "120", "144", "165", "240")
-    val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated")
+    val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "high_fps_migrated", "internal_scale_migrated")
     // Options that only one edition has (metro_edition.EDITION_ONLY).
     val EDITION_ONLY: Map<String, String> = mapOf("key_match" to "bs_kr", "green_notes" to "bs_kr")
+
+    val RIVAL_LANE_VALUES = listOf("on", "original")
+    val NET_RTT_VALUES = listOf("off", "on")
 
     val CHOICES: Map<String, List<String>> = linkedMapOf(
         "edition" to Edition.ALL.map { it.key },
@@ -90,7 +101,7 @@ object MetroConfig {
         "fullscreen" to FULLSCREEN_VALUES,
         "fps" to FPS_CHOICES,
         "high_fps" to HIGH_FPS_VALUES,
-        "exact_notes" to EXACT_NOTES_VALUES,
+        "video_upscale" to VIDEO_UPSCALE_VALUES,
         "tex_pack" to TEX_PACK_VALUES,
         "tex_filter" to TEX_FILTER_VALUES,
         "tex_model" to TEX_MODEL_VALUES,
@@ -105,8 +116,11 @@ object MetroConfig {
         "key_match" to BS_PLAY.getValue("key_match"),
         "green_notes" to BS_PLAY.getValue("green_notes"),
         "link_charts" to UNLOCK_VALUES,
+        "rival_lane" to RIVAL_LANE_VALUES,
+        "net_rtt" to NET_RTT_VALUES,
         "app_update_check" to UNLOCK_VALUES,
         "audio_buf" to AUDIO_BUF_VALUES,
+        "keysounds" to KEYSOUNDS_VALUES,
         "language" to LANGUAGE_VALUES,
         "theme" to THEME_VALUES,
         "verbose" to listOf("false", "true"),
@@ -117,11 +131,12 @@ object MetroConfig {
     // What the Android launcher shows: the PC tabs and keys minus the ones that make no sense on a phone
     // (scale/fullscreen), the AI texture pack (not built on Android yet) and the open-data action.
     val UI_TABS: List<Pair<String, List<String>>> = listOf(
-        "video" to listOf("renderer", "internal_scale", "high_fps", "exact_notes"),
+        "video" to listOf("renderer", "internal_scale", "high_fps", "video_upscale"),
         "textures" to listOf("tex_filter"),
         "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_position", "touch_haptics"),
         "rules" to listOf("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts"),
-        "audio" to listOf("audio_buf", "audio_offset", "video_offset", "calibrate_av"),
+        "audio" to listOf("audio_buf", "audio_offset", "video_offset", "keysounds", "calibrate_av"),
+        "network" to listOf("net_name", "net_server", "rival_lane", "net_rtt"),
         "general" to listOf("edition", "language", "theme", "app_update_check", "verbose", "perf", "trace_audio", "export_logs"),
     )
     val TOUCH_MODE_VALUES = listOf("auto", "on", "off")
@@ -196,6 +211,26 @@ object MetroConfig {
         else -> null
     }
 
+    // as metro_config.py and game/net_opts.c
+    private val NET_NAME = Regex("[A-Za-z0-9 _.-]{0,10}")
+    private val NET_ADDRESS = Regex("([0-9]{1,6})\\.([0-9]{1,6})\\.([0-9]{1,6})\\.([0-9]{1,6}):([0-9]{1,6})")
+
+    private fun netAddress(v: String): Boolean {
+        if (v.isEmpty()) return true
+        val n = NET_ADDRESS.matchEntire(v)?.groupValues?.drop(1)?.map { it.toInt() } ?: return false
+        return v.length <= 23 && n[0] in 1..223 && n.subList(1, 4).all { it <= 255 } && n[4] in 1..65535
+    }
+
+    private val NET_KEYS: List<Pair<String, (String) -> Boolean>> = listOf(
+        "net_name" to { v: String -> NET_NAME.matches(v) && v == v.trim(' ') },
+        "net_server" to ::netAddress,
+        "rival_lane" to { v: String -> v in RIVAL_LANE_VALUES },
+        "net_rtt" to { v: String -> v in NET_RTT_VALUES },
+        "net_ip_ok" to { v: String -> v == "list" || netAddress(v) },
+    )
+
+    fun netValueOk(key: String, v: String): Boolean = NET_KEYS.any { it.first == key && it.second(v) }
+
     fun validate(raw: JSONObject): MutableMap<String, Any> {
         val cfg = CONFIG_DEFAULTS.toMutableMap()
         textOf(raw.opt("edition"))?.let { if (Edition.get(it) != null) cfg["edition"] = it }
@@ -223,7 +258,7 @@ object MetroConfig {
         if (raw.has("high_fps") && isValidHighFps(raw.opt("high_fps"))) {
             cfg["high_fps"] = raw.opt("high_fps").toString().trim().lowercase()
         }
-        textOf(raw.opt("exact_notes"))?.let { if (it in EXACT_NOTES_VALUES) cfg["exact_notes"] = it }
+        textOf(raw.opt("video_upscale"))?.let { if (it in VIDEO_UPSCALE_VALUES) cfg["video_upscale"] = it }
         textOf(raw.opt("tex_pack"))?.let {
             val v = it.trim()
             if (v.isNotEmpty()) cfg["tex_pack"] = v
@@ -236,8 +271,10 @@ object MetroConfig {
         }
         if (raw.has("audio_offset")) validAudioOffset(raw.opt("audio_offset"))?.let { cfg["audio_offset"] = it }
         if (raw.has("video_offset")) validVideoOffset(raw.opt("video_offset"))?.let { cfg["video_offset"] = it }
+        textOf(raw.opt("keysounds"))?.let { if (it in KEYSOUNDS_VALUES) cfg["keysounds"] = it }
         textOf(raw.opt("theme"))?.let { if (it in THEME_VALUES) cfg["theme"] = it }
         textOf(raw.opt("language"))?.let { if (it in LANGUAGE_VALUES) cfg["language"] = it }
+        for ((k, ok) in NET_KEYS) (raw.opt(k) as? String)?.let { if (ok(it)) cfg[k] = it }
         for (k in BOOLEAN_KEYS) if (raw.has(k)) boolOf(raw.opt(k))?.let { cfg[k] = it }
         return cfg
     }
@@ -253,6 +290,12 @@ object MetroConfig {
             }
             if (raw.opt("internal_scale") == 1 && !raw.has("internal_scale_migrated")) {
                 raw.put("internal_scale", 0)
+            }
+            // 0.2.0: once, so that updating shows the smoother notes; written back, the game reads the file too
+            if (!raw.has("high_fps_migrated")) {
+                if (raw.optString("high_fps") == "off") raw.put("high_fps", "auto")
+                raw.put("high_fps_migrated", true)
+                try { writeAtomic(f, (raw.toString(2) + "\n").toByteArray(Charsets.UTF_8)) } catch (_: Exception) {}
             }
             return validate(raw)
         } catch (_: Exception) {

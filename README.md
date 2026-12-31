@@ -103,7 +103,17 @@ launcher's options. Under RecompLauncher or Quiver it never runs: they update th
 `--data <folder>` chooses another folder. The folder holds the extracted disc, the generated C, the built game,
 your PSP save (`ms/PSP/SAVEDATA/ULKS46190<>/SD.BIN` and `ULKS46189<>/SD.BIN`, shared between the two editions),
 `launcher.json`, the logs and the crash reports. Black Square's own edition files live
-under `editions/bs_kr/`. Nothing is written to the registry, and nothing is sent anywhere.
+under `editions/bs_kr/`. Nothing is written to the registry. Nothing is sent anywhere except by the update check
+and, once you enter it, the [Network](docs/network.md).
+
+## Bringing your save from a PSP or PPSSPP
+
+On Linux and Windows: prepare the game first, close it, then choose **Import a PSP/PPSSPP save** on the launcher's first
+screen and pick the `SD.BIN` inside the save folder (`PSP/SAVEDATA/ULKS46190` for Clazziquai Edition, `ULKS46189` for
+Black Square). Copy the **whole folder** from the PSP: the save is encrypted and needs the `PARAM.SFO` beside it. The
+save you had is copied to `<data>/save-backups/` first. From a terminal: `--edition ce_kr --import-save <folder>`
+(or `bs_kr`). Copying the encrypted file straight into the data folder does not work: the game renames it to
+`SD.BIN.psp` and starts anew, and you can then import that file. Android has no import yet.
 
 ## Controls
 
@@ -121,7 +131,7 @@ under `editions/bs_kr/`. Nothing is written to the registry, and nothing is sent
 | Q | LB, LT | on the title screen: open the launcher |
 
 On the computer each key can be changed: the launcher's **Options > Controls > Keyboard**, or **Keyboard** in the
-game's own options (SELECT on the title screen).
+game's **OPTION** screen (SELECT on the title screen takes you there).
 
 In the menus **× (A on an Xbox pad) confirms and ○ (B) cancels**; on a Nintendo controller A confirms and B cancels.
 The launcher's **Confirm button** option can fix it to × or ○. It only applies to menus, never to the lanes (the
@@ -135,7 +145,7 @@ automatically hides the on-screen overlay).
 ## Options
 
 Everything is in the launcher's Options screen and saved automatically. The same
-options are available in the game menu (SELECT on the title) and the ones that need
+options are available in the game's **OPTION** screen, which also has the original game's own options, and the ones that need
 a restart are applied by **Restart the game**.
 
 | Option | What it does |
@@ -159,6 +169,10 @@ a restart are applied by **Restart the game**.
 | Touch controls & haptics (Android) | choose adaptive curved-fan controls, classic pad, or hidden, and set button vibration intensity (auto-hides when a gamepad is connected) |
 | Texture filter / texture pack | real-time Lanczos filter and the optional AI texture pack (see below) |
 | Renderer | Automatic (Vulkan with software fallback), Vulkan or software |
+| Player name | the name your opponent sees in Network; empty: your profile's name |
+| Own server | `<IPv4>:<port>` of your own Network server, used instead of the server list |
+| Rival lane | **On**: the rival's tall panel and lane in a Network match; **Original**: the screen of the disc |
+| Response time | **On** shows the time to your opponent, in milliseconds, during Network |
 
 **Link Disc.** With both games prepared, the Black Square's Link Disc mode (the Clazziquai songs on the Black Square
 engine) works: pick it in the Black Square title menu or, on Linux and Steam Deck, in either game's title menu.
@@ -171,6 +185,13 @@ launcher runs the game headless along its dump routes, upscales the textures wit
 the model you chose and compresses them to BC7. The tools and models are downloaded
 on demand; they are not shipped in the package. See [`docs/tex-upscale.md`](docs/tex-upscale.md).
 The Android build does not include the AI texture pack.
+
+## Network
+
+The game's Network mode works for two players, on the local network or online through a server that you or a
+friend run. The project runs one public server, with no promise that it is always up. Who can
+play together, how to set it up, who sees your IP address and what has not been tested:
+[`docs/network.md`](docs/network.md). To report a security problem: [`SECURITY.md`](SECURITY.md).
 
 ## If the game crashes
 

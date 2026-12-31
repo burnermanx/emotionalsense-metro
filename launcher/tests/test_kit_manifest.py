@@ -37,6 +37,12 @@ class KitManifest(unittest.TestCase):
             self.assertTrue((ROOT / src).is_file(), src)
             self.assertTrue(dest.startswith("game/"), dest)
 
+    def test_the_network_files_are_hardened(self):
+        want = sorted(f"game/{p.name}" for p in (ROOT / "game").glob("net_*.c"))
+        self.assertEqual(sorted(self.m["hardened_sources"]), want)
+        self.assertIn("-fstack-protector-strong", self.m["hardened_cflags"])
+        self.assertIn("-D_FORTIFY_SOURCE=2", self.m["hardened_cflags"])
+
     def test_the_game_name_matches_the_launcher(self):
         self.assertEqual(make_kit.GAME_EXE, "EmotionalSense-Metro-game")
         self.assertEqual(metro_config.GAME_BIN,

@@ -8,7 +8,7 @@ from them are **not** part of any release.
 | Component | Where | Licence | Source / notes |
 |---|---|---|---|
 | **psprecomp** | git submodule; runtime and sources in the kit | MIT (`licenses/psprecomp-LICENSE.txt`) | https://github.com/burnermanx/psprecomp (fork of https://github.com/sp00nznet/psprecomp) |
-| **pspdecrypt** | `kit/bin/pspdecrypt` (separate program, run by `subprocess`, never linked) | **GPL-3.0** | https://github.com/John-K/pspdecrypt at revision `c156627db7634d395c380c0a9589130f603307fc`; the source archive of that revision is attached to every release; see `licenses/pspdecrypt-SOURCE-OFFER.txt` |
+| **pspdecrypt** | `kit/bin/pspdecrypt` (separate program, run by `subprocess`, never linked) | **GPL-3.0** | https://github.com/John-K/pspdecrypt at revision `c156627db7634d395c380c0a9589130f603307fc`, plus `packaging/pspdecrypt-savedata.patch` (the `--savedata` command; cipher code from [PPSSPP](https://github.com/hrydgard/ppsspp) v1.20.4, Copyright (c) 2012- PPSSPP Project, GPL-2.0 or later); the source archive of that revision and the patch are attached to every release; see `licenses/pspdecrypt-SOURCE-OFFER.txt` |
 | **libchdr** | `kit/bin/libchdr.so` or `chdr.dll`, loaded by the launcher with `ctypes` to read CHD disc images | BSD-3-Clause (`licenses/libchdr-LICENSE.txt`) | https://github.com/rtissera/libchdr at revision `47d794151b2b64f6aba60304e6480f4f5a2bc24b`, built by `release.yml`. It carries, compiled in: LZMA SDK 26.02 (public domain), miniz 3.1.2 (MIT), zstd 1.5.7 (BSD-3-Clause, dual GPL-2.0, used under BSD), dr_flac (public domain or MIT-0); their texts are in `licenses/libchdr-deps-LICENSES.txt`. No licence asks for the source to be attached |
 | SDL2 | shared library beside the game | zlib (`licenses/SDL2-zlib.txt`) | https://libsdl.org |
 | FFmpeg (libavcodec, libavutil, libswresample on PC; libavcodec, libavutil on Android) | shared libraries beside the game and in the Android APK | **LGPL-2.1-or-later** (build without `--enable-gpl`; `licenses/FFmpeg-LGPL-2.1.txt`) | Windows: built by `scripts/build_ffmpeg_win.sh` (only the atrac3, atrac3p and h264 decoders) from FFmpeg commit 945159fc5b, source attached to each release. Linux: BtbN/FFmpeg-Builds `lgpl-shared`, FFmpeg n8.1.3-1018-g945159fc5b, mirrored in this repository's `deps-ffmpeg-n8.1.3-1018-g945159fc5b` pre-release (source: https://github.com/FFmpeg/FFmpeg, commit 945159fc5b). Android: FFmpeg 7.1 built by `scripts/android_build_deps.sh` (https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz). Dynamically linked: replace the shared libraries in the game folder to use another build |
@@ -39,3 +39,21 @@ text needs; the OFL permits this and the subsets keep the reserved font name
 rules (they are not sold on their own). Translations for Spanish, Japanese,
 Korean and Portuguese were written with an AI assistant and may need native
 review. No game art is used.
+
+## AMD FidelityFX Super Resolution 1.0
+
+The video upscaling shader of the engine (`psprecomp/shaders/video_fsr.comp`, compiled into the game) is derived from AMD's
+FSR 1.0 (FidelityFX SDK 1.1.4, as ported to mpv by agyild).
+
+```
+Copyright (c) 2021-2024 Advanced Micro Devices, Inc. All rights reserved. MIT License:
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```

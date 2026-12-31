@@ -8,11 +8,36 @@
 #define METRO_EDITION_KEY          "bs_kr"
 #define METRO_CTRL_READ_BLOCKS     1   /* R50: the BS main loop is paced by sceCtrlReadBufferPositive once the BGA has ended */
 #define METRO_DISC_ID              "ULKS46189"
+#define METRO_NET_EDITION          2             /* in the packet header: only the same edition pairs */
+#define METRO_NET_LIST_COUNT       0x001AD24Cu   /* u32: entries of the room's song list; the cursor is at +8 */
+#define METRO_FN_NET_SONGLIST      0001D734      /* builds the room's song list: $a1 key mode, $a2 player level (limits by NM level) */
+#define METRO_NET_SONG_COUNT       0x001AF1ECu   /* u32: songs in the game's table */
+#define METRO_NET_MODE_MIN         1             /* key modes of a room: 1..5 */
+#define METRO_NET_MODE_MAX         5
+#define METRO_NET_LEVELS           0x001AE450u   /* the song table's levels, as in the CE */
+#define METRO_NET_LEVELS_STRIDE    67u
+/* combo bonus (net_fair.c): gives it (a0 match, a1 own combo; with a1 = 0 it gives nothing), its table of 11 (combo, points) pairs,
+ * and in the match my player number (0 owner) and the index of the next goal */
+#define METRO_FN_NET_BONUS         0005D7E4
+#define METRO_NET_GOALS            0x00141334u
+#define METRO_NET_OFF_PLAYER       91u
+#define METRO_NET_OFF_GOAL         126u
+/* the data.tpa on the Memory Stick that the game reads instead of the disc's (bug fixes), and its name on screen */
+#define METRO_MS_TPA               "ms0:psp/savedata/ulks46189dat/data.tpa"
+#define METRO_MS_TPA_NAME          "Install Data"
 #define METRO_DISC_TITLE           "DJMAX Portable Black Square"
 
 /* Korean release confirms with Circle in menus, as the CE (the menu footers read "X cancel / O confirm"). */
 /* Host features this edition supports (see edition.h); each is turned on once measured on this disc (Round 33). */
 #define METRO_HAS_DIALOG           1
+/* The game's own OPTION values, one byte each (+1 gear, +2 combo, +3 Fever style, +5 sound, +6 control, +7 difficulty, +8 language,
+ * +0xB auto save): in RAM, and the same block inside its SD.BIN. */
+#define METRO_OPT_BYTES            0x001AC074u
+/* A word (a heap pointer) that differs from its title value while the game's OPTION screen is up (the title object does not change). */
+#define METRO_OPTION_MARK          0x001A9184u
+#define METRO_SD_FILE              "ms/PSP/SAVEDATA/ULKS46189/SD.BIN"
+#define METRO_SD_AT                9396
+#define METRO_SD_SIZE              12900
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_UNLOCK           1
 #define METRO_HAS_RESPECT          1
@@ -71,6 +96,14 @@
 #define METRO_TIMER_OFF_LEFT           16u
 #define METRO_TIMER_OFF_LAST_MS        20u
 #define METRO_FN_SCORE_START           000770FC     /* ScorePlayer::Start (CE 0x0005D818) */
+/* Keysounds (av_offset.c): a track's mode (sp, track, 1 the player's / 2 automatic), the note's sound and its stop on release */
+#define METRO_FN_TRACK_MODE            00077350
+#define METRO_FN_NOTE_SOUND            0007785C
+#define METRO_FN_NOTE_STOP             0007748C
+#define METRO_FN_PRESS_SOUND           00077EF0   /* (sp, track) the sound of the note under a press; only sound */
+/* the ScorePlayer's own two calls (same translation unit as the callee): the wraps let them through */
+#define METRO_RA_SCORE_TRACK_MODE      0x00077404u
+#define METRO_RA_SCORE_NOTE_SOUND      0x00077AB0u
 
 /* ---- Profile unlock tables (Round 33; the profile struct is METRO_OPT_BASE = 0x001A9BC0, CE 0x0019D0A0, filled from SD.BIN) ----
  * Songs: same encoding as the CE (u16 ^ 0x5F67, bits 0..1 == 0 locked), same strides (song 180 = 6 modes * 3 charts * 10; the accessor
@@ -115,6 +148,10 @@
 #define METRO_GAME_PATTERN_BYTE        0x001A9B87u
 #define METRO_GAME_SONG_BYTE           0x001A9B89u
 #define METRO_STAGE_INDEX_BYTE         0x001A9B8Au
+#define METRO_SCENE_NETWORK            0x0Du        /* Network / AdHoc menu */
+#define METRO_SCENE_NETWORK_ROOM       0x0Eu        /* Network room (song pick) */
+#define METRO_SCENE_NETWORK_RESULT     0x0Fu        /* Network match result */
+#define METRO_GAME_MODE_NETWORK        10u          /* METRO_GAME_MODE_BYTE in a network song */
 #define METRO_GAME_MODE_CLUB_TOUR      12u          /* as the CE; the BS Club Tour was not walked */
 #define METRO_SCENE_CLUB_TOUR          0x10u        /* as the CE; not measured on the BS */
 #define METRO_MAX_FEVER_BYTE           0x001A9B94u
@@ -146,9 +183,10 @@
 #define METRO_PANEL_OFF_LANES          0x00001B44u  /* u32 lane count of the mode (5 in 4B): the host writes only those lanes (the CE has no such limit) */
 #define METRO_MG_OFF_JUDGE             0x000343F8u  /* CE 0x343AC */
 #define METRO_JUDGE_OFF_WINDOW_MULT    0x00000204u  /* f32 difficulty factor the windows are multiplied by (CE 0x1B8) */
-#define METRO_JUDGE_OFF_MAX_COMBO      0x0000014Cu  /* the Judge fields move by +0x3C (CE 0x10C) */
-#define METRO_JUDGE_OFF_COMBO          0x00000150u
+#define METRO_JUDGE_OFF_MAX_COMBO      0x00000140u  /* the Judge fields move by +0x34 (CE 0x10C) */
+#define METRO_JUDGE_OFF_COMBO          0x00000144u  /* CE 0x110 */
 #define METRO_JUDGE_OFF_SCORE          0x00000158u  /* CE 0x11C */
+#define METRO_JUDGE_OFF_KEYS           180u         /* u8 keys held, CE 176 */
 #define METRO_JUDGE_OFF_COUNTS         0x00000164u  /* u32[14], CE 0x128 */
 #define METRO_MG_OFF_FEVER             0x000348C0u  /* CE 0x34824 */
 #define METRO_FEVER_OFF_ACTIVE         0x00000014u
@@ -180,26 +218,36 @@
 #define METRO_SPEEDUI_FRAME_KEY  0xb0b30c9cb77f7b65ull
 #define METRO_SPEEDUI_FRAME_RECT 330, 0, 480, 60
 #define METRO_SPEEDUI_SELDIG_KEY 0x5577774a8178b50dull
-#define METRO_SPEEDUI_SELDIG_RECT 340, 8, 440, 36
+/* The Network room's two panels (DRAW_TRACE: frames x 53..120 and 365..435, y 12..44; digits y 19..31) */
+/* the box slides along its bar with the speed (left x 29..120, right from 365): the rects cover the whole run */
+#define METRO_SPEEDUI_ROOM_FRAME_L 20, 5, 130, 50
+#define METRO_SPEEDUI_ROOM_FRAME_R 345, 5, 470, 50
 #define METRO_SPEEDUI_HUDDIG_KEY 0x2a4ae07ac401adeaull
 #define METRO_SPEEDUI_HUDDIG_RECT 300, 24, 900, 60
+/* the digits of a Network song (another texture here): left for the room's owner, right for the guest */
+#define METRO_SPEEDUI_NETDIG_KEY  0xd45009c47c62f13dull
+#define METRO_SPEEDUI_NETDIG_RECT -40, 24, 900, 72
 /* the pause slider reuses the frame and digit sprites: its box at the left of the menu (CE 124,133 / BS 125,123), digits 137..173 x 140..152 (BS 138..174 x 130..142) */
-#define METRO_SPEEDUI_PAUSE_FRAME_RECT 100, 100, 220, 180
-#define METRO_SPEEDUI_PAUSE_DIG_RECT 120, 110, 200, 160
+#define METRO_SPEEDUI_PAUSE_FRAME_RECT 60, 90, 260, 200   /* the box slides with the value; the game over screen has it lower */
+#define METRO_SPEEDUI_GAME_BAR   1         /* bar and pills: the game's; the box: its look, ruby digits */
 #define METRO_SPEEDUI_PAUSE_RGB  0xA53431  /* colour of the digits in the pause slider's box */
 #define METRO_PAUSE_SLIDER_VAL   0xB4u  /* the slider widget's value (game index 0..10), at the widget's +0xB4 */
 
 /* Linker --wrap targets */
 #define METRO_FN_FEVER_TICK            00064D98     /* Fever::Tick(fever, dt), called from Panel::Render (CE 0004C774) */
 #define METRO_CALL_FEVER_TRIGGER       00063704     /* Fever trigger entry (CE 0004BAA8) */
+#define METRO_CALL_GU_ENABLE           00116098     /* sceGuEnable(a0); 9 is the texture */
+#define METRO_CALL_GU_DISABLE          001160F0     /* sceGuDisable(a0) */
 #define METRO_FEVER_KEEP_NATIVE_AUTO   1            /* the trigger does not level up under the AUTO x5 effector: keep the game's own auto */
 #define METRO_FEVER_AUTO_X7            1            /* 0x63704 dispatches the x7 effector to its own start, so auto covers it */
 #define METRO_FEVER_OFF_ROWS           0x0000004Cu  /* 5 level rows of 22 bytes; u16 gauge max at +4 (button) and +6 (auto, dearer) */
 #define METRO_FN_SPEED_DOWN            0006ECFC     /* CE 00051FE8 */
 #define METRO_FN_SPEED_UP              0006ABC8     /* CE 00052074 */
 #define METRO_FN_PANEL_SET_SPD_IDX     000688E8     /* CE 00052108 */
+#define METRO_FN_ROOM_UPDATE           0008AD50     /* CE 0006B7D8 */
 #define METRO_FN_SELECT_SPEED_STEP     000CCC18     /* CE 000B18D0 */
 #define METRO_FN_PAUSE_SLIDER_UPDATE   00071C28     /* (widget): the pause slider's per-frame update; it calls the L/R step (CE 0x59864, BS 0x718A4) inside its own file */
+#define METRO_CALL_PAUSE_SLIDER_SET    0007107C     /* (widget, idx): stores the slider's index and moves its box */
 #define METRO_FN_JUDGE_CALC_RESULT     0006801C     /* CE 00050890 */
 #define METRO_FN_RESULT_RENDER         0007B818     /* CE 00063ED4 */
 #define METRO_FN_HUD_SET_RECORD        000796A4     /* CE 000606E8 */
@@ -220,6 +268,29 @@
 #define METRO_RA_BAR_SPRITE            0x00068F50u   /* the sprite routine calling RECT_1COL */
 #define METRO_RA_BAR_LOOP              0x0006F6D4u   /* the bar line loop calling that routine */
 #define METRO_FN_PANEL_RENDER          000704A8     /* Panel::Render(panel): cross-TU from metro_funcs_047.c */
+/* The rival's panel in a Network match (rival_panel.c): the HUD's scene draw, its quad draw and the name text */
+#define METRO_FN_SCENE_DRAW            0000E22C
+#define METRO_FN_GUM_DRAW              0011C550
+#define METRO_FN_TEXT                  00020368
+#define METRO_RA_HUD_SCENE             0x00060918u   /* the match's loop over scenes 1..11 calling SCENE_DRAW */
+#define METRO_RA_HUD_PART              0x0000A43Cu   /* one part of a scene is one quad */
+#define METRO_HUD_PART_SP              28u           /* the part number, on the stack at that call */
+#define METRO_RA_NAME_P0               0x000609ACu   /* the two calls drawing the players' names */
+#define METRO_RA_NAME_P1               0x000609F4u
+#define METRO_NET_OBJ_PTR              0x00141CF0u
+#define METRO_NET_OFF_SIDE             25716u        /* u8: 4 room owner (player 0, left), 3 guest */
+#define METRO_RIVAL_UP                 71.f          /* rival_panel.c geometry: see ce_kr.h */
+#define METRO_RIVAL_DOWN               37.f
+#define METRO_RIVAL_LOW_CY             207.f         /* SCORELEADER is centred at 195 and goes up whole */
+#define METRO_RIVAL_NAME_DX            298.f
+#define METRO_RIVAL_DX_PHOTO           425.f
+#define METRO_RIVAL_DX_LEVEL           298.f
+#define METRO_RIVAL_DX_LABEL           351.f
+/* the frames (parts 6 and 17) are two identical quads drawn under the art: swapping them would change no pixel, so they stay */
+#define METRO_RIVAL_FRAME_L            0u
+#define METRO_RIVAL_FRAME_R            0u
+#define METRO_RIVAL_STRIP_L            0u            /* the BS has no strip behind the label */
+#define METRO_RIVAL_STRIP_R            0u
 
 /* ---- Supersonic tribute (Round 33; docs/tribute.md). Supersonic is in the 4B list of the BS (CE: 5B only), song byte 27 (the CE has 28).
  * Its 4B chart (MainGame + 0x20 -> events from +77740, 36 bytes, the CE layout; BPM event 156.0 at tick 0; 521 note events, lanes 3..6):
@@ -255,6 +326,7 @@
  * direction, 5 any, 10 "green": the opening note, which unmutes the music when hit (every chart measured has exactly one, at tick 768). */
 #define METRO_CHART_OFF_COUNT      140u         /* u32 number of events */
 #define METRO_CHART_OFF_BPM        0x84u        /* f32 the song's first BPM */
+#define METRO_CHART_OFF_RESOLUTION   128u         /* u32 ticks of a whole note */
 #define METRO_CHART_OFF_NOTES      4958u        /* the per-lane 36-byte note table read by EventFetch/EventNext and updated by Judge */
 #define METRO_CHART_OFF_EVENTS     77740u       /* the events, in time order */
 #define METRO_SP_OFF_CHART         0u           /* ScorePlayer + 0 -> chart */

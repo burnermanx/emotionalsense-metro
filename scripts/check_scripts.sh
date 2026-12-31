@@ -23,6 +23,7 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 routes_dir="$root/scripts/routes"
 export EMOTIONALSENSE_METRO_CONFIRM=circle   # the routes press CIRCLE to confirm (a route that tests the swap passes --confirm cross)
+export EMOTIONALSENSE_METRO_NET=off          # the Network is on by default: no route may open a socket outside an isolated network (net_menu)
 
 data="${METRO_CHECK_DATA:-}"
 if [ -z "$data" ]; then
@@ -160,21 +161,70 @@ run_route() {
     return 0
 }
 
+# The Network tab of the options: what was typed with the pad is in launcher.json, the refused server is not.
+check_net_options() {
+    for kv in 'net_name": "A."' 'net_server": "1.1.1.1:1"' 'rival_lane": "original"' 'net_rtt": "on"'; do
+        grep -q "\"$kv" "$2/launcher.json" || { echo "FAIL [$1]: launcher.json lacks $kv" >&2; cat "$2/launcher.json" >&2; exit 1; }
+    done
+    [ "$(grep -c '^options: net_server = ' "$tmp/$1.log")" -eq 1 ] && grep -q '^exit: yes, closing the game$' "$tmp/$1.log" ||
+        { echo "FAIL [$1]: the refused server was written, or the game did not close" >&2; grep '^options:\|^exit:' "$tmp/$1.log" >&2; exit 1; }
+    echo "PASS [$1]: name, server, rival lane and response time typed and chosen with the pad"
+}
+
+# The Network is on by default: without the variable, in a network of its own (nothing leaves this machine), Network opens the
+# connection window and cancel goes back to the menu.
+check_net_menu() {   # route name, scratch, script
+    unshare -Urn true 2>/dev/null || { echo "SKIP [$1]: needs unshare -Urn (an isolated network)"; return 0; }
+    iso="$tmp/isolated_$1"
+    printf '#!/bin/sh\nunset EMOTIONALSENSE_METRO_NET\nexec unshare -Urn "%s" "$@"\n' "$game" > "$iso"; chmod +x "$iso"
+    plain="$game"; game="$iso"; run_route "$1" 1400 "$2" "" "$3"; game="$plain"
+    grep -q '^net: window cancelled' "$tmp/$1.log" && grep -q '^scene: vb=[0-9]* 13 -> 3 ' "$tmp/$1.log" ||
+        { echo "FAIL [$1]: the Network window did not open and go back to the menu" >&2; grep '^net\|^scene:' "$tmp/$1.log" >&2; exit 1; }
+    echo "PASS [$1]: without the variable, the Network window opened and cancel went back to the menu"
+}
+
+# Our screen opens over the game's OPTION and leaves it: every opening ends back on the title.
+check_covered() {   # route name, log
+    local n; n=$(grep -c '^options: opening the game.s OPTION' "$2")
+    [ "$n" -ge 1 ] && [ "$(grep -c '^options: back on the title' "$2")" -eq "$n" ] && ! grep -q "^options: .*did not" "$2" || {
+        echo "FAIL [$1]: the game's OPTION under our screen was not opened and left" >&2; grep '^options:' "$2" >&2; exit 1; }
+}
+
+# The options screen (both editions): SELECT takes the carousel to OPTION and says so (the first time only), it opens from
+# OPTION, changes four categories, and of SD.BIN only the gear position changes.
+check_options_dialog() {   # route name, scratch, SD.BIN inside ms/, its option block
+    cp "$2/ms/$3" "$tmp/$1.sd"
+    run_route "$1" 1800 "$2" "" options_dialog
+    for kv in 'speed": "respect' 'score": "respect' 'buttons": "xbox' 'audio_buf": "low'; do
+        grep -q "\"$kv\"" "$2/launcher.json" || { echo "FAIL [$1]: launcher.json lacks $kv" >&2; cat "$2/launcher.json" >&2; exit 1; }
+    done
+    [ "$(grep -c '^options: dialog opened' "$log")" -eq 1 ] && ! grep -q '^options: dialog opened at vblank [123]' "$log" &&
+        grep -q '^options: speed = respect (live, saved)' "$log" && grep -q '^exit: yes, closing the game$' "$log" || {
+        echo "FAIL [$1]: opened by SELECT or not once, the live change was not applied, or the game did not close" >&2
+        grep "^options:\|^exit:" "$log" >&2; exit 1; }
+    [ "$(cmp -l "$tmp/$1.sd" "$2/ms/$3" | awk '{print $1}')" = "$(($4 + 2))" ] || {
+        echo "FAIL [$1]: SD.BIN changed in other bytes than the gear position" >&2; cmp -l "$tmp/$1.sd" "$2/ms/$3" >&2; exit 1; }
+    [ -f "$2/options_note_seen" ] && [ "$(grep -c '^title: SELECT, to OPTION' "$log")" -eq 2 ] || {
+        echo "FAIL [$1]: SELECT did not go to OPTION twice, or the note was not marked as seen" >&2; exit 1; }
+    check_covered "$1" "$log"
+    echo "PASS [$1]: SELECT to OPTION (note once), options changed in four categories, launcher.json updated, one byte of SD.BIN, exit code 0"
+}
+
 # Keyboard and controller maps: a key captured in the game's own list is saved and still there in the next run, and so is a change
 # made as RecompLauncher makes it (only the changed entry), with the swap it needs.
 check_inputmap() {   # route name, scratch
     export EMOTIONALSENSE_TEST_CAPTURE_KEY=k
-    run_route "$1" 860 "$2" "" inputmap
+    run_route "$1" 1150 "$2" "" inputmap
     unset EMOTIONALSENSE_TEST_CAPTURE_KEY
-    grep -q "^options: keymap = 'up=k' (saved)" "$log" && grep -q '^options: controller list opened' "$log" && grep -q '"key_up": *"K"' "$2/launcher.json" || {
+    grep -q "^options: keymap = 'left=k' (saved)" "$log" && grep -q '^options: controller list opened' "$log" && grep -q '"kb_left": *"K"' "$2/launcher.json" || {
         echo "FAIL [$1]: the captured key was not saved, or the controller list did not open" >&2; grep '^options:' "$log" >&2; exit 1; }
     python3 - "$2/launcher.json" <<'PY'
 import json, sys
-d = json.load(open(sys.argv[1], encoding="utf-8")); d.update(key_cross="X", pad_cross="B")
+d = json.load(open(sys.argv[1], encoding="utf-8")); d.update(kb_cross="X", pad_cross="B")
 json.dump(d, open(sys.argv[1], "w", encoding="utf-8"))
 PY
     run_route "$1" 290 "$2" "" inputmap
-    grep -q "^maps: keyboard 'up=k,cross=x,circle=z', controller 'D-Pad Up,D-Pad Down,D-Pad Left,D-Pad Right,B,A,X,Y,LB,RB,Start,Back'" "$log" || {
+    grep -q "^maps: keyboard 'left=k,cross=x,circle=z', controller 'D-Pad Up,D-Pad Down,D-Pad Left,D-Pad Right,B,A,X,Y,LB,RB,Start,Back'" "$log" || {
         echo "FAIL [$1]: the maps of launcher.json are not the ones in use" >&2; grep '^maps:' "$log" >&2; exit 1; }
     echo "PASS [$1]: a key set in the game and a key and a button set by RecompLauncher hold in the next run"
 }
@@ -182,8 +232,8 @@ PY
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_option_cancel bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
+    routes="boot_title unlock_off arcade_2b_play speed_pause speed_retry season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog net_options net_menu inputmap options_restart"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_option_cancel bs_options_dialog bs_net_options bs_net_menu bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -270,6 +320,21 @@ for r in $routes; do
             LOG="$tmp/speed_pause.log"
             grep "^speed: \(song start\|pause\)" "$LOG" | tail -n 5 | sed 's/.*AV \([0-9]*\)\.\([0-9]\).*/\1\2/' | awk 'NR>1{printf "%d ", $1-p} {p=$1}' | grep -q '^1 1 1 -1 $' || { echo "FAIL [speed_pause]: the pause slider did not step +0.1 +0.1 +0.1 -0.1 from the song's AV" >&2; grep "^speed:" "$LOG" >&2; exit 1; }
             echo "PASS [speed_pause]: pause slider in steps of 0.1 (R R R L = +0.1 +0.1 +0.1 -0.1)"
+            ;;
+        speed_retry)
+            # "Retry" in the pause menu restarts the song in place: the AV chosen in the pause must be applied again
+            sc="$tmp/sc_$r"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            opt_args="--speed respect"; run_route speed_retry 1700 "$sc" ""; opt_args=""
+            LOG="$tmp/speed_retry.log"
+            chosen=$(grep '^speed: pause' "$LOG" | tail -n 1 | sed 's/.*AV \([0-9.]*\).*/\1/')
+            [ -n "$chosen" ] && sed -n '/^speed: pause/,$p' "$LOG" | grep -q "^speed: song start AV $chosen " || { echo "FAIL [speed_retry]: the restarted song did not get the AV chosen in the pause (${chosen:-none})" >&2; grep "^speed:" "$LOG" >&2; exit 1; }
+            echo "PASS [speed_retry]: the restarted song keeps AV $chosen"
             ;;
         season2_smoke)
             if [ ! -f "$s2_src/DATA.TPA" ]; then
@@ -546,21 +611,28 @@ for r in $routes; do
             elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
                 cp -a "$abs_data/ms/." "$sc/ms/"
             fi
-            run_route options_dialog 1100 "$sc" ""
-            log="$tmp/options_dialog.log"
-            for kv in 'speed": "respect' 'score": "respect' 'buttons": "xbox' 'audio_buf": "low'; do
-                grep -q "\"$kv\"" "$sc/launcher.json" || {
-                    echo "FAIL [options_dialog]: launcher.json lacks $kv" >&2
-                    cat "$sc/launcher.json" >&2
-                    exit 1
-                }
-            done
-            grep -q '^options: speed = respect (live, saved)' "$log" && grep -q '^exit: yes, closing the game$' "$log" || {
-                echo "FAIL [options_dialog]: the live change was not applied, or the game did not close" >&2
-                grep "^options:\|^exit:" "$log" >&2
-                exit 1
-            }
-            echo "PASS [options_dialog]: four options changed in three tabs, launcher.json updated, exit code 0"
+            check_options_dialog options_dialog "$sc" PSP/SAVEDATA/ULKS46190/SD.BIN 9216
+            ;;
+        net_options)
+            sc="$tmp/sc_net_options"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            run_route net_options 1800 "$sc" ""
+            check_net_options net_options "$sc"
+            ;;
+        net_menu)
+            sc="$tmp/sc_net_menu"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            check_net_menu net_menu "$sc" net_menu
             ;;
         inputmap)
             sc="$tmp/sc_inputmap"
@@ -580,7 +652,7 @@ for r in $routes; do
             rc=0
             env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_LAUNCHER_BACK=1 \
                 EMOTIONALSENSE_METRO_SCRIPT="@$routes_dir/options_restart.script" \
-                "$game" --data "$sc" --renderer "$renderer" --frames 900 >"$log" 2>&1 || rc=$?
+                "$game" --data "$sc" --renderer "$renderer" --frames 1000 >"$log" 2>&1 || rc=$?
             [ "$rc" -eq 76 ] || {
                 echo "FAIL [options_restart]: exit code $rc, expected 76 (Restart the game)" >&2
                 grep "^options:\|^exit:" "$log" >&2
@@ -660,7 +732,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_title_launcher|bs_options_dialog|bs_inputmap|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_stick_spin|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc|bs_option_cancel)
+        bs_exit_dialog|bs_title_launcher|bs_options_dialog|bs_net_options|bs_net_menu|bs_inputmap|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_stick_spin|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc|bs_option_cancel)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -702,19 +774,20 @@ for r in $routes; do
                 echo "PASS [bs_title_launcher]: L on the title -> exit code 75"
                 ;;
             bs_option_cancel)
-                # the game's own OPTION screen runs inside the title scene: its back must not open our quit box (one box only, from the carousel)
+                # OPTION opens our screen: its back levels must not open the quit box (one box only, from the carousel)
                 run_route bs_option_cancel 900 "$sc" "" bs_option_cancel
-                [ "$(grep -c '^exit: confirmation opened' "$tmp/bs_option_cancel.log")" -eq 1 ] || { echo "FAIL [bs_option_cancel]: expected one quit box (carousel only)" >&2; grep '^exit:\|^title:' "$tmp/bs_option_cancel.log" >&2; exit 1; }
-                echo "PASS [bs_option_cancel]: OPTION screen levels did not open the quit box; the carousel cancel off OPTION did"
+                [ "$(grep -c '^exit: confirmation opened' "$tmp/bs_option_cancel.log")" -eq 1 ] && grep -q '^options: dialog closed' "$tmp/bs_option_cancel.log" || { echo "FAIL [bs_option_cancel]: expected one quit box (carousel only)" >&2; grep '^exit:\|^title:' "$tmp/bs_option_cancel.log" >&2; exit 1; }
+                check_covered bs_option_cancel "$tmp/bs_option_cancel.log"
+                echo "PASS [bs_option_cancel]: the options screen levels did not open the quit box; the carousel cancel off OPTION did"
                 ;;
             bs_options_dialog)
-                run_route bs_options_dialog 1100 "$sc" "" options_dialog
-                for kv in 'speed": "respect' 'score": "respect' 'buttons": "xbox' 'audio_buf": "low'; do
-                    grep -q "\"$kv\"" "$sc/launcher.json" || { echo "FAIL [bs_options_dialog]: launcher.json lacks $kv" >&2; exit 1; }
-                done
-                grep -q '^options: speed = respect (live, saved)' "$tmp/bs_options_dialog.log" && grep -q '^exit: yes, closing the game$' "$tmp/bs_options_dialog.log" || { echo "FAIL [bs_options_dialog]: the live change was not applied, or the game did not close" >&2; exit 1; }
-                echo "PASS [bs_options_dialog]: options changed in the Black Square, launcher.json updated, exit code 0"
+                check_options_dialog bs_options_dialog "$sc" PSP/SAVEDATA/ULKS46189/SD.BIN 9396
                 ;;
+            bs_net_options)
+                run_route bs_net_options 1800 "$sc" "" net_options
+                check_net_options bs_net_options "$sc"
+                ;;
+            bs_net_menu) check_net_menu bs_net_menu "$sc" bs_network_menu ;;
             bs_inputmap) check_inputmap bs_inputmap "$sc" ;;
             bs_audio_offset)
                 # ScorePlayer tick (MainGame + 0x2E7B8 + 0x256C) at vblank 720 of the same song, offset 0 and 200 ms: 200 ms is 0.48 ticks/ms * 200 = 96 ticks at 150 BPM
@@ -1090,7 +1163,7 @@ PY
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog inputmap options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_options_dialog bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause speed_retry season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 hfps_vulkan ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog title_launcher options_dialog net_options net_menu inputmap options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_title_launcher bs_options_dialog bs_net_options bs_net_menu bs_inputmap bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_stick_spin bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
             exit 2
             ;;
     esac

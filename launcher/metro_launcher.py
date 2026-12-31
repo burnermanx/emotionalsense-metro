@@ -425,6 +425,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--run", action="store_true", help="Run the prepared game")
     p.add_argument("--check-iso", type=Path, metavar="IMAGE", help="Inspect ISO/CHD/CSO/ZSO without extracting")
     p.add_argument("--status", action="store_true", help="Print preparation status for --data")
+    p.add_argument("--import-save", type=Path, metavar="PATH",
+                   help="with --edition: import a PSP or PPSSPP save (its folder, or the SD.BIN in it); the current save is copied to "
+                        "<data>/save-backups first. Close the game before")
     p.add_argument("--jobs", "-j", type=int, default=os.cpu_count() or 4, help="Parallel build jobs")
     p.add_argument("--force", action="store_true", help="Re-run extraction and decryption steps")
     p.add_argument("--pspdecrypt", type=Path, default=None, help="Path to pspdecrypt executable (GPL-3.0)")
@@ -460,14 +463,16 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Clazziquai Edition: use the Link Disc charts of the Black Square disc (default: on)")
     p.add_argument("--app-update-check", choices=metro_config.UNLOCK_VALUES, default=None,
                    help="Look for a newer release once a day and say so on the title screen (default: on; never under RecompLauncher or Quiver)")
+    p.add_argument("--keysounds", choices=metro_config.KEYSOUNDS_VALUES, default=None,
+                   help="Note sounds: buttons (heard when you hit) or music (the chart plays them on time) (default: buttons)")
     p.add_argument("--buttons", choices=metro_config.BUTTONS_VALUES, default=None,
                    help="Button glyph style in menus (default: auto = the controller used last; Vulkan renderer only)")
     p.add_argument("--confirm", choices=metro_config.CONFIRM_VALUES, default=None,
                    help="Menu confirm button outside active song (default: original)")
     p.add_argument("--high-fps", default=None,
                    help="High-FPS lane extrapolation: auto, off, on, or Hz > 60 (default: auto)")
-    p.add_argument("--exact-notes", choices=metro_config.EXACT_NOTES_VALUES, default=None,
-                   help="High fps: draw each note at its exact place in the chart instead of guessing it from the picture: on, off (default: on)")
+    p.add_argument("--video-upscale", choices=metro_config.VIDEO_UPSCALE_VALUES, default=None,
+                   help="Upscale the background video with FSR 1.0 and sharpening (Vulkan, internal resolution 2x or more): on, off (default: on)")
     p.add_argument("--vrr", choices=metro_config.VRR_VALUES, default=None,
                    help="Variable refresh rate (G-Sync, FreeSync): auto (detected where the system says; not on Windows), on, off (default: auto)")
     p.add_argument("--tex-pack", default=None,
@@ -513,8 +518,8 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     if args.edition is not None:
         merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
-                *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "link_charts", "buttons", "confirm", "high_fps", "exact_notes", "vrr",
-                "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "video_offset", "theme", "language", "app_update_check"):
+                *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "link_charts", "buttons", "confirm", "high_fps", "video_upscale", "vrr",
+                "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "video_offset", "keysounds", "theme", "language", "app_update_check"):
         val = getattr(args, key)
         if val is not None:
             merged[key] = val
@@ -564,6 +569,21 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"DISC_VERSION: {sfo.get('DISC_VERSION', '?')}")
         print(f"EDITION: {ed.key if ed else 'unsupported'}")
         return 0 if (ed is not None and ed.supported) else 1
+
+    if args.import_save is not None:
+        import metro_i18n
+        import metro_saveimport
+        metro_i18n.set_language(args.language or metro_config.load_config(data_dir)["language"])
+        if every:
+            print("error: --import-save needs --edition", file=sys.stderr)
+            return 2
+        try:
+            backup = metro_saveimport.import_save(data_dir, args.edition, args.import_save, args.pspdecrypt, args.kit)
+        except metro_saveimport.SaveImportError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print(metro_i18n.t("import.done_backup", path=str(backup)) if backup else metro_i18n.t("import.done"))
+        return 0
 
     if args.status:
         edata = metro_edition.edition_dir(data_dir, args.edition)

@@ -1,33 +1,55 @@
-# Route: options_dialog (existing SD.BIN -> Title -> SELECT opens the options -> changes four options across the three tabs
-# (RIGHT on a row changes its value, R/L switch the tab) -> CROSS closes them -> CROSS asks to quit -> LEFT, CIRCLE: exit code 0).
-# Button masks (PSP): 0001=SELECT, 0020=RIGHT, 0040=DOWN, 0080=LEFT, 0100=L, 0200=R, 2000=CIRCLE, 4000=CROSS, 0008=START
+# Route: options_dialog (title -> SELECT goes to OPTION and shows the note -> OPTION opens the options screen -> one option in each of four categories,
+# one of them the game's own (gear position: written to SD.BIN) -> close -> CROSS asks to quit -> LEFT, CIRCLE: exit code 0).
+# Masks: 0001=SELECT, 0008=START, 0010=UP, 0020=RIGHT, 0040=DOWN, 0080=LEFT, 2000=CIRCLE (confirm), 4000=CROSS (cancel)
 
-# Skip opening 1.pmf
+# skip the opening 1.pmf
 120:0008:6
 160:2000:6
 
-# Title steady by ~280: SELECT
-300:0001:6
-# Game tab: Auto velocity -> respect, Score (third row) -> respect
-340:0020:6
-380:0040:6
-420:0040:6
-460:0020:6
-# Controls tab: Button symbols -> xbox (auto -> playstation -> xbox: two presses)
-500:0200:6
-540:0020:6
-560:0020:6
-# Video and audio tab: Audio buffer (seventh row) -> low
-580:0200:6
-620:0040:6
-660:0040:6
-700:0040:6
+# OPTION in the carousel, START: the options screen
+240:0001:6
+# OK on the note, then START on OPTION
+380:2000:6
+440:0008:6
+# Game screen: gear position, one down
+500:0020:6
+530:0020:6
+560:0040:6
+590:2000:6
+620:4000:6
+# Game: auto velocity -> respect, score -> respect
+650:0040:6
+680:0020:6
+710:0020:6
 740:0040:6
-780:0040:6
-820:0040:6
+770:2000:6
+800:0040:6
+830:0040:6
 860:0020:6
-# close, then quit
-900:4000:6
-960:4000:6
-1020:0080:6
-1060:2000:6
+890:0040:6
+920:2000:6
+950:4000:6
+# Controls: button symbols -> xbox
+980:0040:6
+1010:0020:6
+1040:0020:6
+1070:0040:6
+1100:0040:6
+1130:2000:6
+1160:4000:6
+# Audio: audio buffer auto -> low
+1190:0040:6
+1220:0040:6
+1250:0020:6
+1280:0020:6
+1310:0040:6
+1340:2000:6
+1370:4000:6
+# close; off OPTION, SELECT comes back to it with no note; CROSS: quit box, YES
+1400:4000:6
+1440:0080:6
+1480:0080:6
+1520:0001:6
+1680:4000:6
+1720:0080:6
+1760:2000:6

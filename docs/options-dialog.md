@@ -77,39 +77,59 @@ no pre-generated masks.
   byte `+0xB7` = 1 (`game/editions/ce_kr.h`). After START the same scene draws the mode list (byte 0): cancel there goes back to the
   title by itself and is left alone. (Measured by dumping the object every 10 vblanks across title, carousel and mode list; the only
   other word that changes is the carousel's index.) 20 steady reads are needed before a press counts.
-- **Options:** SELECT on the title proper. L/R change the tab, Up/Down the row, Left/Right the value; SELECT, cancel or Esc close.
-  Each change is written at once to `<data>/launcher.json` (`es_json_set`, flat JSON, temp file + rename) and applied if the option
-  is **live**; the others show "Takes effect after restarting the game." The values shown are what the game started with (the
-  host seeds them), then `launcher.json`, then the launcher's default; once opened they stay as the player left them.
+- **Options screen:** START or confirm on **OPTION** in the title carousel (entry `METRO_TITLE_ITEM_LINK - 3`) reaches the game,
+  which opens its own OPTION screen, and ours is drawn over it, on black, from the first frame the game could show it. The
+  Android options button turns the carousel to OPTION first and does the same. It is a drawing of ours in the colours of each
+  edition (no art of the game). Three columns: category, option, values. The third column is empty while the cursor is on the
+  categories. Up/Down wrap; Right or confirm goes in and chooses; cancel (or Left, in the middle and right columns) goes back one
+  level; cancel or Esc on the categories, or confirm on **Exit**, closes. Up to 8 rows show, with scroll.
+- **Under our screen** (`cover_filter` in `game/dialog.c`): the game gets no button. When ours closes (and no box or list of ours
+  is left) the game gets cancel until its OPTION closes, and the screen stays black until 8 game frames after that: the game
+  still presents OPTION for 6 (Black Square) or 7 (Clazziquai) frames after it has left it. It leaves with its own return to
+  the title. "OPTION is up" is told by the word `METRO_OPTION_MARK` of the title object (`game/editions/*.h`), which differs from
+  its title value while OPTION is open; an edition without that address opens our screen in place of the game's, as before.
+  The game's bytes changed on our screen reach RAM only after that: on leaving, the game's OPTION saves its whole block to
+  `SD.BIN` if a byte differs from what it had on entry, and with `unlock_all` the block in RAM holds the unlock. So only the bytes
+  the player changed are written, by us (`game/sdbin.c`).
+  Calibration leaves OPTION first. If OPTION does not open, or does not close (the log says which), the buttons go back to
+  the game, uncovered.
+- **SELECT on the title** takes the carousel to OPTION with the game's own Left and Right (any button of the player's stops it). The title's corner says "Press [SELECT] for options".
+  The first time, a box says the options are there now; the marker is the file `options_note_seen` beside `launcher.json` (not a
+  key in it: the launcher drops the keys it does not know).
 
-  | Tab | Row | Values | Live |
-  |---|---|---|---|
-  | Game | Auto velocity (`speed`) | Original, Respect | yes |
-  | Game (Clazziquai only) | Auto fever (`fever`) | Original, Respect | yes |
-  | Game | Score (`score`) | Original, Respect | yes |
-  | Game | Judgment windows (`judgment`) | Original, Portable 3, Respect | yes |
-  | Game | Unlock everything (`unlock_all`) | On, Off | restart |
-  | Game (Black Square only) | Wrong key on a note (`key_match`) | Counts (original), Strict (BREAK) | live |
-  | Game (Black Square only) | Green notes (`green_notes`) | Original, Normal | live |
-  | Controls | Button symbols (`buttons`) | PlayStation, Xbox, Nintendo, Keyboard | restart |
-  | Controls | Confirm button (`confirm`) | Circle (original), Cross | restart |
-  | Controls (not on Android) | Keyboard (`keymap`, `key_*`), Controller (`padmap`, `pad_*`) | a list each: OK on an action, then the key or button; "Restore default" | yes |
-  | Video and audio | High frame rate (`high_fps`) | Auto, Off, On, 75, 90, 120, 144, 240 Hz | restart |
-  | Video and audio | Exact note position (`exact_notes`) | On, Off | yes |
-  | Video and audio | AI texture pack (`tex_pack`) | Off, On | restart |
-  | Video and audio | Texture filter (`tex_filter`) | Off, Lanczos 4x | restart |
-  | Video and audio | Audio buffer (`audio_buf`) | Auto, Low, Normal, High | restart |
+  | Category | Rows (key in `launcher.json`, or the byte of the game's option block) | Live |
+  |---|---|---|
+  | Game screen | Gear position (+1), Combo display (+2), Fever style (+3) | yes |
+  | Game | `speed`, `fever`, `score`, `judgment`, `unlock_all`; Black Square: `key_match`, `green_notes`; Difficulty (+7) | `unlock_all`: restart |
+  | Controls | `buttons`, `confirm`, `keymap`, `padmap` (not on Android), Control type (+6; CUSTOM only if the save has it) | lists and +6: yes; others: restart |
+  | Video | `high_fps`, video upscaling, VRR, `tex_pack`, texture model, `tex_filter` | mostly restart |
+  | Audio | `keysounds`, `audio_buf`, calibration, Sound output (+5) | `keysounds`: next song; buffer: restart |
+  | Network | `net_name`, `net_server`, `rival_lane`, `net_rtt` | yes |
+  | General | Language (+8), Auto save (+0xB), check updates, restart, open launcher | language: restart |
 
-  On the Black Square the Fever row is hidden (`METRO_HAS_FEVER=0`, Round 66): Score becomes the second Game row and the
-  `bs_options_dialog` route exercises that layout, while the CE keeps `options_dialog`.
+  A recomp option is written at once to `<data>/launcher.json` (`es_json_set`, flat JSON, temp file + rename) and applied if it is
+  **live**. The values shown are what the game started with (the host seeds them), then `launcher.json`, then the launcher's default.
+- **The game's own options** (`game/sdbin.c`): the block is `METRO_OPT_BYTES` in RAM (CE `0x19F4A0`, BS `0x1AC074`) and the same
+  bytes at `METRO_SD_AT` of `SD.BIN` (CE 9216 of 12080, BS 9396 of 12900). A change goes to RAM at once (the gear moves in the next
+  song). On close only the changed bytes are written, in place, and only if the file still has the expected size and the bytes read
+  at opening; otherwise nothing is written and the log says so. Without an `SD.BIN` the change stays in RAM. Values, the same in
+  both editions: gear 0 left, 1 centre, 2 right; combo 0 in, 1 out; fever style 0 new, 1 classic; sound 0 speaker, 1 earphone;
+  control 0 A, 1 B, 2 custom; difficulty 0 easy, 1 normal, 2 hard; language 0 Korean, 1 English, 2 Japanese; auto save 0 off, 1 on.
+  **Auto save off** (CE) is written to `SD.BIN`, but the game turns it on again at its next boot.
+- **No longer reachable** (they lived on the game's OPTION screen): Data Install, Save Data, Reset Data and the CUSTOM control
+  configuration.
+- On the typing screens of the Network, Up/Down change the cell, Left/Right move, OK saves, Back leaves as it was; a keyboard types
+  directly (`;` is `:`). A value that is not valid shows a sentence and is not written.
 
-  Not in the dialog: `audio_offset` (a number, the launcher keeps it as one and the host reads it from the command line), a
+  Inside the Network (scenes 13 and 14) every song is open in both the CE and the BS, whatever `unlock_all` says (`game/unlock_net.h`): only in memory, locked again on leaving and around every save, so no save carries it (log `unlock: network open=N` / `restored=N`). Records set in a match stay.
+
+  Not in the screen: `audio_offset` (a number, the launcher keeps it as one and the host reads it from the command line), a
   custom texture pack path, the renderer and window options (launcher only).
 - **Closing with changes that need a restart (2026-12-14):** if a restart-only option differs from what the game started with and
-  something can restart it (the shell, or a launcher that waits), SELECT/back/Esc asks "Restart to apply the changes?" with
+  something can restart it (the shell, or a launcher that waits), closing the screen asks "Restart to apply the changes?" with
   RESTART and CANCEL (the default). RESTART restarts as the row below does; CANCEL writes the old values back to launcher.json and
   closes; back on the box returns to the options. Routes: `scripts/check_shell_restart.sh ce:b bs:b ce:undo bs:undo`.
-- **Restart the game / Open the launcher** end every tab, only when a launcher started the game (`EMOTIONALSENSE_LAUNCHER_BACK=1`,
+- **Restart the game / Open the launcher** are rows of General, only when a launcher started the game (`EMOTIONALSENSE_LAUNCHER_BACK=1`,
   which `metro_config.build_run_env` sets). Restart asks "Restart the game?" (Yes/No) and exits with code **76**; the launcher
   starts it again with `launcher.json` read afresh, so every option applies. Open the launcher exits with **75**: the GTK launcher
   shows its window again (and takes the options from `launcher.json`, otherwise its next Play would save the old ones over them);
@@ -119,12 +139,11 @@ no pre-generated masks.
   values for the options of this dialog are dropped for the restarted game (the dialog's `launcher.json` is the truth), and both
   editions read and write the launcher's root `launcher.json` (`--config <root>`, the host's `cfgdir`), not the edition folder's.
   Outside the shell (`--nowindow`, tools and routes; an old plain executable) nothing changes: code 76 for the launcher.
-- **On the title**, bottom left: "Press [SELECT] for options" (the symbol follows `--buttons`: the pill with the word, the View
-  button for Xbox, the minus for Nintendo); below it, when a launcher started the game, "Press [L] to go to launcher" (L1, LB or L);
-  above them the version (top left in the Black Square). All are drawn dark with a white halo: the game's title
-  is a light picture.
-- **Language:** English only. The P3's strings exist in five languages, but the Metro's options and rows are different ones and
-  the launcher has no translations; adding them is a table, not code.
+- **On the title**, bottom left: the version and the update notice and, when a launcher started the game, "Press [L] to go to
+  launcher" (L1, LB or L); top left in the Black Square. Drawn dark with a white halo: the game's title is a light picture.
+- **Language:** the launcher's five (English, Portuguese, Spanish, Japanese, Korean): the launcher's choice, else the system's,
+  as the calibration picks it. The texts are in `game/dialog_text.h`, keyed by the English string; `scripts/test_calib_text.py`
+  checks fields, glyphs and that the dialog's lists all have a row.
 - **Off switch:** `EMOTIONALSENSE_METRO_EXIT_DIALOG=0` (no dialog, no hint, the filter passes the pad through).
 
 ## The one overlay
@@ -142,8 +161,12 @@ caixa inteira para A/B ou rollback.
 ## Tests
 - `scripts/routes/exit_dialog.script`: title, cancel opens, cancel closes, opens again, Left, confirm: exit code 0.
 - `scripts/routes/title_launcher.script` (with `EMOTIONALSENSE_LAUNCHER_BACK=1`, CE and BS): L on the title exits with 75.
-- `scripts/routes/options_dialog.script`: SELECT, four changes in three tabs, close, quit; `check_scripts.sh` then reads
-  `launcher.json` in the scratch copy and requires the four values.
+- `scripts/routes/options_dialog.script` (CE and BS): SELECT to OPTION and the note, open, one option in four categories, close,
+  SELECT again (no note), quit; `check_scripts.sh` requires the values in `launcher.json` and that only the gear byte of `SD.BIN`
+  changed.
+- `tests/test_sdbin.c`: what is written to `SD.BIN`, and when nothing is.
+- `scripts/routes/net_options.script` (CE and BS): types a name and a server in the Network category with the pad, changes the
+  other two rows; requires the four values in `launcher.json` and the refused server not written.
 - `scripts/routes/options_restart.script` (with `EMOTIONALSENSE_LAUNCHER_BACK=1`): "Restart the game" exits with 76.
 - `scripts/check_shell_restart.sh` (`scripts/routes/shell_restart.script`, CE and BS, a small real Vulkan window for about 20 s): through the shell,
   changes Button symbols, Texture filter and Audio buffer, restarts, and requires one process, one window, run 1 with code 14, run 2 with the
@@ -152,6 +175,17 @@ caixa inteira para A/B ou rollback.
 - Launcher: `launcher/tests/test_config_cli.py` (`TestRunGame`).
 
 ## Black Square (Round 33)
-The game's own OPTION screen (the carousel entry before Link Disc: item 29 in the BS, 15 in the CE, `METRO_TITLE_ITEM_LINK - 3`) runs inside the title scene with the same object and the same `+0xEF`/`+0xB7` byte, and its levels (the list, DISPLAY, ...) leave no readable sign: nothing in the title object, the global data or the heap tells the carousel from the OPTION screen or its sub-levels (searched with `TRACE_SCENE=2` and memory diffs on the BS). The carousel item stays OPTION in every level, so a pad cancel with OPTION selected never opens the quit box (it is the game's back); Esc still asks. The other title extras (the "Press for options" hint, SELECT opening the port's options, R in shell mode, the update popup) are not gated and still act inside the OPTION screen: a known limit. Hand-tracking the level (enter on START, leave on cancel) was tried first and failed when going back from a sub-level. Route `bs_option_cancel` (a level in and back, then LEFT and cancel: one box). Measured on the BS and the CE (`METRO_APP_PTR` 0x134240 + 0xB0 reads 15 on OPTION in the CE).
+The game's own OPTION screen used to run inside the title scene with nothing to tell it from the carousel; it no longer opens
+(START and confirm on OPTION are ours). Route `bs_option_cancel`: into our screen and back out level by level (no quit box), then
+off OPTION and cancel (one box).
 
-The title scene object of the BS has the same device (vtable `0x00143B1C`, byte `+0xEF`, in `bs_kr.h` since Round 30), so `METRO_HAS_DIALOG` is on and the box needs nothing else. Route `bs_exit_dialog` (quit box: cancel opens it, CIRCLE closes it, YES exits with code 0) and `bs_options_dialog` (four options in three tabs, `launcher.json` updated) are the CE routes run on the BS data. The `buttons` row is still shown in the BS box although `buttons` is compiled out there (Round 34); it saves its value and has no effect.
+The title scene object of the BS has the same device (vtable `0x00143B1C`, byte `+0xEF`, in `bs_kr.h` since Round 30), so `METRO_HAS_DIALOG` is on and the box needs nothing else. Route `bs_exit_dialog` (quit box: cancel opens it, CIRCLE closes it, YES exits with code 0) and `bs_options_dialog` (the options screen) are the CE routes run on the BS data. The `buttons` row is still shown in the BS box although `buttons` is compiled out there (Round 34); it saves its value and has no effect.
+
+## Keyboard: menu keys and song keys
+- Menus have fixed keys, whatever the map says (`psp_window_set_menu_keys`): arrows = d-pad, Enter = confirm, Esc = back, Left/Right Shift = L/R,
+  Tab = triangle, Ctrl = square, Backspace = SELECT. Enter is START too, except in the pause (START resumes).
+- In a song the configured map applies and Esc is START (pause). The key list names what each key does in a song.
+- In a calibration Space taps, Enter finishes and Esc cancels.
+- The Enter of Alt+Enter (full screen) is never a button.
+- With the keyboard as the last thing used, "Button symbols: Automatic" shows ENT, ESC, TAB, CTL, Backspace and the Shift arrows.
+- Test aid: `EMOTIONALSENSE_TEST_KEYS="600:Return,700:Escape"` (vblank:SDL key name, held 6 vblanks).
