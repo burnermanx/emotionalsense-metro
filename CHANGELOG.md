@@ -14,6 +14,14 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **The software renderer is much faster**: screens that ran at a third or half speed with it now run at full speed on a
+  desktop PC. The picture is the same.
+
+### Changed
+
+- psprecomp: VRAM on the inlined memory path, less work per pixel in the software rasterizer, and its draws split
+  across up to 4 threads.
+
 ## [0.3.0] - 2026-12-31
 
 - **Play the Network mode again, with two players**, in Clazziquai Edition and in Black Square, on PC and on Android.
