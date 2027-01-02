@@ -14,6 +14,14 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **Smaller Windows download.** The program unpacks to about 250 MB less, with the same games and the same behavior.
+
+### Changed
+
+- Windows kit: only the llvm-mingw files that compiling and linking use, and an FFmpeg built by
+  `scripts/build_ffmpeg_win.sh` with just the atrac3, atrac3p and h264 decoders (kit: 559 to 320 MiB). The release attaches
+  its source.
+
 ## [0.3.0] - 2026-12-31
 
 - **Play the Network mode again, with two players**, in Clazziquai Edition and in Black Square, on PC and on Android.

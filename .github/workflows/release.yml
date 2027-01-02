@@ -37,13 +37,13 @@ env:
   # The ubuntu-22.04 x86_64 build of the same release: the CI job `mingw`
   # (scripts/check_win_syntax.py) checks the sources with it.
   LLVM_MINGW_UBUNTU_SHA256: 919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926
-  # The FFmpeg files are mirrored in a pre-release of this repository (tag
+  # Windows builds its own FFmpeg from source (scripts/build_ffmpeg_win.sh, job ffmpeg-win).
+  # The Linux FFmpeg files are mirrored in a pre-release of this repository (tag
   # deps-ffmpeg-<FFMPEG_BUILD>, refresh with scripts/mirror_ffmpeg.sh). The jobs try
   # the mirror first and fall back to the pinned BtbN autobuild.
   FFMPEG_TAG: autobuild-2026-11-30-12-45
   FFMPEG_BUILD: n8.1.3-1018-g945159fc5b
   FFMPEG_LINUX_SHA256: 179ac9ed630bb93420b17fd21a4c790cf32e10e6a171ea40decff096d103f727
-  FFMPEG_WIN_SHA256: ee25bbe9f737686b2184ff119cada3f3db3371e73d9a5839c63feaee84537d4e
   SDL2_MINGW: "2.30.9"
   SDL2_MINGW_SHA256: b188d165dc4a0372042bff3d0c18e9bb90772581e92a7b8b47b521b47714f75c
   # GPL-3.0: built and shipped as a separate program, with its source attached.
@@ -106,6 +106,13 @@ jobs:
           curl -fsSL -o "out/pspdecrypt-source-${PSPDECRYPT_REV%${PSPDECRYPT_REV#???????}}.tar.gz" \
             "https://github.com/John-K/pspdecrypt/archive/${PSPDECRYPT_REV}.tar.gz"
           cp packaging/pspdecrypt-savedata.patch out/   # our change on top of it, same licence
+
+      - name: Source of the Windows FFmpeg (LGPL), the revision the build script pins
+        run: |
+          set -eu
+          rev=$(sed -n 's/^rev=//p' scripts/build_ffmpeg_win.sh)
+          curl -fsSL --retry 3 -o "out/ffmpeg-source-${rev%${rev#???????}}.tar.gz" \
+            "https://github.com/FFmpeg/FFmpeg/archive/${rev}.tar.gz"
 
       - name: Release notes from CHANGELOG.md
         if: github.event_name == 'push'
@@ -277,8 +284,29 @@ jobs:
           name: linux-x86_64
           path: out/EmotionalSense-Metro-*
 
+  # FFmpeg for the Windows kit: only the game's decoders, cross-built with the pinned llvm-mingw.
+  ffmpeg-win:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: llvm-mingw (pinned, checksummed)
+        run: |
+          set -eu
+          name="llvm-mingw-${LLVM_MINGW}-ucrt-ubuntu-22.04-x86_64"
+          curl -fsSL --retry 3 --connect-timeout 20 --max-time 600 -o llvm-mingw.tar.xz \
+            "https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_MINGW}/$name.tar.xz"
+          echo "$LLVM_MINGW_UBUNTU_SHA256  llvm-mingw.tar.xz" | sha256sum -c -
+          tar xf llvm-mingw.tar.xz
+          echo "MINGW=$PWD/$name" >> "$GITHUB_ENV"
+      - run: sh scripts/build_ffmpeg_win.sh "$MINGW" ffwin ffwork
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ffmpeg-win
+          path: ffwin
+
   windows:
     name: windows (windows-x86_64)
+    needs: ffmpeg-win
     runs-on: windows-latest
     defaults:
       run:
@@ -332,12 +360,14 @@ jobs:
             return 1
           }
           get llvm-mingw.zip "$LLVM_MINGW_WIN_SHA256" "https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_MINGW}/llvm-mingw-${LLVM_MINGW}-ucrt-x86_64.zip"
-          get ffmpeg-win.zip "$FFMPEG_WIN_SHA256" \
-            "https://github.com/burnermanx/emotionalsense-metro/releases/download/deps-ffmpeg-${FFMPEG_BUILD}/ffmpeg-${FFMPEG_BUILD}-win64-lgpl-shared-8.1.zip" \
-            "https://github.com/BtbN/FFmpeg-Builds/releases/download/${FFMPEG_TAG}/ffmpeg-${FFMPEG_BUILD}-win64-lgpl-shared-8.1.zip"
-          7z x -y llvm-mingw.zip > /dev/null; 7z x -y ffmpeg-win.zip > /dev/null
+          7z x -y llvm-mingw.zip > /dev/null
           get sdl2-mingw.tar.gz "$SDL2_MINGW_SHA256" "https://github.com/libsdl-org/SDL/releases/download/release-${SDL2_MINGW}/SDL2-devel-${SDL2_MINGW}-mingw.tar.gz"
           tar xf sdl2-mingw.tar.gz
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: ffmpeg-win
+          path: dl/ffwin
 
       - name: libchdr.dll (BSD-3, shared library for CHD images, pinned revision)
         run: |
@@ -368,7 +398,7 @@ jobs:
           "$MINGW/bin/llvm-dlltool.exe" -m i386:x86-64 -d vulkan-1.def -l libvulkan-1.a
           python scripts/make_kit.py --target windows-x86_64 --out kit \
             --compiler "$MINGW" --sdl2 "$SDL" \
-            --ffmpeg "dl/ffmpeg-${FFMPEG_BUILD}-win64-lgpl-shared-8.1" --vulkan-lib libvulkan-1.a \
+            --ffmpeg dl/ffwin --vulkan-lib libvulkan-1.a \
             --pspdecrypt tools-src/pspdecrypt/pspdecrypt.exe --libchdr "$LIBCHDR_DLL"
 
       - name: Selftest of the kit on a real Windows (compiles the runtime, runs a test)
@@ -524,6 +554,8 @@ jobs:
           test "$(ls release/*-src.tar.gz 2>/dev/null | wc -l)" = 0
           # pspdecrypt's corresponding source (GPL-3.0)
           test "$(ls release/pspdecrypt-source-*.tar.gz | wc -l)" = 1
+          # the Windows FFmpeg's corresponding source (LGPL)
+          test "$(ls release/ffmpeg-source-*.tar.gz | wc -l)" = 1
           test -f release/pspdecrypt-savedata.patch
           python3 scripts/release_guard.py release/*
           (cd release && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)

@@ -23,7 +23,7 @@ Documentação técnica do launcher (`launcher/`), do pipeline de preparação p
 | `launcher/metro_cso.py` / `launcher/metro_chd.py` | Leitura transparente de imagens comprimidas **CSO** (deflate), **ZSO** (LZ4 em Python puro) e **CHD** (via `libchdr` por `ctypes`), sem criar ISO temporário. |
 | `launcher/metro_config.py` | Persistência em `<data>/launcher.json`, validação de opções, montagem da linha de comando e variáveis `EMOTIONALSENSE_METRO_*`. |
 | `launcher/metro_env.py` | Higienização do ambiente de subprocessos (`LD_LIBRARY_PATH` / `LD_PRELOAD` de bundlers ou Steam Runtime; manter via `EMOTIONALSENSE_METRO_KEEP_STEAM_ENV=1`). |
-| `scripts/make_manifest.py`, `scripts/make_kit.py` | Manifesto e montagem do kit que viaja no pacote (fontes, compilador, libs, `pspdecrypt`, `libchdr`, `allegrexrecomp`); o kit não leva nada do jogo. |
+| `scripts/make_manifest.py`, `scripts/make_kit.py` | Manifesto e montagem do kit que viaja no pacote (fontes, compilador, libs, `pspdecrypt`, `libchdr`, `allegrexrecomp`); o kit não leva nada do jogo. No Windows o kit leva só o que compilar e ligar usam do llvm-mingw (`win_compiler_ignore`) e um FFmpeg próprio, com só os decodificadores atrac3, atrac3p e h264 (`scripts/build_ffmpeg_win.sh`, job `ffmpeg-win` do `release.yml`). |
 | `scripts/build_launcher.py`, `recomplauncher.json` | Launcher PyInstaller + kit + licenças; `.tar.gz`/`.zip`, AppImage com `gh-releases-zsync` e `.zsync`, e o manifesto para RecompLauncher/Quiver. |
 
 ### Pasta de dados padrão e variáveis de ambiente
