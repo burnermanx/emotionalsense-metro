@@ -21,6 +21,7 @@ Compilers: Linux = zig 0.17.1 (`zig cc`, ELF), Windows = llvm-mingw UCRT (clang
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -55,6 +56,55 @@ def copy_tree(src: Path, dst: Path, ignore=None):
     shutil.copytree(src, dst, symlinks=True, ignore=ignore)
 
 
+def find_objdump(compiler: Path) -> str:
+    """The compiler's llvm-objdump; a Windows compiler unpacked on Linux has only .exe, so then the system's."""
+    for n in ("llvm-objdump.exe" if os.name == "nt" else "llvm-objdump", "llvm-objdump"):
+        if (compiler / "bin" / n).is_file():
+            return str(compiler / "bin" / n)
+    return shutil.which("llvm-objdump") or sys.exit("make_kit: llvm-objdump not found")
+
+
+def dll_closure(bindir: Path, exes, objdump: str) -> set:
+    """The DLLs of bindir that the given programs import, directly or not."""
+    have = {p.name.lower(): p.name for p in bindir.glob("*.dll")}
+    seen, todo = set(), list(exes)
+    while todo:
+        out = subprocess.run([objdump, "-p", str(bindir / todo.pop())], capture_output=True, text=True, check=True).stdout
+        for need in re.findall(r"DLL Name:\s*(\S+)", out):
+            name = have.get(need.lower())
+            if name and name not in seen:
+                seen.add(name)
+                todo.append(name)
+    return seen
+
+
+def win_compiler_ignore(base: Path, mingw: str, objdump: str):
+    """copytree filter for llvm-mingw: only what compiling and linking C for this one target uses."""
+    exes = [p.name for p in (base / "bin").iterdir()
+            if re.fullmatch(rf"(clang(-\d+)?|{mingw}-clang|ld\.lld|llvm-ar|llvm-ranlib)\.exe", p.name)]
+    keep = set(exes) | dll_closure(base / "bin", exes, objdump)
+    builtins = f"libclang_rt.builtins-{mingw.split('-')[0]}.a"
+
+    def ign(d, names):
+        parts = Path(d).relative_to(base).parts
+        if not parts:
+            return [n for n in names if n not in ("bin", "lib", mingw, "include", "LICENSE.TXT")]
+        if parts == ("bin",):
+            return [n for n in names if n not in keep and not n.endswith(".cfg")]
+        if parts == ("include",):
+            return [n for n in names if n == "c++" or n.endswith(".idl")]
+        if parts == ("lib",):
+            return [n for n in names if n != "clang"]
+        if parts == (mingw,):
+            return [n for n in names if n not in ("include", "lib")]
+        if parts[:2] == ("lib", "clang") and parts[3:] == ("lib",):
+            return [n for n in names if n != "windows"]
+        if parts[:2] == ("lib", "clang") and parts[3:] == ("lib", "windows"):
+            return [n for n in names if n != builtins]
+        return []
+    return ign
+
+
 def add_multiarch_sdl_headers(sdl: Path, dst: Path, extra=()):
     """Debian/Ubuntu split SDL2's headers: /usr/include/SDL2/SDL_config.h is a
     wrapper that includes <SDL2/_real_SDL_config.h>, which lives in
@@ -81,14 +131,20 @@ def add_multiarch_sdl_headers(sdl: Path, dst: Path, extra=()):
 
 
 def check_lgpl(ffmpeg: Path):
-    for exe in list(ffmpeg.rglob("ffmpeg")) + list(ffmpeg.rglob("ffmpeg.exe")):
-        if exe.suffix == ".exe":
-            return          # cannot run a Windows exe here; the BtbN lgpl asset name is the check
-        out = subprocess.run([str(exe), "-version"], capture_output=True, text=True,
-                             env={"LD_LIBRARY_PATH": str(ffmpeg / "lib")}).stdout
-        if "--enable-gpl" in out or "--enable-nonfree" in out:
-            sys.exit("make_kit: this FFmpeg is GPL/nonfree; the kit needs an LGPL build")
+    """Refuse a GPL or nonfree FFmpeg."""
+    # Windows: the program may not run here (cross build) or not exist, so read what configure left in the DLL
+    for dll in (ffmpeg / "bin").glob("avcodec-*.dll"):
+        data = dll.read_bytes()
+        if b"--enable-gpl" in data or b"--enable-nonfree" in data or b"LGPL version" not in data:
+            sys.exit(f"make_kit: {dll.name} is GPL/nonfree or not FFmpeg; the kit needs an LGPL build")
         return
+    for exe in ffmpeg.rglob("ffmpeg"):
+        if exe.is_file():
+            out = subprocess.run([str(exe), "-version"], capture_output=True, text=True,
+                                 env={"LD_LIBRARY_PATH": str(ffmpeg / "lib")}).stdout
+            if "--enable-gpl" in out or "--enable-nonfree" in out:
+                sys.exit("make_kit: this FFmpeg is GPL/nonfree; the kit needs an LGPL build")
+            return
 
 
 def write_embedded(src: bytes) -> str:
@@ -112,14 +168,11 @@ def check_ffmpeg_deps(deps: Path, compiler: Path, win: bool):
                 if need.startswith(("libav", "libsw")) and not (lib / need).exists():
                     sys.exit(f"make_kit: {p.name} needs {need}, which is not in the kit")
     else:
-        objdump = next((compiler / "bin" / n for n in ("llvm-objdump.exe", "llvm-objdump")
-                        if (compiler / "bin" / n).is_file()), None)
-        if objdump is None:
-            sys.exit("make_kit: llvm-objdump not found in the compiler")
+        objdump = find_objdump(compiler)
         for p in sorted(lib.glob("*.dll")):
             if not p.name.startswith(("avcodec-", "avutil-", "swresample-")):
                 continue
-            out = subprocess.run([str(objdump), "-p", str(p)], capture_output=True, text=True).stdout
+            out = subprocess.run([objdump, "-p", str(p)], capture_output=True, text=True).stdout
             for need in re.findall(r"DLL Name:\s*(\S+)", out):
                 if need.startswith(("avcodec-", "avutil-", "swresample-", "libwinpthread")) \
                         and not (lib / need).is_file():
@@ -181,20 +234,7 @@ def main() -> int:
         copy_tree(ff / "include" / sub, deps / "include" / sub)
     # 4. compiler
     comp = out / "compiler"
-    ign = None
-    if win:
-        keep_bins = ("clang", "clang-", "lld", "ld.lld", "llvm-ar", "llvm-ranlib", mingw + "-")
-        def ign(d, names, base=Path(a.compiler)):
-            rel = Path(d).relative_to(base)
-            if str(rel) == ".":
-                return [n for n in names if n not in ("bin", "lib", mingw, "generic-w64-mingw32", "include", "LICENSE.TXT")]
-            if str(rel) == "bin":
-                return [n for n in names if not n.startswith(keep_bins) and not n.endswith((".dll", ".cfg"))]
-            if str(rel) == "include":
-                return [n for n in names if n == "c++"]
-            if str(rel) == "lib":
-                return [n for n in names if n not in ("clang",)]
-            return []
+    ign = win_compiler_ignore(Path(a.compiler), mingw, find_objdump(Path(a.compiler))) if win else None
     copy_tree(Path(a.compiler), comp, ignore=ign)
     # 5. tools
     (out / "bin").mkdir()

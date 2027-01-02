@@ -16,11 +16,15 @@ numbers): they become the release notes on GitHub. The technical list under
 
 - **The software renderer is much faster**: screens that ran at a third or half speed with it now run at full speed on a
   desktop PC. The picture is the same.
+- **Smaller Windows download.** The program unpacks to about 250 MB less, with the same games and the same behavior.
 
 ### Changed
 
 - psprecomp: VRAM on the inlined memory path, less work per pixel in the software rasterizer, and its draws split
   across up to 4 threads.
+- Windows kit: only the llvm-mingw files that compiling and linking use, and an FFmpeg built by
+  `scripts/build_ffmpeg_win.sh` with just the atrac3, atrac3p and h264 decoders (kit: 559 to 320 MiB). The release attaches
+  its source.
 
 ## [0.3.0] - 2026-12-31
 
